@@ -641,6 +641,24 @@ of the first version: whether a recording was in an instance was asked as it end
 every instance's walk out counted as a visit (mole d, vorkath a, b: the trip's end lost; c sent; e one recording). Now
 it's asked as it begins (`recInstance`); ca05744. The README's two animations as animated WebP (below): 6d74301.
 
+## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
+
+Jace, after his Mad Angel trip went up as one on 61df679: "would we be able to organize this section of the plugin a bit
+better? especially now with kills being grouped together as trips ... feel free to use your judgement". The
+Encounters tab's Recent encounters (`OutsidePanel.showFights`, `tripCard`, `part`):
+- **Kept for good (n)** first, folding (▾/▸), the featured one at its top, each its own card as before.
+- **Recent**, newest first: a trip of two or more one card, a lime edge down its left: the boss, "a trip · 28 Nov,
+  09:49", its kills (a visits' run: "N visits, the kill") · the whole time · how it ended (left, fell, going on); "on
+  your page ✓" (or "3 of 6 on your page") with **Open**, which opens the trip's page (`?trip=1`, the kills played end
+  to end; the hook `openTrip`); **shown to anyone** and **take down** for the whole trip (one question); **▸ each
+  kill** opens it to each recording's own card (keep, feature, take down, put up, delete) inside it. A single fight's
+  card as before. A kept fight that's a trip's is in both, as the page shows it.
+- The index (`EncounterShelf`) now keeps each recording's trip, its number and its end ("tripRead"); an entry from
+  before is read again once for them, and kept as it was if its file won't read (EncounterQueueTest's samples).
+Looked at in the local world's RuneLite (the KBD trips: the cards, a trip opened to its kills). Checks on c63d689:
+`hub_cut --check` matches, `hub_check` passed, `gradle test` 166 (the plugin's own 222), 0 failures, `start_check`
+passed.
+
 ## Update 8 again (11/28/2026): outside-plugin 61df679584856273d189c38b974cf2146cd0dc8c
 
 Jace's real trip on 6d74301, at the Mad Angel: "each kill is still separated and not 'one trip'" (sburb's three that
