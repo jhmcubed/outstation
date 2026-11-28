@@ -3430,7 +3430,13 @@ public class OutsidePlugin extends Plugin
 			@Override
 			public void openFight(String file)
 			{
-				openEncounter(file);
+				openEncounter(file, false);
+			}
+
+			@Override
+			public void openTrip(String file)
+			{
+				openEncounter(file, true);
 			}
 
 			@Override
@@ -6559,7 +6565,7 @@ public class OutsidePlugin extends Plugin
 
 	/** "Open": its page on Outside.wiki; one kept to themselves opens with a tending token in the fragment (as Read and
 	 *  tend my register's), which only the page's own browser then holds. */
-	private void openEncounter(String file)
+	private void openEncounter(String file, boolean trip)
 	{
 		Attach a = key();
 		if (a == null || shelf == null)
@@ -6574,7 +6580,9 @@ public class OutsidePlugin extends Plugin
 			{
 				return;
 			}
-			String page = a.fightPage(id, friendsOnly ? watchCode(false) : null);
+			String one = a.fightPage(id, friendsOnly ? watchCode(false) : null);
+			// (a trip's: the page plays the whole trip; update 8, 11/28/2026)
+			String page = trip ? one + (one.contains("?") ? "&" : "?") + "trip=1" : one;
 			if (shown)
 			{
 				net.runelite.client.util.LinkBrowser.browse(page);
