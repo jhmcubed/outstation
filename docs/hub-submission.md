@@ -641,6 +641,14 @@ of the first version: whether a recording was in an instance was asked as it end
 every instance's walk out counted as a visit (mole d, vorkath a, b: the trip's end lost; c sent; e one recording). Now
 it's asked as it begins (`recInstance`); ca05744. The README's two animations as animated WebP (below): 6d74301.
 
+## Update 8 sent (11/30/2026): outside-plugin 650693ee9fd86fccd65ef049b19fb70c1bc8da5d
+
+Jace: "send it", on 650693e, after his own Mad Angel trips in the game (one trip tile, Kept for good with the
+page-only raid). The local world on it the same day: every stage PASS (14: the Mole a-d, Vorkath a-e, the raid, the
+Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plugin-hub 5d11c94, from the Hub's master
+9331ba7) names it; Jace opens the pull request. The relay that keeps trips and visits is already live (deployed
+11/26 and 11/28).
+
 ## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
 
 Jace, after his Mad Angel trip went up as one on 61df679: "would we be able to organize this section of the plugin a bit
