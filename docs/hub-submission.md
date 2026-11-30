@@ -655,6 +655,10 @@ Encounters tab's Recent encounters (`OutsidePanel.showFights`, `tripCard`, `part
   card as before. A kept fight that's a trip's is in both, as the page shows it.
 - The index (`EncounterShelf`) now keeps each recording's trip, its number and its end ("tripRead"); an entry from
   before is read again once for them, and kept as it was if its file won't read (EncounterQueueTest's samples).
+Then (11/30/2026, Jace on c63d689: his kept Fractured Archive raid wasn't in Kept for good): the tab lists the newest 30
+recordings, and that raid was older; now what's kept for good or featured on the page is listed however old
+(`EncounterShelf.list`), the 30 counting only the rest. 1fca491: `hub_cut --check` matches, `hub_check` passed, `gradle
+test` 166 (222), `start_check` passed.
 Looked at in the local world's RuneLite (the KBD trips: the cards, a trip opened to its kills). Checks on c63d689:
 `hub_cut --check` matches, `hub_check` passed, `gradle test` 166 (the plugin's own 222), 0 failures, `start_check`
 passed.
