@@ -659,6 +659,14 @@ Then (11/30/2026, Jace on c63d689: his kept Fractured Archive raid wasn't in Kep
 recordings, and that raid was older; now what's kept for good or featured on the page is listed however old
 (`EncounterShelf.list`), the 30 counting only the rest. 1fca491: `hub_cut --check` matches, `hub_check` passed, `gradle
 test` 166 (222), `start_check` passed.
+Then (Jace on 1fca491: still one kept; Refresh "not doing anything"): the raid is the page's featured and kept fight
+(UV0R_qgP1joM_F9P72cpAw, 11/21), but no index entry named it (it went up before the index kept a fight's id, or its
+answer never came), so the side tab couldn't tie it to a file. `EncounterShelf.reconcile` now also takes the page's
+fights' start and length (`times`), and a page fight no entry names is given to the local recording (its parts joined,
+`chainSummary`) that began at that moment and ran those ticks, as the sender's look on the page already matches one
+(`EncounterQueue.sameFight`). Test: EncounterQueueTest's `aPageFightNoEntryNamesIsFoundByItsStartAndLength`. 90079d9:
+`hub_cut --check` matches, `hub_check` passed, `gradle test` 167 (223), `start_check` passed. A fight whose file is
+no longer on that computer still can't show there.
 Looked at in the local world's RuneLite (the KBD trips: the cards, a trip opened to its kills). Checks on c63d689:
 `hub_cut --check` matches, `hub_check` passed, `gradle test` 166 (the plugin's own 222), 0 failures, `start_check`
 passed.
