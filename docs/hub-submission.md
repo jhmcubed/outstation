@@ -665,8 +665,15 @@ answer never came), so the side tab couldn't tie it to a file. `EncounterShelf.r
 fights' start and length (`times`), and a page fight no entry names is given to the local recording (its parts joined,
 `chainSummary`) that began at that moment and ran those ticks, as the sender's look on the page already matches one
 (`EncounterQueue.sameFight`). Test: EncounterQueueTest's `aPageFightNoEntryNamesIsFoundByItsStartAndLength`. 90079d9:
-`hub_cut --check` matches, `hub_check` passed, `gradle test` 167 (223), `start_check` passed. A fight whose file is
-no longer on that computer still can't show there.
+`hub_cut --check` matches, `hub_check` passed, `gradle test` 167 (223), `start_check` passed.
+Then (Jace: "it looks like my recordings and moments only go back to 11/29"): the folder's size cap ("Keep up to (MB)",
+200) had taken the raid's file, kept for good or not. Two changes (650693e): the cap never takes a recording kept for
+good or featured on the page, its earlier parts with it (`EncounterShelf.spared`); and a fight kept or featured on the
+page with no recording here is a row of its own in Kept for good, from the page's list (`reconcile`'s `pageOnly`,
+named `page:<id>`: its foe, start and length; "on your page only: its recording's no longer on this computer"; Open,
+keep, feature, shown and take down by its id; no ✕). The setting's description and both READMEs say so. Tests:
+EncounterQueueTest's `aKeptFightWithNoRecordingHereIsARowOfItsOwn` and `theFoldersCapSparesWhatsKeptOnThePage`.
+650693e: `hub_cut --check` matches, `hub_check` passed, `gradle test` 169 (225), `start_check` passed.
 Looked at in the local world's RuneLite (the KBD trips: the cards, a trip opened to its kills). Checks on c63d689:
 `hub_cut --check` matches, `hub_check` passed, `gradle test` 166 (the plugin's own 222), 0 failures, `start_check`
 passed.
