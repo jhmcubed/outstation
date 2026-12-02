@@ -77,6 +77,7 @@ export interface Env {
   TEST_FORGET?: string; // (tests) "1": POST /test/forget puts the Directory to sleep (index.ts), to see what its storage brings back;
                         // GET/POST /test/listed/<channel> shows what it stores of a row on the open list, and how often it's asked
   LISTING_CHECK_SECONDS?: string; // (tests) how old a live row on the open list may be before it's asked for again (listed.ts's LISTING_CHECK_MS: 300)
+  HELD_SECONDS?: string; // (tests: "0") every public read of the Directory held this long instead of its own (held.ts's HOLD_MS)
 }
 
 const MAX_MESSAGE = 512 * 1024; // a frame is 10-70 KB; anything bigger is thrown away

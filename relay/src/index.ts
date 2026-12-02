@@ -107,7 +107,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { Channel, CLAIMS_AN_ADDRESS, CLAIMS_A_DAY, PLAYER, type Env, type Listing } from "./channel";
 import { Aether } from "./aether";
-import { type ArrayEvent, ArrayFeed, type Lost, arrayAnswer, arrayBackfill, arraySince } from "./array";
+import { type ArrayEvent, ArrayFeed, type FeedWhole, type Lost, arrayAnswer, arrayBackfill, arraySince, feedRead } from "./array";
+import { Held, type HeldAnswer, type Route, answerOf, holdMs, isOk, keptOf } from "./held";
 import { PRESENCE_FRESH_MS, type StarReport, WHERE_FRESH_MS } from "./game";
 import { StarList } from "./stars";
 import { fileKey, serveFile, ID } from "./clips";
@@ -123,6 +124,19 @@ import { Records, CHUNK_ID, RECORD_CHUNK, YEAR_MOST, answer as recordAnswer, COR
 import { Lookups } from "./lookups";
 
 export { Channel, Aether, Records, Lookups };
+
+// the held answers (12/02/2026; held.ts): the Directory's public reads kept in this isolate's memory for a few seconds
+// (the fights' own: their keys come from any ?boss=, and so many can't push /channels and the rest out)
+const HELD = new Held<HeldAnswer>(), HELD_FIGHTS = new Held<HeldAnswer>();
+const HELD_FEED = new Held<FeedWhole>(1);
+
+/** A public read of the Directory through the hold: the held answer while it's fresh, else `ask`'s (a 200 held for the
+ *  route's time, HELD_SECONDS's if set; "0" holds nothing and asks every time, as before). */
+async function heldRead(key: string, route: Route, env: Env, ask: () => Promise<Response>): Promise<Response> {
+  const ms = holdMs(route, env.HELD_SECONDS);
+  if (!(ms > 0)) return ask();
+  return answerOf(await (route === "fights" ? HELD_FIGHTS : HELD).through(key, ms, async () => keptOf(await ask()), isOk));
+}
 
 const ROLES = new Set(["transmit", "watch", "desk", "sound", "game"]);
 const NAME = /^[A-Za-z0-9_.~-]{1,64}$/;
@@ -283,6 +297,8 @@ export class Directory extends DurableObject<Env> {
     }
     if (url.pathname === "/almanac/force") return Response.json((await this.almanacRefresh(true)).status());
     if (url.pathname === "/almanac/status") return Response.json((await this.almanac()).status());
+    // the whole feed (12/02/2026): for the Worker's held copy, which answers every GET /array/events from it (held.ts)
+    if (url.pathname === "/array/all" && request.method === "GET") return Response.json((await this.arrayFeed()).whole());
     if (url.pathname === "/array") {
       if (request.method === "PUT") {
         const { channel, events } = (await request.json()) as { channel: string; events: ArrayEvent[] };
@@ -1180,8 +1196,17 @@ export default {
       if (request.method !== "GET") return arrayAnswer(null, 405);
       const since = arraySince(url.searchParams.get("since"));
       if (since === null) return arrayAnswer({ error: "since is a cursor: an earlier read's next" }, 400);
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"))
-        .fetch("https://dir/array" + (since === undefined ? "" : "?since=" + since));
+      // (12/02/2026, held.ts: the whole feed held a few seconds and every since answered from it, by the Directory's own
+      // read; a page asking since a time of its own, new each read, would miss a hold kept by address)
+      const ms = holdMs("events", env.HELD_SECONDS);
+      let feed = ms > 0 ? HELD_FEED.get("feed") : undefined;
+      if (!feed) {
+        const r = await env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/array/all");
+        if (r.status !== 200) return r;
+        feed = (await r.json()) as FeedWhole;
+        HELD_FEED.put("feed", feed, ms);
+      }
+      return arrayAnswer(feedRead(feed.events, feed.last, since));
     }
 
     // the Array's fights (11/26/2026; fights.ts, "The Array's fights"): the newest fights shown to anyone across the open
@@ -1196,14 +1221,15 @@ export default {
       if (limit !== null) ask.set("limit", limit);
       const boss = url.searchParams.get("boss");
       if (boss) ask.set("boss", boss.slice(0, 120));
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"))
-        .fetch("https://dir/fights-feed" + (ask.toString() ? "?" + ask.toString() : ""));
+      const where = "https://dir/fights-feed" + (ask.toString() ? "?" + ask.toString() : "");
+      // (a HEAD as a GET, as before: the runtime leaves out the body)
+      return heldRead("fights?" + ask.toString(), "fights", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch(where));
     }
 
     // shooting stars (11/08/2026; stars.ts): the stars the plugins have found, and who found each; any page may read it
     if (parts[0] === "stars" && parts.length === 1) {
       if (request.method !== "GET") return arrayAnswer(null, 405);
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/stars");
+      return heldRead("stars", "stars", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/stars"));
     }
 
     // (tests only, with TEST_FORGET: the Directory put to sleep, so a test can see what its storage brings back)
@@ -1226,7 +1252,7 @@ export default {
     // may read it
     if (parts[0] === "almanac" && parts.length === 1) {
       if (request.method !== "GET") return almanacAnswer(null, 405);
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/almanac");
+      return heldRead("almanac", "almanac", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/almanac"));
     }
 
     // the lookups (11/10/2026; lookup.ts): Wise Old Man's and RuneProfile's records of a player and the item and metric
@@ -1239,7 +1265,7 @@ export default {
     // the open portals: every channel handed out that has no watch code, live ones first (Outside's portals page)
     // (the Directory answers it from what each channel has told it: one request, whatever the number of channels)
     if (request.method === "GET" && url.pathname === "/channels") {
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/channels");
+      return heldRead("channels", "channels", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/channels"));
     }
 
     if (request.method === "POST" && parts.length === 2 && parts[0] === "dink" && NAME.test(parts[1])) {

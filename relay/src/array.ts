@@ -255,11 +255,26 @@ export class ArrayFeed {
   /** GET /array/events: without since the last ARRAY_LATEST, with it the first ARRAY_PAGE after it; next, the cursor for
    *  the next read (the last event's id, or with none, since, or the newest id when since is past it). */
   read(since?: number): { events: Kept[]; next: number } {
-    const got = since === undefined ? this.events.slice(-ARRAY_LATEST)
-      : this.events.filter((e) => e.id > since).slice(0, ARRAY_PAGE);
-    const next = got.length ? got[got.length - 1].id : since === undefined ? this.last : Math.min(since, this.last);
-    return { events: got, next };
+    return feedRead(this.events, this.last, since);
   }
+
+  /** The whole feed as GET /array/events reads it (the Directory's GET /array/all, 12/02/2026): its events and newest
+   *  id, which feedRead answers any since from (the Worker's held copy, held.ts). */
+  whole(): FeedWhole {
+    return { events: this.events, last: this.last };
+  }
+}
+
+/** The feed as the Worker holds it (held.ts): every event kept, oldest first, and the newest id given. */
+export type FeedWhole = { events: Kept[]; last: number };
+
+/** ArrayFeed.read on a feed's events and newest id: the Directory's own read, and the Worker's from its held copy, the
+ *  same function, so a held read answers exactly as the Directory would have then. */
+export function feedRead(events: Kept[], last: number, since?: number): { events: Kept[]; next: number } {
+  const got = since === undefined ? events.slice(-ARRAY_LATEST)
+    : events.filter((e) => e.id > since).slice(0, ARRAY_PAGE);
+  const next = got.length ? got[got.length - 1].id : since === undefined ? last : Math.min(since, last);
+  return { events: got, next };
 }
 
 /** since, from the read's address: undefined for none (or ""), null for one that isn't a cursor (400). */
