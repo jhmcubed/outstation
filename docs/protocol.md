@@ -890,6 +890,9 @@ walk out after a trip's kills goes up too (its `end` "left"), so the trip plays 
                                                 ones shown to anyone and their times; the owner's, all of them, and
                                                 "best_shown": [boss key, …] (below) (403 without a friends-only page's
                                                 code, unless the owner)
+    GET    /fights/<channel>?with=<id>          the same, with that fight in it if it's unlisted (below), and its trip's
+                                                other unlisted ones: the fight page's own read, so anyone with its link
+                                                finds it
     POST   /fights/<channel>?bestshow=<boss>&on=1|0
                                                 the owner's: a boss's best shown with the kept ones or not (below). 200
                                                 {"boss": its key, "on": bool, "best_shown": [boss key, …]}; 400 no boss, or
@@ -901,13 +904,15 @@ walk out after a trip's kills goes up too (its `end` "left"), so the trip plays 
                                                 gzip, or its first line isn't Encounter Recorder's header, or the moment
                                                 isn't one; 429 over 60 an hour (with Retry-After: the seconds until one of
                                                 the hour's leaves it, also as "retry_after")
-    GET    /fights/<channel>/<id>.jsonl.gz      the recording (404 for one kept to themselves, unless the owner); a shown
-                                                one cached 5 minutes, any other never
-    POST   /fights/<channel>/<id>?public=1|0&featured=1|0&kept=1|0
-                                                the owner's, any of the three: shown to anyone or kept to themselves; the
-                                                page's featured fight or not (one at a time: a new one takes the old one's
-                                                place); kept for good or not (below). 200 {"id", "public", "featured":
-                                                bool, "kept": bool}; 400 none asked, or kept=0 with featured=1; 409 keeping
+    GET    /fights/<channel>/<id>.jsonl.gz      the recording (404 for one kept to themselves, unless the owner; an
+                                                unlisted one to anyone); a shown or unlisted one cached 5 minutes, any
+                                                other never
+    POST   /fights/<channel>/<id>?public=1|0|unlisted&featured=1|0&kept=1|0
+                                                the owner's, any of the three: shown to anyone, kept to themselves or
+                                                unlisted (below); the page's featured fight or not (one at a time: a new
+                                                one takes the old one's place); kept for good or not (below). 200 {"id",
+                                                "public", "unlisted": bool, "featured": bool, "kept": bool}; 400 none
+                                                asked, public not one of the three, or kept=0 with featured=1; 409 keeping
                                                 one past FIGHTS_KEPT ({"error", "kept", "most"}: let one go first)
     DELETE /fights/<channel>/<id>               the owner's: taken down (204), its moment with it
     POST   /fights/<channel>/<id>/moment?tick=<t>
@@ -917,15 +922,27 @@ walk out after a trip's kills goes up too (its `end` "left"), so the trip plays 
                                                 400 no tick or one past the fight's `ticks`; 403 not the owner; 404 no such
                                                 fight; 413 over 3 MB; 415 not a moment; 429 over 60 an hour
     GET    /fights/<channel>/<id>/moment.bin    the moment, to whoever may see the fight (as its recording: 404 for one
-                                                kept to themselves unless the owner; cached alike)
+                                                kept to themselves unless the owner, an unlisted one to anyone; cached
+                                                alike)
     DELETE /fights/<channel>/<id>/moment        the owner's: the moment taken away (204)
 
-meta: `{"foe", "label", "at": <the recording's startedMs>, "ticks", "died": bool, "taken", "dealt", "public"?: bool}`,
-each cleaned and bounded; without `public` a fight takes the relay's `FIGHTS_PUBLIC` ("0": kept to themselves). A Fight
+meta: `{"foe", "label", "at": <the recording's startedMs>, "ticks", "died": bool, "taken", "dealt", "public"?: bool or
+"unlisted"}`, each cleaned and bounded; without `public` (or with anything else) a fight takes the relay's `FIGHTS_PUBLIC`
+("0": kept to themselves). A Fight
 is the same with its `id`, `size`, `public` and `up` (when it was put up, ms), and `moment: {"tick", "size", "at"}` once its
 owner has kept one, and `"kept": true` once it's kept for good. The list also says which fight the page features: `"featured": <id>` (null when there's none, or it's
 kept to themselves and the viewer isn't the owner), that entry marked `"featured": true`. At most `FIGHTS_MOST` (20) a page, the
 oldest going first, each kept `FIGHTS_DAYS` (30; 0 for good).
+
+**Unlisted (12/02/2026).** A third way besides shown to anyone and kept to themselves (`?public=unlisted`, or an upload's
+meta `"public": "unlisted"`): anyone with the fight's link may open it, but it's listed for no one but its owner. Its
+recording and its moment are served by its id to anyone (a friends-only page's code still asked for), cached as a shown
+one's; the list leaves it out for anyone but the owner, whose list carries it as `"public": false, "unlisted": true`,
+unless the request names it (`?with=<id>`: the fight page at `outside.wiki/<name>/fight/<id>`, and its `?embed=1` frame,
+read the list that way), and then that fight and its trip's (or visit run's) other unlisted ones are in it; never one
+kept to themselves. Featured, it's named only to its owner, `?with=` or not. Its times are in its owner's history only
+(`"hidden": true`, as one kept to themselves), and it's never among the Array's fights. `?public=1` or `?public=0` ends
+it. It's trimmed, kept for good and taken down as any other.
 
 **Kept for good (11/21/2026).** Once every encounter goes up by itself, the player keeps the few they want: a fight
 with `kept` is never trimmed by `FIGHTS_DAYS` and isn't counted against `FIGHTS_MOST`, at most `FIGHTS_KEPT` (12) a
@@ -946,8 +963,8 @@ name, else the fight's label, else its foe>, "at": <its fight's start, ms>, "t",
 "id"?}`. `id` is its fight's only while that fight is on the page (and shown to this viewer): a fight trimmed (its days
 up, or past the most) leaves its times without it, and the page shows those unlinked. Taken down (`DELETE`), a fight's
 times go with it; the page taken down, all of it. A time is shown as its fight is: one kept to themselves is in the
-owner's history only (marked `"hidden": true` there), and stays so once its fight's gone; `?public=` carries over to its
-times. At most 2,000 a page, the oldest going first, but never a boss's best nor a time whose fight is still up. Fights
+owner's history only (marked `"hidden": true` there; an unlisted one's alike), and stays so once its fight's gone;
+`?public=` carries over to its times. At most 2,000 a page, the oldest going first, but never a boss's best nor a time whose fight is still up. Fights
 that had times before the history existed are copied in the first time the list is read.
 
 **Each boss's best kept (11/22/2026).** The fight holding a boss's quickest time on file (per boss key, and per team

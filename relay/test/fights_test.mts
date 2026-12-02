@@ -4,7 +4,7 @@
 //   node test/fights_test.mts   (or npm test)
 import { deepStrictEqual, strictEqual } from "node:assert";
 import { gzipSync } from "node:zlib";
-import { BEST_SHOWN_MOST, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bestShowKey, bestShownSet, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, listed, markBest, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, FIGHT_ID, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
+import { BEST_SHOWN_MOST, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bestShowKey, bestShownSet, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, FIGHT_ID, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
 
 let passed = 0;
 const tests: [string, () => Promise<void> | void][] = [];
@@ -532,6 +532,99 @@ test("visits: a run of short survived visits to one boss is one group, counted o
   // (a trip's recordings are one group by their trip)
   const tr = [v("k1", t0, 300), v("k2", t0 + 5 * m, 300)].map((f, i) => ({ ...f, trip: { id: "tripAAAAAAAA", no: i + 1 } }));
   deepStrictEqual(trimFights(tr.concat([v("z", t0 + 20 * m, 300, "Zulrah")]), 1, 30, now).stay.map((f) => f.id), ["z"]);
+});
+
+// Unlisted (12/02/2026; fights.ts's header, "Unlisted"): opened by anyone with its link, listed for no one but its owner
+const unl = (id: string, up: number, more: Partial<Fight> = {}): Fight => ({ ...fight(id, up), public: false, unlisted: true, ...more });
+
+test("unlisted: opened by its id by anyone; kept to themselves only by its owner", () => {
+  const pub = fight("pub", 3), u = unl("u", 2), priv = { ...fight("priv", 1), public: false };
+  deepStrictEqual([pub, u, priv].map((f) => openedBy(f, false)), [true, true, false]);
+  deepStrictEqual([pub, u, priv].map((f) => openedBy(f, true)), [true, true, true]);
+  // (a stray unlisted on a shown one changes nothing: shown is shown)
+  strictEqual(openedBy({ ...fight("x", 1), unlisted: true }, false), true);
+});
+
+test("unlisted: in no visitor's list, in the owner's marked, and in the list of whoever names it (?with=)", () => {
+  const pub = fight("pub", 3), u = unl("u", 2), priv = { ...fight("priv", 1), public: false }, list = [pub, u, priv];
+  deepStrictEqual(listed(list, false, null).fights.map((f) => f.id), ["pub"]);
+  const mine = listed(list, true, null).fights;
+  deepStrictEqual(mine.map((f) => [f.id, !!f.unlisted, f.public]), [["pub", false, true], ["u", true, false], ["priv", false, false]]);
+  // (named: that one with the shown ones; one kept to themselves or shown, or none, names nothing more)
+  deepStrictEqual(listed(list, false, null, "u").fights.map((f) => f.id), ["pub", "u"]);
+  deepStrictEqual(listed(list, false, null, "priv").fights.map((f) => f.id), ["pub"]);
+  deepStrictEqual(listed(list, false, null, "pub").fights.map((f) => f.id), ["pub"]);
+  deepStrictEqual(listed(list, false, null, "nothing-here").fights.map((f) => f.id), ["pub"]);
+  deepStrictEqual(listed(list, true, null, "u").fights.map((f) => f.id), ["pub", "u", "priv"]); // (the owner's is whole anyway)
+  // (featured and unlisted: named to the owner only, never by ?with=)
+  deepStrictEqual(listed(list, false, "u").featured, null);
+  const named = listed(list, false, "u", "u");
+  deepStrictEqual([named.featured, named.fights.some((f) => f.featured)], [null, false]);
+  deepStrictEqual(listed(list, true, "u").featured, "u");
+});
+
+test("unlisted: a link to one of a trip's opens its trip's other unlisted ones, never one kept to themselves", () => {
+  const trip = (no: number) => ({ trip: { id: "tripNexNexNex", no } });
+  const t1 = unl("t1", 5, trip(1)), t2 = unl("t2", 4, trip(2)), t3 = { ...fight("t3", 3), public: false, ...trip(3) }, t4 = { ...fight("t4", 2), ...trip(4) };
+  const other = unl("other", 1);
+  const list = [t1, t2, t3, t4, other];
+  deepStrictEqual([...linkedBy(list, "t2")].sort(), ["t1", "t2"]);
+  deepStrictEqual(listed(list, false, null, "t1").fights.map((f) => f.id), ["t1", "t2", "t4"]);
+  deepStrictEqual([...linkedBy(list, "other")], ["other"]); // (not of the trip: alone)
+  deepStrictEqual([...linkedBy(list, "t4")], []); // (a shown one's link: the list as it is)
+  deepStrictEqual([...linkedBy(list, "t3")], []);
+});
+
+test("?public=: 1, 0 or unlisted, nothing else; 1 or 0 ends unlisted", () => {
+  deepStrictEqual(["1", "0", "unlisted"].map(shownAsked), [{ public: true, unlisted: false }, { public: false, unlisted: false }, { public: false, unlisted: true }]);
+  deepStrictEqual(["2", "", "true", "Unlisted", null].map(shownAsked), [null, null, null, null, null]);
+  const f = fight("a", 1);
+  deepStrictEqual(setShown(f, { public: false, unlisted: true }), { ...fight("a", 1), public: false, unlisted: true });
+  strictEqual("unlisted" in setShown(f, { public: true, unlisted: false }), false);
+  strictEqual(f.public, true);
+  setShown(f, { public: false, unlisted: true });
+  deepStrictEqual([f.public, "unlisted" in setShown(f, { public: false, unlisted: false })], [false, false]);
+});
+
+test("unlisted: an upload's meta may ask it (\"unlisted\"); anything else not true or false is the relay's default", async () => {
+  const got = await readFight(upload({ foe: "Nex", public: "unlisted" }, rec([HEADER])));
+  if (Array.isArray(got)) throw new Error(got[1]);
+  strictEqual(got.public, "unlisted");
+  const odd = await readFight(upload({ foe: "Nex", public: "Unlisted" }, rec([HEADER])));
+  if (Array.isArray(odd)) throw new Error(odd[1]);
+  strictEqual(odd.public, null);
+});
+
+test("unlisted: its times hidden from a visitor's history, as one kept to themselves; shown again, they follow", () => {
+  const pub = timed("pub", 1, [kill("1:20")]), u = timed("u", 2, [kill("1:10")], { public: false, unlisted: true });
+  deepStrictEqual(historyOf(u).map((e) => !!e.hidden), [true]);
+  let h = historyPut(historyPut([], pub), u);
+  deepStrictEqual(historyShown(h, false, listed([pub, u], false, null).fights).map((e) => e.time), ["1:20"]);
+  // (named by ?with=: still no time of it in a visitor's history; the page's kill board is the page's list)
+  deepStrictEqual(historyShown(h, false, listed([pub, u], false, null, "u").fights).map((e) => e.time), ["1:20"]);
+  deepStrictEqual(historyShown(h, true, [pub, u]).map((e) => [e.time, !!e.hidden]), [["1:10", true], ["1:20", false]]);
+  h = historyPublic(h, "u", true);
+  deepStrictEqual(historyShown(h, false, [pub, u]).map((e) => e.time), ["1:10", "1:20"]);
+});
+
+test("unlisted: never on the front page (the Array's fights); one made unlisted goes from it", () => {
+  const now = 100 * D, feed = new FightFeed();
+  strictEqual(feed.put("sburb", shownF("u", now - H, { public: false, unlisted: true }), now), false);
+  strictEqual(feed.put("sburb", shownF("a", now - 2 * H), now), true);
+  strictEqual(feed.put("sburb", shownF("a", now - 2 * H, { public: false, unlisted: true }), now), true);
+  deepStrictEqual(feed.list, []);
+});
+
+test("unlisted: trimmed as any other (30 days, the most); kept for good, featured or a boss's best, spared alike", () => {
+  const now = 100 * D;
+  const old = unl("old", now - 40 * D), fresh = unl("fresh", now - D), keptOld = unl("keptOld", now - 40 * D, { kept: true });
+  const featOld = unl("featOld", now - 40 * D);
+  const bestOld = { ...unl("bestOld", now - 40 * D), times: [kill("1:00")] }, slower = { ...fight("slower", now - 2 * D), times: [kill("1:30")] };
+  const { stay, gone } = trimFights([old, fresh, keptOld, featOld, bestOld, slower], 20, 30, now, "featOld");
+  deepStrictEqual(gone.map((f) => f.id), ["old"]);
+  deepStrictEqual(stay.map((f) => f.id).sort(), ["bestOld", "featOld", "fresh", "keptOld", "slower"]);
+  // (and past the most, newest first, unlisted or not)
+  deepStrictEqual(trimFights([unl("u1", now - 1), fight("p2", now - 2), unl("u3", now - 3)], 2, 30, now).gone.map((f) => f.id), ["u3"]);
 });
 
 for (const [name, f] of tests) {

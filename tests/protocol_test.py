@@ -1976,6 +1976,99 @@ class KeptFights(Base):
         self.assertEqual(len(self.ids()), before)
 
 
+class UnlistedFights(Base):
+    """Unlisted (12/02/2026; relay/src/fights.ts, "Unlisted"): a fight anyone with its link may open (its recording and
+    its moment served by its id, the list carrying it for whoever names it with ?with=, its trip's unlisted ones with it),
+    listed for no one but its owner (marked "unlisted" there), its times kept from a visitor's history and never on the
+    front page; ?public=1 or 0 ends it; trimmed as any other."""
+
+    send, up, listed = Fights.send, Fights.up, Fights.listed
+
+    def mark(self, fid, query, key=None):
+        st, _, out = self.send("POST", "/fights/%s/%s?key=%s&%s" % (self.ch, fid, urllib.parse.quote(key or self.key), query))
+        return st, (json.loads(out) if out else None)
+
+    def named(self, fid):
+        st, _, out = self.send("GET", "/fights/%s?with=%s" % (self.ch, fid))
+        return st, json.loads(out)
+
+    async def test_served_by_its_id_listed_only_for_its_owner_marked(self):
+        st, got = self.up(meta={"foe": "Nex", "label": "Nex", "ticks": 900, "times": [{"boss": "Nex", "time": "4:10", "t": 800}]})
+        fid = got["fight"]["id"]
+        st, got = self.up(meta={"foe": "Nex", "label": "Nex", "ticks": 950, "public": True})
+        shown = got["fight"]["id"]
+        # (kept to themselves to begin with: nothing for anyone else, as before)
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, fid))[0], 404)
+        # (anyone else can't make it unlisted; its owner can)
+        self.assertEqual(self.send("POST", "/fights/%s/%s?public=unlisted" % (self.ch, fid))[0], 403)
+        st, out = self.mark(fid, "public=unlisted")
+        self.assertEqual((st, out["public"], out["unlisted"]), (200, False, True))
+        self.assertEqual(self.mark(fid, "public=maybe")[0], 400)
+        # (its recording and its moment, by its id, to anyone; cached as a shown one's)
+        st, h, body = self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, fid))
+        self.assertEqual((st, body, h.get("cache-control"), h.get("access-control-allow-origin")), (200, FIGHT, "public, max-age=300", "*"))
+        self.assertEqual(self.send("POST", "/fights/%s/%s/moment?tick=60&key=%s" % (self.ch, fid, urllib.parse.quote(self.key)), MOMENT,
+                                   {"Content-Type": "application/octet-stream"})[0], 201)
+        st, _, out = self.send("GET", "/fights/%s/%s/moment.bin" % (self.ch, fid))
+        self.assertEqual((st, out), (200, MOMENT))
+        # (not in a visitor's list, nor its times in their history; in its owner's, marked)
+        st, theirs = self.listed()
+        self.assertEqual(([f["id"] for f in theirs["fights"]], theirs["history"]), ([shown], []))
+        mine = {f["id"]: f for f in self.listed(key=self.key)[1]["fights"]}
+        self.assertEqual((mine[fid]["unlisted"], mine[fid]["public"], "unlisted" in mine[shown]), (True, False, False))
+        self.assertEqual([(e["time"], e.get("hidden")) for e in self.listed(key=self.key)[1]["history"]], [("4:10", True)])
+        # (named, ?with=: the list with it, as the fight page reads it; a wrong id or one kept to themselves names nothing)
+        st, j = self.named(fid)
+        self.assertEqual((st, sorted(f["id"] for f in j["fights"]), j["owner"], j["history"]), (200, sorted([fid, shown]), False, []))
+        self.assertEqual(next(f for f in j["fights"] if f["id"] == fid)["unlisted"], True)
+        self.assertEqual([f["id"] for f in self.named("A" * 22)[1]["fights"]], [shown])
+        # (featured, it's named to its owner only, ?with= or not)
+        self.assertEqual(self.mark(fid, "featured=1")[0], 200)
+        self.assertEqual((self.listed()[1]["featured"], self.named(fid)[1]["featured"]), (None, None))
+        self.assertEqual(self.listed(key=self.key)[1]["featured"], fid)
+        self.assertEqual(self.mark(fid, "featured=0")[0], 200)
+        # (?public=0: kept to themselves again, its link closed; ?public=1: shown, unlisted no more)
+        st, out = self.mark(fid, "public=0")
+        self.assertEqual((st, out["unlisted"]), (200, False))
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, fid))[0], 404)
+        self.assertEqual(self.send("GET", "/fights/%s/%s/moment.bin" % (self.ch, fid))[0], 404)
+        self.assertEqual([f["id"] for f in self.named(fid)[1]["fights"]], [shown])
+        self.assertEqual(self.mark(fid, "public=unlisted")[0], 200)
+        st, out = self.mark(fid, "public=1")
+        self.assertEqual((st, out["public"], out["unlisted"]), (200, True, False))
+        self.assertNotIn("unlisted", next(f for f in self.listed(key=self.key)[1]["fights"] if f["id"] == fid))
+        self.assertEqual(sorted(f["id"] for f in self.listed()[1]["fights"]), sorted([fid, shown]))
+        self.assertEqual([e["time"] for e in self.listed()[1]["history"]], ["4:10"])
+
+    async def test_a_trips_link_opens_its_unlisted_kills_and_an_upload_may_ask_it(self):
+        trip = lambda no: {"foe": "Nex", "label": "Nex", "ticks": 600, "trip": {"id": "tripNex" + self.ch[:8].ljust(8, "x"), "no": no}}
+        ids = [self.up(meta=dict(trip(no), public="unlisted"))[1]["fight"] for no in (1, 2)]
+        self.assertEqual([(f["public"], f.get("unlisted")) for f in ids], [(False, True), (False, True)])
+        private = self.up(meta=trip(3))[1]["fight"]["id"]
+        a, b = ids[0]["id"], ids[1]["id"]
+        self.assertEqual(self.listed()[1]["fights"], [])
+        self.assertEqual(sorted(f["id"] for f in self.named(a)[1]["fights"]), sorted([a, b]))   # (never the one kept to themselves)
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, b))[0], 200)
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, private))[0], 404)
+
+    async def test_never_on_the_front_page(self):
+        st, got = self.up(meta={"foe": "Nex", "label": self.ch, "ticks": 300, "public": "unlisted"})
+        fid = got["fight"]["id"]
+        st, got = self.up(meta={"foe": "Nex", "label": self.ch, "ticks": 300, "public": True})
+        shown = got["fight"]["id"]
+        mine = lambda: [f["id"] for f in json.loads(self.send("GET", "/array/fights?limit=60")[2])["fights"] if f["channel"] == self.ch]
+        end = time.monotonic() + 4
+        while mine() != [shown] and time.monotonic() < end:
+            await asyncio.sleep(0.15)
+        self.assertEqual(mine(), [shown])
+        # (the shown one made unlisted: off the front page too)
+        self.assertEqual(self.mark(shown, "public=unlisted")[0], 200)
+        end = time.monotonic() + 4
+        while mine() and time.monotonic() < end:
+            await asyncio.sleep(0.15)
+        self.assertEqual(mine(), [])
+
+
 class ArrayFights(Base):
     """The Array's fights (11/26/2026; relay/src/fights.ts, "The Array's fights"): the newest fights shown to anyone across
     the open pages, for outside.wiki's front page, with the busiest bosses; never one kept to themselves nor a

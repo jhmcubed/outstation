@@ -31,7 +31,7 @@ import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
-import { type Fight, type TimeEntry, FIGHT_ID, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, bestShowKey, bestShownSet, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, readFight, readMoment, readTimesBody, timesRefused, trimFights } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, bestShowKey, bestShownSet, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -2535,17 +2535,19 @@ export class Channel extends DurableObject<Env> {
       const list = await this.fightList();
       if (q.get("file") === "1") {
         const f = FIGHT_ID.test(id) ? list.find((x) => x.id === id) : undefined;
-        if (!f || (!f.public && !owner)) return json({ error: "no such fight" }, 404);
+        // (an unlisted one to anyone who has its link, as a shown one: fights.ts, "Unlisted")
+        if (!f || !openedBy(f, !!owner)) return json({ error: "no such fight" }, 404);
         if (moment && !f.moment) return json({ error: "no moment kept of this fight" }, 404);
         const r = await serveFile(this.env.CLIPS, moment ? momentKey(this.name, f.id) : fightKey(this.name, f.id), request);
-        // (a fight kept to themselves, or on a friends-only page, never kept by a cache along the way; a shown one five
-        // minutes, so one hidden again or taken down stops being served soon after)
+        // (a fight kept to themselves, or on a friends-only page, never kept by a cache along the way; a shown or unlisted
+        // one five minutes, so one hidden again or taken down stops being served soon after)
         const h = new Headers(r.headers);
-        h.set("cache-control", !f.public || this.meta.code ? "private, no-store" : "public, max-age=300");
+        h.set("cache-control", !openedBy(f, false) || this.meta.code ? "private, no-store" : "public, max-age=300");
         return new Response(r.body, { status: r.status, headers: h });
       }
-      // (the featured one marked, and named only to whoever can see it; the times' history as this viewer may see it)
-      const shown = listed(list, !!owner, await this.ctx.storage.get<string>("fightFeatured"));
+      // (the featured one marked, and named only to whoever can see it; an unlisted one only to whoever names it, ?with=;
+      // the times' history as this viewer may see it)
+      const shown = listed(list, !!owner, await this.ctx.storage.get<string>("fightFeatured"), q.get("with"));
       return json({ ...shown, history: historyShown(await this.fightTimes(), !!owner, shown.fights),
         ...(owner ? { best_shown: await this.fightBestShown() } : {}), owner, ...fightNumbers(this.env) });
     }
@@ -2592,11 +2594,13 @@ export class Channel extends DurableObject<Env> {
         await this.ctx.storage.put("fightTimes", historyPut(await this.fightTimes(), f, times));
         return json({ id, times });
       }
-      // shown or kept to themselves, featured or not, kept for good or not (any of them in one request; 11/21/2026: kept,
-      // fights.ts's "Kept for good": featuring keeps it, letting the featured one go unfeatures it)
+      // shown, kept to themselves or unlisted, featured or not, kept for good or not (any of them in one request;
+      // 11/21/2026: kept, fights.ts's "Kept for good": featuring keeps it, letting the featured one go unfeatures it;
+      // 12/02/2026: public=unlisted, fights.ts's "Unlisted")
       const pub = q.get("public"), feat = q.get("featured"), keepQ = q.get("kept");
       const ok = (v: string | null) => v === null || v === "1" || v === "0";
-      if ((pub === null && feat === null && keepQ === null) || !ok(pub) || !ok(feat) || !ok(keepQ)) return json({ error: "public=1|0, featured=1|0 or kept=1|0" }, 400);
+      const shownTo = shownAsked(pub);
+      if ((pub === null && feat === null && keepQ === null) || (pub !== null && !shownTo) || !ok(feat) || !ok(keepQ)) return json({ error: "public=1|0|unlisted, featured=1|0 or kept=1|0" }, 400);
       const keep = keptAsked(keepQ, feat);
       if (Array.isArray(keep)) return json({ error: keep[1] }, keep[0]);
       if (keep === true && !f.kept) {
@@ -2606,7 +2610,7 @@ export class Channel extends DurableObject<Env> {
           return json({ error: most ? `${most} fights kept for good at most: let one go first` : "fights aren't kept for good here", kept: already, most }, 409);
         }
       }
-      if (pub !== null) f.public = pub === "1";
+      if (shownTo) setShown(f, shownTo);
       if (keep === true) f.kept = true;
       else if (keep === false) delete f.kept;
       await this.ctx.storage.put("fight:" + id, f);
@@ -2615,7 +2619,7 @@ export class Channel extends DurableObject<Env> {
       if (pub !== null) this.tellFeed({ fight: f });
       if (feat === "1") await this.ctx.storage.put("fightFeatured", id);
       else if ((feat === "0" || keep === false) && (await this.ctx.storage.get<string>("fightFeatured")) === id) await this.ctx.storage.delete("fightFeatured");
-      return json({ id, public: f.public, featured: (await this.ctx.storage.get<string>("fightFeatured")) === id, kept: !!f.kept });
+      return json({ id, public: f.public, unlisted: !!f.unlisted, featured: (await this.ctx.storage.get<string>("fightFeatured")) === id, kept: !!f.kept });
     }
     // a boss's best shown with the kept ones or not (fights.ts, "A boss's best with the kept ones"; 11/22/2026)
     if (q.has("bestshow")) {
@@ -2642,7 +2646,8 @@ export class Channel extends DurableObject<Env> {
     const got = await readFight(request);
     if (Array.isArray(got)) return json({ error: got[1] }, got[0]);
     this.fightsUploads.push(now);
-    const fight: Fight = { id: newFightId(), ...got.meta, public: got.public ?? fightNumbers(this.env).public_default, up: now };
+    const fight: Fight = { id: newFightId(), ...got.meta, public: got.public === true || (got.public === null && fightNumbers(this.env).public_default), up: now };
+    if (got.public === "unlisted") fight.unlisted = true;
     await this.env.CLIPS.put(fightKey(this.name, fight.id), got.file, { httpMetadata: { contentType: "application/gzip" } });
     // (its moment in the same upload, 11/21/2026: the plugin's automatic sends; not counted against MOMENTS_AN_HOUR, it
     // came with its fight)

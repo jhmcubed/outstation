@@ -11,8 +11,10 @@
 //                                                    fights they've kept to themselves, and their times)
 //   POST   /fights/<channel>?key= | Bearer <tend>    multipart: "meta" (JSON), "fight" (the recording, gzipped JSON lines),
 //                                                    and optionally "moment" (its scene moment, below) with "moment_tick"
-//   GET    /fights/<channel>/<id>.jsonl.gz           the recording (a fight kept to themselves: only with the owner's)
-//   POST   /fights/<channel>/<id>?public=1|0         shown to anyone, or kept to themselves (the owner's)
+//   GET    /fights/<channel>?with=<id>               the same, with that unlisted fight in it (and its trip's unlisted ones)
+//   GET    /fights/<channel>/<id>.jsonl.gz           the recording (a fight kept to themselves: only with the owner's; an
+//                                                    unlisted one: anyone's)
+//   POST   /fights/<channel>/<id>?public=1|0|unlisted shown to anyone, kept to themselves, or unlisted (the owner's)
 //          /fights/<channel>/<id>?featured=1|0       the fight the page features (its stage), one at a time (the owner's)
 //          /fights/<channel>/<id>?kept=1|0           kept for good or not (the owner's; any of the three in one request)
 //   DELETE /fights/<channel>/<id>                    taken down (the owner's)
@@ -78,6 +80,16 @@
 // channel's storage ("fightBestShown": boss keys, at most BEST_SHOWN_MOST); the owner's list carries the keys as
 // `best_shown`, and every viewer's list marks such a best `"with_kept": true`, so each page places it alike.
 //
+// Unlisted (12/02/2026; Jace kept two Nex fights to himself to take them off his page, and Debrief's 3D view of them, an
+// outside.wiki/<name>/fight/<id>?embed=1 frame, went with them): a third way besides shown to anyone and kept to
+// themselves. Whoever has the fight's link may open it: its recording and its moment are served by its id, and the list
+// carries it for whoever asks `?with=<its id>` (the fight page's own read), with its trip's (or visit run's) other
+// unlisted fights so a trip's link plays whole. But it's listed nowhere else: not in the page's list for anyone but the
+// owner (who sees it marked `"unlisted": true`), not in the times' history (`hidden`, as one kept to themselves is), not
+// on the front page's (the Array's). Stored as `public: false` with `unlisted: true`, so every place that lists by
+// `public` keeps it out as it is; only what's served by the id asks openedBy. ?public=1 or 0 ends it. It trims, is kept
+// for good, featured (named only to the owner) and taken down as any other.
+//
 // The owner is whoever holds the page's key (the Outside plugin, the outstation) or a tending token the plugin handed in
 // with it (POST /tend/<channel>, channel.ts: the link the plugin opens to the player's own page, outside.wiki/<name>#tend=).
 //
@@ -111,6 +123,7 @@ export interface Fight {
   dealt: number; // damage they dealt
   size: number; // the file's bytes
   public: boolean; // shown to anyone, or kept to themselves
+  unlisted?: true; // (with public false) opened by anyone with its link, listed for no one but its owner (12/02/2026)
   up: number; // when it was put up (unix ms)
   moment?: { tick: number; size: number; at: number }; // its scene moment, if its owner kept one (at: when, unix ms)
   kept?: true; // kept for good: never trimmed by days or the most (11/21/2026)
@@ -208,12 +221,48 @@ export function momentKey(channel: string, id: string): string {
   return `fights/${channel}/${id}.moment.bin`;
 }
 
-/** The list as a viewer sees it: every fight for the owner, the shown ones for anyone else; the featured one marked, and
- *  named only if this viewer can see it. */
-export function listed(list: Fight[], owner: boolean, featuredId: string | null | undefined): { fights: Fight[]; featured: string | null } {
-  const shown = owner ? list : list.filter((f) => f.public);
-  const featured = featuredId && shown.some((f) => f.id === featuredId) ? featuredId : null;
+/** The list as a viewer sees it: every fight for the owner, the shown ones for anyone else, and for anyone who names an
+ *  unlisted one (`withId`, ?with=), that one and its trip's unlisted ones too; the featured one marked, and named only if
+ *  this viewer can see it in the page's own list (never by ?with=). */
+export function listed(list: Fight[], owner: boolean, featuredId: string | null | undefined, withId: string | null = null): { fights: Fight[]; featured: string | null } {
+  const linked = owner || !withId ? new Set<string>() : linkedBy(list, withId);
+  const shown = owner ? list : list.filter((f) => f.public || linked.has(f.id));
+  const featured = featuredId && shown.some((f) => f.id === featuredId && (owner || f.public)) ? featuredId : null;
   return { fights: shown.map((f) => (f.id === featured ? { ...f, featured: true } : f)), featured };
+}
+
+/** Whether a viewer may open a fight by its id (its recording, its moment): its owner always, anyone else a shown or an
+ *  unlisted one (the header's "Unlisted"). */
+export function openedBy(f: Fight, owner: boolean): boolean {
+  return owner || f.public || f.unlisted === true;
+}
+
+/** The unlisted fights a link to one opens for anyone: that one, and the other unlisted ones of its trip or visit run
+ *  (fightGroups), so the trip plays whole from its link; none when `id` isn't an unlisted fight. Never one kept to
+ *  themselves, nor a shown one (those are in the list already). */
+export function linkedBy(list: Fight[], id: string): Set<string> {
+  const out = new Set<string>();
+  const f = list.find((x) => x.id === id);
+  if (!f || f.public || !f.unlisted) return out;
+  const groups = fightGroups(list), g = groups.get(f.id);
+  for (const x of list) if (!x.public && x.unlisted && (x.id === f.id || (g && groups.get(x.id) === g))) out.add(x.id);
+  return out;
+}
+
+/** ?public= as the owner asked it (1: shown to anyone, 0: kept to themselves, unlisted), or null if it's none of them. */
+export function shownAsked(v: string | null): { public: boolean; unlisted: boolean } | null {
+  if (v === "1") return { public: true, unlisted: false };
+  if (v === "0") return { public: false, unlisted: false };
+  if (v === "unlisted") return { public: false, unlisted: true };
+  return null;
+}
+
+/** A fight set shown to anyone, kept to themselves or unlisted (in place). */
+export function setShown(f: Fight, s: { public: boolean; unlisted: boolean }): Fight {
+  f.public = s.public;
+  if (s.unlisted && !s.public) f.unlisted = true;
+  else delete f.unlisted;
+  return f;
 }
 
 export function newFightId(): string {
@@ -356,8 +405,9 @@ export function isHeader(line: string | null): boolean {
   }
 }
 
-/** An upload's parts, checked: the fight's entry (without its id, public or up) and its file, or why not. */
-export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "id" | "public" | "up">; file: Uint8Array; public: boolean | null; moment: { file: Uint8Array; tick: number } | null } | [number, string]> {
+/** An upload's parts, checked: the fight's entry (without its id, public or up), how meta asked it shown (true, false,
+ *  "unlisted" or null for the relay's default) and its file, or why not. */
+export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "id" | "public" | "up">; file: Uint8Array; public: boolean | "unlisted" | null; moment: { file: Uint8Array; tick: number } | null } | [number, string]> {
   const n = parseInt(request.headers.get("content-length") || "0") || 0;
   if (n > MAX_FIGHT + MAX_MOMENT + 64 * 1024) return [413, "a recording is 8 MB at most (gzipped)"];
   let form: FormData;
@@ -406,7 +456,8 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
     if (meta.ticks > 0 && tick > meta.ticks + 1) return [400, "that tick is past the fight's end"];
     moment = { file: mfile, tick };
   }
-  return { meta, file, public: typeof m.public === "boolean" ? m.public : null, moment };
+  // (meta's public: true, false, or "unlisted", 12/02/2026; anything else the relay's FIGHTS_PUBLIC)
+  return { meta, file, public: typeof m.public === "boolean" || m.public === "unlisted" ? m.public : null, moment };
 }
 
 /** The list without what's too old or past the most, and what goes (whose files go too); newest first. days 0: none
@@ -475,7 +526,7 @@ export interface TimeEntry {
   best?: true; // the game called it a personal best
   team?: string; // a raid's team size, as the line said it
   id?: string; // its fight, while that's on the page
-  hidden?: true; // its fight was kept to themselves (the owner's history only)
+  hidden?: true; // its fight was kept to themselves, or unlisted (the owner's history only)
 }
 
 /** A boss's name as the page matches it (ghillie's fights.js and outside.js, bossKey): lower case, a leading "The" or
@@ -721,8 +772,8 @@ export class FightFeed {
     return { list: this.list, seeded: this.seeded, cut: this.cut };
   }
 
-  /** A channel's fight as it now stands: in (or its entry brought up to date) if it's shown to anyone, else out. Whether
-   *  the feed changed. */
+  /** A channel's fight as it now stands: in (or its entry brought up to date) if it's shown to anyone, else out (kept to
+   *  themselves or unlisted: public false either way). Whether the feed changed. */
   put(channel: string, f: Fight, now = Date.now()): boolean {
     const i = this.list.findIndex((e) => e.channel === channel && e.id === f.id);
     if (!f.public) {
