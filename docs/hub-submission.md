@@ -733,9 +733,11 @@ before this, is now update 10 (below).
 drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
 AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath kill had it there too.
 
-**The site's entry for it, once merged** (12/03/2026, from the badges session): revisions.js's next free id is 75
-(outside-wiki's claude/bold-johnson-5cjgrr holds 72, the encounter links' previews, 73, the badges, and 74, the field
-researcher's mark, unshipped; 71 is update 8). Its revision 73 leaves the music cape out on purpose, since nobody can earn it before update 9 is on
+**The site's entry for it, once merged** (12/03/2026, from the badges session): revisions.js's next free id is 76
+(from claude/bold-johnson-5cjgrr: 72, the encounter links' previews, 73, the badges, 74, the field researcher's mark, and
+75, study under every encounter and the defender badge's tip, shipping 12/03/2026; 71 is update 8). The relay is live
+from that branch now (PUT /admin/badges/<channel>): deploy it only from a branch that has outstation 01dc8cc, or from
+main once that's merged, or the badges' routes come off it. Its revision 73 leaves the music cape out on purpose, since nobody can earn it before update 9 is on
 the Hub, so update 9's entry can say a page's card gets the music cape badge once every non-holiday track is
 unlocked. The wording is Jace's.
 
