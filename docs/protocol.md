@@ -342,7 +342,10 @@ the page, read by every visitor, and written only by the page's owner:
   `outside.wiki/<name>#edit=<token>`; no server sees the fragment, and the page takes it out of the address at once and
   keeps it for the tab (sessionStorage). The page asks `GET /edit/<channel>` once, and only then shows its arranging
   and its theme's link box.
-- **The layout** (relay/src/keep.ts, `layoutShape`; 8 KB at most; `{"arrange"?, "hero"?, "theme"?}`, nothing else):
+- **The layout** (relay/src/keep.ts, `layoutShape`; 8 KB at most; `{"arrange"?, "hero"?, "theme"?, "badges"?}`, nothing else):
+  - `"badges"` (12/03/2026): `{"show": [ids]}`, the card's badges shown, in their order, 8 at most, each once, each one of
+    `BADGE_LAYOUT_IDS` (record, best, fell, dry, log, pets, max, cup, year, notes); `[]` shows none. A badge named but
+    not reached isn't shown till it is. Without it the page shows the highest metals first ("Badges", below).
   - `"arrange"`: `{"boxes": {"reading.0": [ids], "reading.1": [ids], "wide.0": [ids]}, "off": [ids]}`, the readings'
     sections in each column's order and across the page's (the year, the activity, the case file), and those kept from
     visitors. Only the page's own sections (`ARRANGE_READING`, `ARRANGE_WIDE`), each once, each only where it can go.
@@ -1755,3 +1758,25 @@ A thanks mark on a page, for someone who chose to help pay for Outside's running
 - `GET /admin/supporters`: `{"supporters": [{"channel", "since", "until", "ended"}]}`, by name, those past their `until` marked `ended`. `GET /admin/supporters/<channel>`: `{"supporter": {"since", "until"} | null}`, as stored.
 
 The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).
+
+## Badges (12/03/2026)
+
+The player card's badges (ghillie's `prototypes/outside-splash/badges.js` draws them and sets their metals) are kept by
+the page's channel, so a badge once reached never drops: a fight let go, a goal changed, a drop at last or fewer kills
+leave it where it was (Jace: "persistent and only able to be upgraded"). Each is worked out from what the relay already
+has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badges.ts`, its header for each):
+- counted as it happens: `record` (each fight recorded), `fell` (each died in), `best` (each with a kill time the game
+  called a personal best), `notes` (each note in the register), `year` (once a year's posted);
+- from the game's posts: `max` (every skill's real level 99, 24 skills), `cup` (skills at 200m);
+- from the collection log kept (`keep:clog`): `log` (the game's count over its total, %, to a tenth) and `pets` (its All
+  Pets page);
+- `dry`: the driest the player has been for an item of their log they haven't had: the drops the OSRS Wiki's chance
+  per kill says their kill counts would bring on average, over every boss it drops from (`relay/src/drop-rates.ts`,
+  written by `relay/tools/drop_rates.py` from ghillie's `public/media/outside/drop-rates.json`); the highest, to a
+  tenth, with the items at it (`{"id", "name", "from": [bosses], "kills", "got"?}`, 6 at most, `got` once had). Only
+  from a log read whole; a chance of a half or more isn't counted.
+
+A page that had none kept yet starts from what it holds then (its fights, its register, the last skills, counts and
+log). `GET /proof/<channel>` carries them as `"badges": {<id>: {"n", "at", "items"?}}` (`at`: when `n` last rose),
+for a page open to anyone and not unproven (as the chat's `!outside`), and always to the page's own key; nothing when
+none's reached. Taking the name back takes them away.

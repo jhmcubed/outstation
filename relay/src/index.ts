@@ -433,6 +433,9 @@ export class Directory extends DurableObject<Env> {
     // the read and the write here can't be split by another request (nothing but storage is waited on between them),
     // so two invites for one name, or an invite and the keeper, never both get it.
     const k = "c:" + name, by = url.searchParams.get("by");
+    // (12/03/2026: never a row with no name. One was made that day, when a new route reached this object while it still
+    // ran the code before the deploy and fell through to here; the list below takes it away)
+    if (!name && (request.method === "PUT" || request.method === "DELETE")) return Response.json({ error: "which channel?" }, { status: 400 });
     if (request.method === "PUT") {
       const had = await this.ctx.storage.get<{ since: number; by?: string | null }>(k);
       if (by !== null && had) return Response.json({ error: "that name has an outstation already" }, { status: 409 });
@@ -450,6 +453,7 @@ export class Directory extends DurableObject<Env> {
       if (request.method === "PUT" && by !== null) return new Response(null, { status: 204 }); // (an invite's: no list)
     }
     const all = await this.ctx.storage.list({ prefix: "c:" });
+    if (all.has("c:")) { await this.ctx.storage.delete("c:"); all.delete("c:"); this.given = null; } // (the nameless row, above)
     return Response.json([...all.entries()].map(([k, v]) => ({ channel: k.slice(2), by: null, ...(v as object) })));
   }
 
@@ -812,7 +816,12 @@ async function record(request: Request, env: Env, parts: string[], url: URL): Pr
   const auth = request.headers.get("authorization");
   if (auth) headers.authorization = auth;
   const stub = env.RECORD.get(env.RECORD.idFromName(name));
-  return stub.fetch(new Request("https://record/" + what, { method: m, headers, body }));
+  const res = await stub.fetch(new Request("https://record/" + what, { method: m, headers, body }));
+  // (a year posted: the page's badge for it, kept by its channel; badges.ts)
+  if (kind === "year" && m === "PUT" && res.ok) {
+    await channelStub(env, name).fetch(toChannel(new Request(url.origin + "/", { method: "POST", body: '{"year":true}' }), name, "/_badges")).catch(() => null);
+  }
+  return res;
 }
 
 function dirRequests(env: Env, what: string, name: string, extra = ""): Request {
