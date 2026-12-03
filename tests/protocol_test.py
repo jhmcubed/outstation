@@ -3926,6 +3926,48 @@ class LogLine(Base):
         st, got = http("GET", "/log/%s?replay=zulrah" % self.ch)
         self.assertEqual((st, got), (404, {"error": 'No replay of "zulrah" on this Outside page.'}))
 
+    async def test_badges_are_kept_and_only_rise(self):
+        # (12/03/2026; relay/src/badges.ts: worked out from what the plugin already sends, kept so a badge only rises,
+        # and read with the page's proof; the layout says which the card shows, in order)
+        proof = lambda: json.loads(raw("GET", "/proof/" + self.ch)[2])
+        self.assertNotIn("badges", proof())
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        skills = {s: [99, 99, 13034431] for s in SKILLS + ["Woodcutting", "Fletching", "Firemaking", "Herblore", "Agility",
+                  "Thieving", "Slayer", "Farming", "Hunter", "Construction", "Cooking", "Sailing"]}
+        self.assertEqual(len(skills), 24)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": "Sburb", "skills": skills,
+            "counts": {"kills": {"Nex": 1234}, "clues": {}}}})[0], 204)
+        await self.pause()
+        b = proof()["badges"]
+        # (Nex 1,234 at 1/516 for the hilt, the one on Nex's page not had: 2.39 drops; 3 of 1,700: 0.17%)
+        self.assertEqual(b["dry"]["n"], 2.3)
+        self.assertEqual(b["dry"]["items"], [{"id": 26370, "name": "Ancient hilt", "from": ["Nex"], "kills": 1234}])
+        self.assertEqual((b["max"]["n"], b["log"]["n"]), (1, 0.1))
+        # (fewer kills said, a skill lower: nothing goes down)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"skills": {**skills, "Attack": [98, 98, 12000000]},
+            "counts": {"kills": {"Nex": 10}, "clues": {}}}})[0], 204)
+        await self.pause()
+        b = proof()["badges"]
+        self.assertEqual((b["dry"]["n"], b["max"]["n"]), (2.3, 1))
+        # (the hilt at last: the record stays, the item marked got)
+        self.assertEqual(self.keep({"add": [[26370, 1]]})[0], 200)
+        self.assertEqual(proof()["badges"]["dry"]["items"][0].get("got"), True)
+        # (a fight recorded, died in: counted once each)
+        self.fight({"foe": "Nex", "label": "Nex", "at": 1795180328946, "ticks": 300, "died": True, "public": True})
+        b = proof()["badges"]
+        self.assertEqual((b["record"]["n"], b["fell"]["n"]), (1, 1))
+        # (the card's choice, in the layout; refused with why)
+        st, got = http("POST", "/keep/%s/layout?key=%s" % (self.ch, urllib.parse.quote(self.key)), {"badges": {"show": ["dry", "max"]}})
+        self.assertEqual((st, got["layout"]), (200, {"badges": {"show": ["dry", "max"]}}))
+        self.assertEqual(http("POST", "/keep/%s/layout?key=%s" % (self.ch, urllib.parse.quote(self.key)), {"badges": {"show": ["gold"]}})[0], 400)
+        # (only the relay itself tells a channel of a year posted)
+        self.assertNotEqual(http("POST", "/_badges/" + self.ch, {"year": True})[0], 204)
+        # (the name taken back: its kept badges go with it, and the page's start again from what it still holds (its
+        # fights stay with a name given again); nothing of the game's or the log's)
+        self.assertEqual(admin("DELETE", "/admin/channels/" + self.ch)[0], 204)
+        self.assertEqual(admin("POST", "/admin/channels/" + self.ch)[0], 200)
+        self.assertEqual(sorted(proof().get("badges", {})), ["fell", "record"])
+
     async def test_friends_only_and_unproven_pages_never_answer(self):
         self.assertEqual(self.keep(self.CLOG)[0], 200)
         code = lambda body: raw("PUT", "/code/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), json.dumps(body).encode(), {"Content-Type": "application/json"})[0]
@@ -3959,6 +4001,39 @@ class Claims(Base):
     async def given(self, name):
         """A name handed out by the keeper."""
         self.assertEqual(admin("POST", "/admin/channels/" + name)[0], 200)
+
+    async def test_the_supporter_mark_is_the_keepers_shown_on_proof(self):
+        # (12/03/2026; relay/src/support.ts, docs/protocol.md "Supporters": thanks set by hand, unlocking nothing)
+        name = "c" + secrets.token_hex(5)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 404)  # (nobody's: no page to thank)
+        await self.given(name)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        st, got = admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02"})
+        self.assertEqual((st, got), (200, {"supporter": {"since": "2026-11-02", "until": None}}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched", "supporter": {"since": "2026-11-02"}})
+        rows = {r["channel"]: r for r in admin("GET", "/admin/supporters")[1]["supporters"]}
+        self.assertEqual(rows[name], {"channel": name, "since": "2026-11-02", "until": None, "ended": False})
+        # (refused, with why, and the mark as it was)
+        for bad in ({"since": "soon"}, {"tier": "gold"}, {"until": "never"}):
+            self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, bad)[0], 400, bad)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2])["supporter"], {"since": "2026-11-02"})
+        # (a pledge that ended: the mark goes from the page by itself, and stays on the keeper's list as ended)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02", "until": 1000})[0], 200)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        self.assertTrue({r["channel"]: r for r in admin("GET", "/admin/supporters")[1]["supporters"]}[name]["ended"])
+        # (taken off: from the page and the list)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/supporters/" + name), (200, {"supporter": None}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/supporters")[1]["supporters"]])
+        # (set again, then the name taken back: the mark and its row go with it)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/channels/" + name)[0], 204)
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/supporters")[1]["supporters"]])
+        self.assertEqual(admin("GET", "/admin/supporters/" + name), (200, {"supporter": None}))
+        # (the keeper's alone)
+        self.assertEqual(http("GET", "/admin/supporters")[0], 403)
+        self.assertEqual(http("PUT", "/admin/supporters/" + name, {})[0], 403)
 
     async def test_a_name_with_a_space_is_its_own_channel(self):
         # (11/16/2026, Jace: "oranberries and oran berries/oran_berries are not the same ... can exist at the same time":

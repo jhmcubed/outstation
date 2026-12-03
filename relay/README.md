@@ -125,6 +125,14 @@ The Python relay does the same in a task of its own (a look each minute), with `
 
 `npm test` runs `test/almanac_test.mts` (the parsing, against `../tests/fixtures/almanac`, and a day of the schedule on a clock of its own: the request counts above) and `test/listed_test.mts` (the open list's stored rows: never `where` or `activity`, what a wake asks, when it's written), and `test/lookup_test.mts` (the lookups' rules on a clock of their own; `../relay-py/test_lookup.py` the same for the Python relay); `../relay-py/test_almanac.py` is the same for the Python relay, and `../tests/protocol_test.py`'s `Almanac` tests both relays' `GET /almanac` with the sources served from the fixtures on the test's own computer.
 
+## The badges' drop rates
+
+The card's bone-dry badge (`src/badges.ts`; docs/protocol.md, "Badges") reads the OSRS Wiki's chance per kill of each
+collection log item from `src/drop-rates.ts`, never from the Wiki: it's written by `tools/drop_rates.py` from ghillie's
+`public/media/outside/drop-rates.json` (made there by `tools/drop_sources.py`, the same file outside.wiki's pages
+read), so the relay asks nothing more of the Wiki. When ghillie's file is made again: `python3 tools/drop_rates.py
+--ghillie <ghillie>` (`--check` says whether it still matches), then deploy.
+
 ## Settings
 
 The `vars` in `wrangler.jsonc`:

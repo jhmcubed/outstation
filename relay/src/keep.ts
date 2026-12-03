@@ -383,6 +383,10 @@ export const HERO_FOLDS = ["featured", "tiles"];
 export const HERO_TALL = [120, 960];
 export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"], goal: ["h"], reports: ["h"] };
 export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
+// the card's badges a layout may name (badges.ts's BADGE_IDS and BADGES_SHOWN, the same: test/badges_test.mts checks;
+// here too so this file still imports nothing)
+export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes"];
+export const BADGES_SHOWN = 8;
 // (a set's tracks kept with the theme, 50 at most: round nine; the layout's most raised from 8 KB for them)
 export const THEME_TRACKS = 50;
 // (a list of songs, 11/22/2026, Jace: "custom playlists straight from the media player by pasting individual song links":
@@ -428,8 +432,27 @@ const plain = (s: unknown, most: number) => typeof s === "string" ? s.replace(/[
 export function layoutShape(d: unknown): Record<string, unknown> | string {
   if (!isObj(d)) return "not a JSON object";
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme") return "layout: arrange, hero and theme only";
-  if (!Object.keys(d).length) return "layout: arrange, hero or theme";
+  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme" && k !== "badges") return "layout: arrange, hero, theme and badges only";
+  if (!Object.keys(d).length) return "layout: arrange, hero, theme or badges";
+  // (the card's badges, 12/03/2026, Jace: "allow for people to edit and choose which badges to display and in what
+  // order": {show: [ids]}, the ones shown, in their order, BADGES_SHOWN at most, each once; [] none; null, the page's
+  // own choice again (the highest metals first). A badge named but not reached yet isn't shown till it is)
+  if (d.badges !== undefined) {
+    const b = d.badges;
+    if (b === null) out.badges = null;
+    else {
+      if (!isObj(b) || !Array.isArray(b.show)) return "badges: {show: [ids]}";
+      for (const k of Object.keys(b)) if (k !== "show") return "badges: show only";
+      if (b.show.length > BADGES_SHOWN) return `badges' show: ${BADGES_SHOWN} at most`;
+      const show: string[] = [];
+      for (const id of b.show) {
+        if (typeof id !== "string" || !BADGE_LAYOUT_IDS.includes(id)) return "badges' show: a badge the page doesn't have";
+        if (show.includes(id)) return "badges' show: each badge once";
+        show.push(id);
+      }
+      out.badges = { show };
+    }
+  }
   if (d.arrange !== undefined) {
     const a = d.arrange;
     if (a === null) out.arrange = null;

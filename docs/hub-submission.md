@@ -665,6 +665,12 @@ own after the tab's:
   plugin, its switch "Answer !outside in the chat" on to begin with), and the recorder naming the slots a fight filled
   and the kill count in its upload.
 
+- **The bolt pouch** (merged in from outstation's claude/bold-johnson-5cjgrr, a6cb7e4; 12/03/2026, Jace: "also add the
+  bolt pouch as a clickable item in the inventory", then "yes include the bolt pouch too"): in no cut part. The plugin
+  sends the pouch's four slots as `bolts` (docs/protocol.md), read from the game's varbits (`XBOWS_POUCH_SLOT1`–`4`,
+  `NUM1`–`4`) through the game's enum 336, as the pouch's own window does; under the "worn and carried" switch, as the
+  seed box and the barrel went (its description names it). The relay keeps it (deployed 12/03/2026). Hub review: a new
+  kind of data, so the pull request's text names it.
 The relay for both is live (deployed 12/03/2026, version 770cb656: the fights' `slots` and `kc`, `GET /log/<channel>`'s
 `got` and `?replay=`, the old best-with-kept switch answering 410). The cut is outside-plugin's
 `claude/serene-hypatia-c5iqt8` at **23becf9**, on update 8 (650693e). Nothing joins update 8 while

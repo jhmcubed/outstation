@@ -24,6 +24,12 @@ test("the personal bests: at most PBS_MOST; null takes them away; anything else 
   strictEqual("pbs" in gameFields({}), false);
 });
 
+test("the bolt pouch: its four slots in their places, empty ones null; more than four, or null, isn't it", () => {
+  deepStrictEqual(gameFields({ bolts: [[21967, 1548], null, [9245, 88], [21969, 924]] }).bolts, [[21967, 1548], null, [9245, 88], [21969, 924]]);
+  strictEqual("bolts" in gameFields({ bolts: [null, null, null, null, [1, 1]] }), false);
+  strictEqual("bolts" in gameFields({ bolts: null }), false);
+});
+
 for (const [name, f] of tests) {
   f();
   passed++;
