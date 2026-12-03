@@ -1774,7 +1774,8 @@ has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badge
   per kill says their kill counts would bring on average, over every boss it drops from (`relay/src/drop-rates.ts`,
   written by `relay/tools/drop_rates.py` from ghillie's `public/media/outside/drop-rates.json`); the highest, to a
   tenth, with the items at it (`{"id", "name", "from": [bosses], "kills", "got"?}`, 6 at most, `got` once had). Only
-  from a log read whole; a chance of a half or more isn't counted.
+  from a log read whole; a chance of a half or more isn't counted. Bosses only (12/03/2026): a clue tier's rates are
+  skipped, and a driest kept from them before is worked out again once from the bosses alone.
 
 A page that had none kept yet starts from what it holds then (its fights, its register, the last skills, counts and
 log). `GET /proof/<channel>` carries them as `"badges": {<id>: {"n", "at", "items"?}}` (`at`: when `n` last rose),

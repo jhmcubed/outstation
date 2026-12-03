@@ -3,7 +3,7 @@
 //
 //   node test/badges_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { BADGE_IDS, BADGES_SHOWN, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, raise, skillFacts } from "../src/badges.ts";
+import { BADGE_IDS, BADGES_SHOWN, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, raise, retireClues, skillFacts } from "../src/badges.ts";
 import { BADGE_LAYOUT_IDS, BADGES_SHOWN as LAYOUT_SHOWN, layoutShape } from "../src/keep.ts";
 
 const T = Date.UTC(2026, 11, 3, 15, 0, 0);
@@ -24,6 +24,7 @@ const CLOG = {
 const RATES = {
   nex: { "26348": 0.002, "26370": 0.001938, "26372": 0.003876, "26376": 0.003876 },
   vorkath: { "11286": 0.0002, "22106": 0.0002, "21907": 0.02, "21992": 0.0002, "536": 1 },
+  king_black_dragon: { "11286": 0.0002 },
   clue_scrolls_elite: { "11286": 0.0001 },
 };
 
@@ -71,17 +72,19 @@ test("kill counts found as the page finds them; a clue tier's from the clues", (
 
 test("the driest: over every boss an item drops from, never one had, nor one off the log, nor a near-sure drop", () => {
   // Nex 1,000: the hilt 1.938 (Nexling and the horn had; 26376 not on this log's pages)
-  // Vorkath 5,000: the visage and the jar 1.0 each (Vorki had; the head had; 536 a sure drop); elite clues add the visage's
+  // Vorkath 5,000: the visage and the jar 1.0 each (Vorki had; the head had; 536 a sure drop); elite clues add nothing
   const dry = dryFact({ kills: { Nex: 1000, Vorkath: 5000 }, clues: { elite: 2000 } }, CLOG, RATES)!;
   deepStrictEqual(dry, { n: 1.9, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 1000 }] });
   // (as dry for two: both named, the drier first)
   const two = dryFact({ kills: { Vorkath: 9500 }, clues: { elite: 0 } }, CLOG, RATES)!;
   deepStrictEqual(two, { n: 1.9, items: [{ id: 11286, name: "Draconic visage", from: ["Vorkath"], kills: 9500 }, { id: 22106, name: "Jar of decay", from: ["Vorkath"], kills: 9500 }] });
-  // (from two sources: both named)
-  const both = dryFact({ kills: { Vorkath: 5000 }, clues: { elite: 5000 } }, CLOG, RATES)!;
+  // (from two bosses: both named)
+  const both = dryFact({ kills: { Vorkath: 5000, "King Black Dragon": 2500 }, clues: { elite: 5000 } }, CLOG, RATES)!;
   deepStrictEqual(both.n, 1.5);
-  deepStrictEqual(both.items[0], { id: 11286, name: "Draconic visage", from: ["Vorkath", "elite clues"], kills: 10000 });
+  deepStrictEqual(both.items[0], { id: 11286, name: "Draconic visage", from: ["Vorkath", "King Black Dragon"], kills: 7500 });
   strictEqual(dryFact({ kills: {}, clues: {} }, CLOG, RATES), null);
+  // (bosses only: a clue tier's kills never make one dry, 12/03/2026)
+  strictEqual(dryFact({ kills: {}, clues: { elite: 50000 } }, CLOG, RATES), null);
   strictEqual(dryFact({ kills: { Nex: 1000 } }, { had: [[26348, 1]] }, RATES), null); // (slots alone: what isn't had is unknown)
 });
 
@@ -101,6 +104,19 @@ test("the driest kept through a goal changed, a drop at last and fewer kills; a 
   ok(raise(rec, { dry: dryFact({ kills: { Vorkath: 20000 }, clues: {} }, after, RATES)! }, T + 10));
   deepStrictEqual(rec.dry!.n, 4);
   deepStrictEqual(rec.dry!.items!.map((i) => i.id), [11286, 22106]);
+});
+
+test("a driest kept from clue tiers, from before bosses only, taken away to be worked out again; a boss's kept", () => {
+  const clue: BadgeRecord = { record: { n: 3, at: T }, dry: { n: 2.5, at: T, items: [{ id: 1, name: "a", from: ["easy clues", "hard clues"], kills: 442 }] } };
+  ok(retireClues(clue));
+  deepStrictEqual(clue, { record: { n: 3, at: T } });
+  const mixed: BadgeRecord = { dry: { n: 1.5, at: T, items: [{ id: 2, name: "b", from: ["Vorkath", "elite clues"], kills: 9 }] } };
+  ok(retireClues(mixed));
+  ok(!("dry" in mixed));
+  const boss: BadgeRecord = { dry: { n: 1.9, at: T, items: [{ id: 3, name: "c", from: ["Nex"], kills: 1000 }] } };
+  strictEqual(retireClues(boss), false);
+  strictEqual(boss.dry!.n, 1.9);
+  strictEqual(retireClues({}), false);
 });
 
 test("shown: each badge reached, nothing at none", () => {

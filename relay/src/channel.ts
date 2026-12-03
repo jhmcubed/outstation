@@ -42,7 +42,7 @@ import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HO
 import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer, replayAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
 import { type Support, supportShape, supportShown } from "./support";
-import { type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, raise, skillFacts } from "./badges";
+import { type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, raise, retireClues, skillFacts } from "./badges";
 import { DROP_RATES } from "./drop-rates";
 
 export interface Env {
@@ -3227,7 +3227,16 @@ export class Channel extends DurableObject<Env> {
   async badgesRecord(): Promise<[BadgeRecord, boolean]> {
     if (this.badgeRec) return [this.badgeRec, false];
     const kept = await this.ctx.storage.get<BadgeRecord>("badges");
-    if (kept) { this.badgeRec = kept; return [kept, false]; }
+    if (kept) {
+      this.badgeRec = kept;
+      // (a driest kept from clue tiers, before it was bosses only: worked out again, once)
+      if (retireClues(kept)) {
+        const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
+        if (dry) raise(kept, { dry }, Date.now());
+        await this.ctx.storage.put("badges", kept);
+      }
+      return [kept, false];
+    }
     const rec: BadgeRecord = {}, fights = await this.fightList(), clog = await this.badgesClog();
     const facts: Facts = {
       record: fights.length, fell: fights.filter((f) => f.died).length, best: fights.filter((f) => (f.times || []).some((t) => t.best)).length,

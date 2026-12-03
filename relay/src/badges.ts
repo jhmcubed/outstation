@@ -21,7 +21,9 @@
 //           boss it drops from (drop-rates.ts); the highest, to a tenth, rounded down, with the items at it (more
 //           than one when they're as dry for each), the bosses their kills came from and how many. Only from a log
 //           read whole (a log of added slots alone can't say what isn't had) and the kill counts the game's chat said;
-//           a chance of a half or more per kill isn't a drop to be dry for. An item had since is marked `got`.
+//           a chance of a half or more per kill isn't a drop to be dry for. An item had since is marked `got`. Bosses
+//           only (12/03/2026, Jace: clue tiers or only bosses? "only bosses"): a clue tier's rates are skipped, and a
+//           record kept from them before is worked out again once (retireClues).
 //
 // The record (storage "badges"): {<id>: {n, at, items?}}, at the time n last rose. Only ever raised (raise). The page
 // reads it with its proof (index.ts's GET /proof/<page>: "badges"), so no request more; badgesShown is that form.
@@ -152,6 +154,7 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
   for (const p of ps) for (const id of p.items) inLog.add(id);
   const lam = new Map<number, { x: number; from: string[]; kills: number }>();
   for (const [metric, items] of Object.entries(rates)) {
+    if (CLUE_METRIC.test(metric)) continue; // (bosses only)
     let k: [number, string] | null | undefined;
     for (const [sid, p] of Object.entries(items)) {
       const id = +sid;
@@ -171,6 +174,16 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
   const items = [...lam.entries()].filter(([, e]) => tenth(e.x) === top).sort((a, b) => b[1].x - a[1].x || a[0] - b[0]).slice(0, DRY_ITEMS)
     .map(([id, e]) => ({ id, name: typeof names[id] === "string" ? (names[id] as string) : "item " + id, from: e.from, kills: e.kills }));
   return { n: top, items };
+}
+
+/** A clue tier's metric (its rates aren't a boss's: the driest is bosses only). */
+const CLUE_METRIC = /^clue_scrolls_/;
+/** A kept driest counted from clue tiers before they were left out (12/03/2026), taken away to be worked out again
+ *  from the bosses alone: true if it was. A one-off correction of the rule, not a badge lowered by play. */
+export function retireClues(rec: BadgeRecord): boolean {
+  if (!rec.dry?.items?.some((i) => i.from.some((f) => / clues$/.test(f)))) return false;
+  delete rec.dry;
+  return true;
 }
 
 /** The items of a dryness had since, marked: true if any newly. */
