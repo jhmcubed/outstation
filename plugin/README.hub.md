@@ -31,7 +31,7 @@ Every boss of a raid on one line, down to the reward chest
 
 ## What it does
 
-Your gear, stats, quests, diaries and slayer task on a page of your own at **Outside.wiki/&lt;your name&gt;**: your equipment, inventory, looting bag, seed box, chugging barrel, rune pouch, bolt pouch and Dizana's quiver, each skill's level and experience, your quests, Achievement Diaries, combat achievements and slayer task. Your page updates when you press **Update my page**, and by itself a minute after you log in and then once an hour while you're logged in. It can also show what you're doing, the way RuneLite's own Discord plugin shows it in your Discord status (the skill you're training, the area you're in by name).
+Your gear, stats, quests, diaries and slayer task on a page of your own at **Outside.wiki/&lt;your name&gt;**: your equipment, inventory, looting bag, seed box, chugging barrel, rune pouch, bolt pouch and Dizana's quiver, each skill's level and experience, your quests, Achievement Diaries, combat achievements, slayer task and music tracks unlocked. Your page updates when you press **Update my page**, and by itself a minute after you log in and then once an hour while you're logged in. It can also show what you're doing, the way RuneLite's own Discord plugin shows it in your Discord status (the skill you're training, the area you're in by name).
 <!-- hub:cut encounters -->
 
 It also records your fights at bosses and raids, tick by tick, and puts each on your page as it ends (or only when you choose), so anyone can watch it back there in 2D or 3D, scrubbing to any moment; its moment on your page is the kill and its drop, or the chest you opened with its reward window as you saw it. **Recording your encounters**, below, says what's recorded, and how to watch, save and share a recording.
@@ -155,6 +155,7 @@ Everything goes to the Outside relay, a server on Cloudflare run by the plugin's
 - **my personal bests** (on to begin with): the personal best times RuneLite already keeps for you (its Chat Commands plugin's, from the game's kill and personal best lines and your house's Adventure Log), each by its boss, a raid's by team size; only when they've changed since the last update, and none while the Chat Commands plugin is off; never a Wilderness boss's. Your page shows them as your best times
 <!-- hub:end pbs -->
 - **my slayer task:** the monster, how many are left of how many, the area if your master named one, your slayer points and your task streak
+- **music tracks:** how many music tracks you've unlocked and how many the music cape needs (every track but the holiday ones), as the game's music tab counts them
 - **item charges:** each worn or carried item's charges, as the game tells you them in its chat when you check one or as it's used
 - **Doom of Mokhaiotl delves:** when you read the board beside the Doom of Mokhaiotl, how many delves you've finished at each level (as the Delve Calculator plugin reads it), and how many of them a death lost, counted from the game's chat since you've had this version: a death in a delve loses every drop of its run, so your page leaves those levels out of your odds
 - that you've logged out

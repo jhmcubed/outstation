@@ -36,6 +36,9 @@ export const DIARY_AREAS = ["Ardougne", "Desert", "Falador", "Fremennik", "Kanda
 const NAMES_MOST = 400;
 // (the collection log: its slots at most, and its newly added names with one update at most)
 export const CLOG_MOST = 5000, CLOG_NEW_MOST = 8;
+// (12/03/2026, update 9) the music tracks the cape needs, at most (the game's music tab listed 866 in revision 242, 846
+// of them not holiday tracks)
+export const MUSIC_MOST = 5000;
 // (11/16/2026: kill counts by boss, at most COUNTS_MOST, and clue counts by tier, each at most COUNT_TOP)
 export const COUNTS_MOST = 250, COUNT_TOP = 10_000_000;
 export const CLUE_TIERS = ["beginner", "easy", "medium", "hard", "elite", "master"];
@@ -162,6 +165,14 @@ export function gameFields(g: unknown): Fields {
     const c = g.combat, points = whole(c.points), t = c.tiers;
     if (points !== undefined && Array.isArray(t) && t.length === 6 && t.every((x) => pair(x) !== undefined))
       out.combat = { points, tiers: (t as unknown[]).map((x) => pair(x) as [number, number]) };
+  }
+  // (12/03/2026, update 9, for the page's music badge; the plugin's Progress.readMusic): [tracks unlocked, tracks the
+  // music cape needs], as the game's music tab counts them without the holiday tracks; unlocked no more than needed,
+  // needed at most MUSIC_MOST; null, switched off
+  if (g.music === null) out.music = null;
+  else {
+    const m = pair(g.music);
+    if (m && m[0] <= m[1] && m[1] <= MUSIC_MOST) out.music = m;
   }
   if (g.slayer === null) out.slayer = null;
   else if (isObj(g.slayer)) {

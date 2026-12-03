@@ -676,6 +676,15 @@ after the tab's, and (Jace, the same day) "yes include the bolt pouch too":
   kind of data, so the pull request's text names it. Its page side (the pouch's window in the page's inventory) is on
   outside-wiki's claude/bold-johnson-5cjgrr with that session's badges and supporter mark, not merged yet: until it
   is, the relay keeps `bolts` and the page doesn't show them.
+- **The music cape's count** (12/03/2026: the badges session asked for it for the page's music badge; Jace: "yes add the
+  music cape to update 9"): in no cut part. The plugin sends `"music": [tracks unlocked, tracks the cape needs]`
+  (docs/protocol.md), its own switch "Music tracks" on to begin with (`Progress.readMusic`). Counted as the game's music
+  tab counts its "Unlocked: X / Y" (proc 9290 over the music table, `DBTableID.Music`, and `MUSICMULTI_1`–`28`), read
+  from the cache's scripts in the local world's revision 242, without the holiday tracks (the table's `holiday` 1 to 3,
+  the same 20 the wiki's Music cape page says the cape doesn't need; Museum Medley, `holiday` 4, counts). No script
+  run: the table read through RuneLite's DB API and the varps. The relay accepts and keeps it (`game.kept.music`), and
+  the badge that reads it is that session's (outstation's claude/bold-johnson-5cjgrr, not deployed yet). Hub review: a
+  new kind of data, so the pull request's text names it.
 
 The relay for all three is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
 `?replay=`, the old best-with-kept switch answering 410), then the other session's deploys on top of it the same day,
@@ -729,7 +738,11 @@ AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath
    made friends only answers "This Outside page is friends only."
 7. The bolt pouch: put bolts in it (and extra ammo), press Update my page, then Show what's sent: `bolts` has them in
    their slots. On your page the pouch shows in the inventory once outside-wiki's claude/bold-johnson-5cjgrr is live.
-8. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
+8. The music tracks: Show what's sent has `"music": [<n>, <m>]`, the first your music tab's "Unlocked" less the holiday
+   tracks you have, the second its total less the 20 holiday tracks (846 in revision 242's table; more if tracks have
+   come since). Unlock a track (or have one unlocked by walking in), press Update my page, and the first goes up by one.
+   "Music tracks" off, then Update my page: Show what's sent has `"music": null`.
+9. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
 
 ## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
 
