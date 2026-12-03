@@ -684,7 +684,7 @@ after the tab's, and (Jace, the same day) "yes include the bolt pouch too" and "
   the same 20 the wiki's Music cape page says the cape doesn't need; Museum Medley, `holiday` 4, counts). No script
   run: the table read through RuneLite's DB API and the varps. The relay accepts and keeps it (`game.kept.music`; deployed
   12/03/2026, 061c054f), and
-  the badge that reads it is that session's (outstation's claude/bold-johnson-5cjgrr, not deployed yet). Hub review: a
+  the badge that reads it is that session's (outstation's claude/bold-johnson-5cjgrr, shipped 12/03/2026). Hub review: a
   new kind of data, so the pull request's text names it.
 
 The relay for all four is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
