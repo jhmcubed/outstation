@@ -1787,7 +1787,10 @@ has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badge
   called a personal best), `notes` (each note in the register), `year` (the distinct years a year was posted in, its
   `years` listing them);
 - from the game's posts: `max` (every skill's real level 99, 24 skills), `cup` (total experience, every skill's
-  together); `quest` (1: every quest done, none left in started or to do but miniquests), `diary` (1: every tier of all
+  together); `quest` (1: every quest done, none left in started or to do but miniquests; or, since 12/03/2026, the
+  quest point cape, its hood or the trimmed cape (items 9813, 9814, 13068) in `worn` or `inv`: only the Wise Old Man
+  sells it, to a player who'd done every quest, and it can't be traded, so a player a newer quest has taken it off can
+  still reach the badge by carrying it once while their page updates), `diary` (1: every tier of all
   12 areas), `ca` (the combat achievement tier reached, 1 easy to 6 grandmaster, as the game's points), `caves` (1 a
   TzTok-Jad kill, 2 a TzKal-Zuk kill, from the kill counts), `clues` (every tier's clue counts together);
 - from the collection log kept (`keep:clog`): `log` (the slots filled, the game's count), `pets` (its All Pets page),
@@ -1806,6 +1809,12 @@ A page that had none kept yet starts from what it holds then (its fights, its re
 log). `GET /proof/<channel>` carries them as `"badges": {<id>: {"n", "at", "items"?}}` (`at`: when `n` last rose),
 for a page open to anyone and not unproven (as the chat's `!outside`), and always to the page's own key; nothing when
 none's reached. Taking the name back takes them away.
+
+The record badge counts from when the page's badges were first kept, starting from the fights it held then (which are
+trimmed: a dozen a boss, a month's), so a player who recorded many before has fewer than they did. The keeper can raise
+it once by hand (12/03/2026): `PUT /admin/badges/<channel> {"record": n}` (a whole number, 1 to 1,000,000) raises it to
+`n` if that's higher and answers `{"record": n}` as kept; it's counted on from there and never lowered. A page nobody
+holds answers 404.
 
 The units changed once (12/03/2026, `BADGES_V` 2, kept at `badges-v`): `log` from a share of the log to its slots and
 `cup` from skills at 200m to total experience. A record from before has those two taken away and worked out again from

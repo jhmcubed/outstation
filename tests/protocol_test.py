@@ -3962,6 +3962,13 @@ class LogLine(Base):
         self.assertEqual(game_post(self.ch, self.key, {"game": {"quests": {"points": 4, "total": 3, "done": ["Cook's Assistant", "Dragon Slayer I"], "started": [], "todo": ["A New Quest"]}}})[0], 204)
         await self.pause()
         self.assertEqual(proof()["badges"]["quest"]["n"], 1)
+        # (12/03/2026: the quest point cape carried reaches it on a page that never had every quest while it posted)
+        other = "t" + secrets.token_hex(5)
+        okey = admin("POST", "/admin/channels/" + other)[1]["key"]
+        self.assertEqual(game_post(other, okey, {"game": {"quests": {"points": 4, "total": 3, "done": ["Cook's Assistant"], "started": [], "todo": ["A New Quest"]},
+            "inv": [[9813, 1]] + [None] * 27}})[0], 204)
+        await self.pause()
+        self.assertEqual(json.loads(raw("GET", "/proof/" + other)[2])["badges"]["quest"]["n"], 1)
         # (the hilt at last: the record stays, the item marked got)
         self.assertEqual(self.keep({"add": [[26370, 1]]})[0], 200)
         self.assertEqual(proof()["badges"]["dry"]["items"][0].get("got"), True)
@@ -3973,8 +3980,22 @@ class LogLine(Base):
         st, got = http("POST", "/keep/%s/layout?key=%s" % (self.ch, urllib.parse.quote(self.key)), {"badges": {"show": ["dry", "max"]}})
         self.assertEqual((st, got["layout"]), (200, {"badges": {"show": ["dry", "max"]}}))
         self.assertEqual(http("POST", "/keep/%s/layout?key=%s" % (self.ch, urllib.parse.quote(self.key)), {"badges": {"show": ["gold"]}})[0], 400)
+        # (the encounters recorded before the count began, raised by the keeper by hand (12/03/2026): never lowered,
+        # counted on from there; refused with why; the keeper's alone; nobody's page has none to raise)
+        self.assertEqual(admin_json("PUT", "/admin/badges/" + self.ch, {"record": 568}), (200, {"record": 568}))
+        self.assertEqual(proof()["badges"]["record"]["n"], 568)
+        self.assertEqual(admin_json("PUT", "/admin/badges/" + self.ch, {"record": 40}), (200, {"record": 568}))
+        self.fight({"foe": "Nex", "label": "Nex", "at": 1795180338946, "ticks": 300, "public": True})
+        self.assertEqual(proof()["badges"]["record"]["n"], 569)
+        for bad in ({}, {"record": 0}, {"record": 2.5}, {"record": "568"}, {"record": 10 ** 7}):
+            self.assertEqual(admin_json("PUT", "/admin/badges/" + self.ch, bad)[0], 400, bad)
+        self.assertEqual(admin("GET", "/admin/badges/" + self.ch)[0], 405)
+        self.assertEqual(http("PUT", "/admin/badges/" + self.ch, {"record": 9999})[0], 403)
+        self.assertEqual(admin_json("PUT", "/admin/badges/c" + secrets.token_hex(5), {"record": 5})[0], 404)
+        self.assertEqual(proof()["badges"]["record"]["n"], 569)
         # (only the relay itself tells a channel of a year posted)
         self.assertNotEqual(http("POST", "/_badges/" + self.ch, {"year": True})[0], 204)
+        self.assertNotEqual(http("PUT", "/_badges/" + self.ch, {"record": 9999})[0], 200)
         # (the name taken back: its kept badges go with it, and the page's start again from what it still holds (its
         # fights stay with a name given again); nothing of the game's or the log's)
         self.assertEqual(admin("DELETE", "/admin/channels/" + self.ch)[0], 204)

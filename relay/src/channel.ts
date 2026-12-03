@@ -3288,7 +3288,7 @@ export class Channel extends DurableObject<Env> {
   /** What the game's kept parts say now: the skills, the log, the quests, diaries, combat achievements and counts. */
   badgesNow(clog: unknown): Facts {
     const k = this.game.kept;
-    return { ...skillFacts(k.skills), ...clogFacts(clog), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music }) };
+    return { ...skillFacts(k.skills), ...clogFacts(clog), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music, worn: k.worn, inv: k.inv }) };
   }
   async badgesClog(): Promise<unknown> {
     if (!this.badgeClog) this.badgeClog = { data: (await this.ctx.storage.get<{ data?: unknown }>("keep:clog"))?.data };
@@ -3313,7 +3313,7 @@ export class Channel extends DurableObject<Env> {
     try {
       const [rec] = await this.badgesRecord();
       const k = this.game.kept;
-      const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music }) };
+      const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music, worn: k.worn, inv: k.inv }) };
       const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
       if (dry) facts.dry = dry;
       if (raise(rec, facts, Date.now())) await this.badgesSave();
@@ -3332,12 +3332,21 @@ export class Channel extends DurableObject<Env> {
     } catch { /* (never in a log's way) */ }
   }
 
-  /** POST /_badges {"year": true}: index.ts, once a year's posted to the record (counted once in each year it is). */
+  /** POST /_badges {"year": true}: index.ts, once a year's posted to the record (counted once in each year it is).
+   *  PUT /_badges {"record": n}: the keeper's, from PUT /admin/badges/<channel> (12/03/2026): the encounters a player
+   *  recorded before the page began counting them, raised by hand, never lowered; answers {"record": n} as now kept. */
   async badgesTold(request: Request): Promise<Response> {
-    if (request.method !== "POST" || this.meta.keyHash === null) return new Response(null, { status: 405 });
-    const b = (await request.json().catch(() => null)) as { year?: unknown } | null;
+    if (request.method === "PUT" && this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    if ((request.method !== "POST" && request.method !== "PUT") || this.meta.keyHash === null) return new Response(null, { status: 405 });
+    const b = (await request.json().catch(() => null)) as { year?: unknown; record?: unknown } | null;
     const [rec] = await this.badgesRecord();
     const now = Date.now();
+    if (request.method === "PUT") {
+      const n = b ? b.record : undefined;
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 1_000_000) return new Response("record: a whole number, 1 to 1000000", { status: 400 });
+      if (raise(rec, { record: n }, now)) await this.badgesSave();
+      return Response.json({ record: rec.record ? rec.record.n : 0 });
+    }
     if (b && b.year === true && yearPosted(rec, new Date(now).getUTCFullYear(), now)) await this.badgesSave();
     return new Response(null, { status: 204 });
   }

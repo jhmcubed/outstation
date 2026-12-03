@@ -20,7 +20,11 @@
 //   ca      the combat achievements tier reached, 1 (easy) to 6 (grandmaster): the points at least the tier's
 //   caves   1 once TzTok-Jad's been killed (the fire cape), 2 once TzKal-Zuk has (the infernal cape)
 //   clues   clue scrolls done, every tier's together
-//   quest   1 once every quest is done (the miniquests aside), as the quest point cape asks
+//   quest   1 once every quest is done (the miniquests aside), as the quest point cape asks; or once the quest point
+//           cape, its hood or the trimmed cape is worn or carried (12/03/2026, Jace: "i have the quest cape because i've
+//           completed all of the quests before, i just don't have all of the new ones completed"): only the Wise Old
+//           Man sells it, to a player who's done every quest there was, and it can't be traded, so holding it says so
+//           though a quest out since takes it off them (QUEST_CAPES; the page dims it while quests are left)
 //   diary   1 once every achievement diary's every tier is, as the achievement diary cape asks
 //   champ   1 once the log has the champion's cape: all eleven champions beaten
 //   quiver  1 once Sol Heredit's been killed (the Fortis Colosseum's twelve waves done: Dizana's quiver), or the log has
@@ -111,10 +115,19 @@ export function skillFacts(skills: unknown): Facts {
   return { max, cup };
 }
 
+/** The quest point cape, its hood and the trimmed cape (RuneLite's ItemID SKILLCAPE_QP, _HOOD, _TRIMMED); not the
+ *  costume room's display one. */
+export const QUEST_CAPES = [9813, 9814, 13068];
+
+/** Whether any slot of these (game.ts's worn or inv: [id, how many] or null each) holds one of the items. */
+export function holds(lists: unknown[], ids: number[]): boolean {
+  return lists.some((l) => Array.isArray(l) && l.some((x) => Array.isArray(x) && ids.indexOf(x[0] as number) >= 0));
+}
+
 /** From the game's quests, diaries, combat achievements, counts and music (game.ts's shapes; docs/protocol.md): every
- *  quest, every diary, the combat achievements tier, the caves, the clues, the quiver and the music cape. A part not
- *  sent says nothing. */
-export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?: unknown; counts?: unknown; music?: unknown }): Facts {
+ *  quest, every diary, the combat achievements tier, the caves, the clues, the quiver and the music cape; and the quest
+ *  cape worn or carried. A part not sent says nothing. */
+export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?: unknown; counts?: unknown; music?: unknown; worn?: unknown; inv?: unknown }): Facts {
   const out: Facts = {};
   const q = g.quests;
   if (isObj(q) && Array.isArray(q.done) && Array.isArray(q.started) && Array.isArray(q.todo)) {
@@ -122,6 +135,7 @@ export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?:
     const left = [...(q.started as string[]), ...(q.todo as string[])].filter((n) => !mini.has(n));
     out.quest = q.done.length > 0 && !left.length ? 1 : 0;
   }
+  if (holds([g.worn, g.inv], QUEST_CAPES)) out.quest = 1;
   const d = g.diaries;
   if (isObj(d)) {
     const areas = Object.values(d).filter((v): v is number[] => Array.isArray(v) && v.length === 6);
