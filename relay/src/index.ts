@@ -13,7 +13,8 @@
 //   /fights/<channel>...                                                recorded fights on the player's page, their scene moments (fights.ts)
 //   /keep/<channel>/<bank|model|clog>                                   their bank, their model and their collection log, for the page (keep.ts)
 //   /keep/<channel>/layout                                              the page's arrangement and theme song (keep.ts; 11/21/2026)
-//   GET <relay>/log/<channel>?page=<words>                              one page of their collection log and its kill counts, for the chat's !outside (log.ts; 12/03/2026)
+//   GET <relay>/log/<channel>?page=<words>                              one page of their collection log and its kill counts, for the chat's !outside (log.ts; 12/03/2026),
+//                                                                       with the recorded kill each slot came from; ?replay=<words>, their newest fight shown to anyone
 //   POST|GET /edit/<channel>                                            a token to edit the page from the page (channel.ts)
 //   /emotes/<channel>...                                                the broadcaster's own emotes (emotes.ts)
 //

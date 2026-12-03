@@ -3976,7 +3976,8 @@ public class OutsidePlugin extends Plugin
 	/** The answer written over the line (the client's thread). */
 	private void logSay(ChatMessage m, JsonObject o, LogCommand.Ask ask, String channel)
 	{
-		String line = LogCommand.reply(o, ask, channel, this::logIcon, id -> itemManager.getItemComposition(id).getName());
+		String line = LogCommand.reply(o, ask, channel, this::logIcon, id -> itemManager.getItemComposition(id).getName(),
+			System.currentTimeMillis());
 		if (line == null || m.getMessageNode() == null)
 		{
 			return;

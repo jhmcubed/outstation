@@ -3867,7 +3867,7 @@ class LogLine(Base):
         st, got = self.log("nex")
         self.assertEqual(st, 200)
         self.assertIsInstance(got.pop("at"), int)
-        self.assertEqual(got, {"page": "Nex", "tab": "Bosses", "items": [[26348, 1], [26370, 0], [26372, 2]], "kc": [["Nex KC", 1234]]})
+        self.assertEqual(got, {"page": "Nex", "tab": "Bosses", "items": [[26348, 1], [26370, 0], [26372, 2]], "kc": [["Nex KC", 1234]], "got": {}})
         st, got = self.log("cox")
         self.assertEqual((st, got["page"], got["kc"]), (200, "Chambers of Xeric", [["Chambers of Xeric KC", 40], ["Chambers of Xeric Challenge Mode KC", 2]]))
         st, got = self.log("DKS")
@@ -3886,6 +3886,36 @@ class LogLine(Base):
         self.assertEqual(self.log("nex")[0], 404)
         self.assertEqual(self.log("nex", channel="n" + secrets.token_hex(5))[1]["error"].startswith("No Outside page"), True)
         self.assertEqual(http("POST", "/log/" + self.ch)[0], 405)
+
+    def fight(self, meta):
+        body, ct = fight_upload(meta, FIGHT)
+        st, out = raw("POST", "/fights/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), body, {"Content-Type": ct})[:3:2]
+        self.assertEqual(st, 201, out)
+        return json.loads(out)["fight"]["id"]
+
+    async def test_the_kill_each_slot_came_from_and_a_replay(self):
+        # (watch the kill a drop came from, 12/03/2026: a fight names the slots the game said it added; only fights shown
+        # to anyone are named, the first that filled a slot)
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        st, got = self.log("nex")
+        self.assertEqual((st, got["got"]), (200, {}))
+        st, got = http("GET", "/log/%s?replay=" % self.ch)
+        self.assertEqual((st, got), (404, {"error": "No replays on this Outside page yet."}))
+        T = 1795180328946
+        hidden = self.fight({"foe": "Nex", "label": "Nex", "at": T, "ticks": 300, "public": False, "slots": ["Nexling"], "kc": 90})
+        horn = self.fight({"foe": "Nex", "label": "Nex", "at": T + 1000, "ticks": 268, "public": True, "slots": ["Nihil horn", "Nexling"], "kc": 1198})
+        vork = self.fight({"foe": "Vorkath", "label": "Vorkath", "at": T + 2000, "ticks": 90, "died": True, "public": True})
+        st, got = self.log("nex")
+        self.assertEqual(st, 200)
+        self.assertEqual(got["got"], {"26348": {"fight": horn, "at": T + 1000, "kc": 1198}, "26372": {"fight": horn, "at": T + 1000, "kc": 1198}})
+        self.assertNotIn(hidden, json.dumps(got))
+        st, got = http("GET", "/log/%s?replay=" % self.ch)
+        self.assertEqual((st, got), (200, {"replay": {"id": vork, "name": "Vorkath", "at": T + 2000, "ticks": 90, "died": True, "slots": []}}))
+        st, got = http("GET", "/log/%s?replay=nex" % self.ch)
+        self.assertEqual((st, got), (200, {"replay": {"id": horn, "name": "Nex", "at": T + 1000, "ticks": 268, "died": False, "kc": 1198,
+                                                       "slots": [[26372, "Nihil horn"], [26348, "Nexling"]]}}))
+        st, got = http("GET", "/log/%s?replay=zulrah" % self.ch)
+        self.assertEqual((st, got), (404, {"error": 'No replay of "zulrah" on this Outside page.'}))
 
     async def test_friends_only_and_unproven_pages_never_answer(self):
         self.assertEqual(self.keep(self.CLOG)[0], 200)

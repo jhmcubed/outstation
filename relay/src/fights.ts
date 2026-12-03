@@ -133,7 +133,14 @@ export interface Fight {
   best?: true; // (in a list only, worked out here: it holds a boss's best time on file, so it's kept; 11/22/2026)
   with_kept?: true; // (in a list only: a best whose boss its owner shows with the kept ones, at the top; 11/22/2026)
   trip?: FightTrip; // the trip it's part of (update 8, 11/23/2026), as the plugin's header said
+  // (12/03/2026, the chat's !outside: log.ts) the collection log slots the game said it added in it ("New item added to
+  // your collection log: …", as the plugin's summary read them from the recording), and the last kill count it said
+  slots?: string[];
+  kc?: number;
 }
+
+/** at most this many collection log slots a fight names (a raid's chest names a few at most) */
+export const FIGHT_SLOTS_MOST = 20;
 
 /** A trip (update 8, 11/23/2026; Jace: "People consider instances with bosses that respawn a 'trip' with multiple kills
  *  in succession over a period of 1-3 hours"): a boss's instance's kills, each its own recording, the next begun as the
@@ -434,6 +441,12 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
     if (timesRefused(times)) return times;
     meta.times = times;
   }
+  // (the collection log slots it filled and its kill count, if the sender read them: 12/03/2026; anything else left out)
+  if (Array.isArray(m.slots)) {
+    const slots = [...new Set(m.slots.slice(0, 5 * FIGHT_SLOTS_MOST).map((x) => text(x, 60)).filter(Boolean))].slice(0, FIGHT_SLOTS_MOST);
+    if (slots.length) meta.slots = slots;
+  }
+  if (typeof m.kc === "number" && Number.isInteger(m.kc) && m.kc > 0 && m.kc <= 10_000_000) meta.kc = m.kc;
   // (its trip, if it's part of one: update 8; a bad one refuses the upload)
   const trip = readTrip(m.trip);
   if (Array.isArray(trip)) return trip;
@@ -461,7 +474,8 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
 }
 
 /** The list without what's too old or past the most, and what goes (whose files go too); newest first. days 0: none
- *  too old. A fight kept for good, the featured one, or one holding a boss's best time (bestIds) always stays and isn't
+ *  too old. A fight kept for good, the featured one, one holding a boss's best time (bestIds), or one that filled a
+ *  collection log slot (12/03/2026: the chat's !outside names the kill each slot came from) always stays and isn't
  *  counted against the most. */
 export function trimFights(list: Fight[], most: number, days: number, now = Date.now(), featured: string | null = null): { stay: Fight[]; gone: Fight[] } {
   const sorted = [...list].sort((a, b) => b.up - a.up);
@@ -472,7 +486,7 @@ export function trimFights(list: Fight[], most: number, days: number, now = Date
   const counted = new Set<string>();
   for (const f of sorted) {
     const g = group.get(f.id) ?? f.id;
-    if (f.kept || f.id === featured || best.has(f.id)) stay.push(f);
+    if (f.kept || f.id === featured || best.has(f.id) || f.slots?.length) stay.push(f);
     else if ((counted.has(g) || counted.size < most) && (days <= 0 || now - f.up <= days * 86_400_000)) { stay.push(f); counted.add(g); }
     else gone.push(f);
   }

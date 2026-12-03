@@ -835,6 +835,8 @@ Jace: RuneProfile's `!log nex` shows a player's kill count and what they've had 
 
 - `GET /log/<channel>?page=<words>`: `{"page", "tab", "items": [[id, how many], ...], "kc": [[label, n], ...], "at"}`: every slot of the page in the log's order (0 for one not had), and its kill counts (4 at most, the page's own name's first: `[["Nex KC", 123]]`); `"at"`, when the log was last taken. The page is found in the player's own log: its whole name, then a short name players use (`cox`, `tob`, `dks`, `cg`, `jad`, `pets`… log.ts's `ALIASES`, only for a page the log has), then the start of a name, then a whole word in one (several: the shortest name); letter case, "the", apostrophes and accents never matter. Its kill counts are the snapshot's `counts.kills` (the game's chat lines, as the plugin last sent them) whose names are the page's, or the page's with more after it (a raid's challenge, hard and expert modes), or those the game names otherwise (`KC_MORE`: the Dagannoth Kings' three, TzTok-Jad for the Fight Caves, TzKal-Zuk for the Inferno, the Lunar Chest for the Moons of Peril…); a clue tier's page, that tier's `counts.clues`. Wilderness bosses' counts are never kept, so their pages have none.
 - `GET /log/<channel>`: `{"count", "max", "at"}`, the log's count as the game said it at the last read.
+- **The kill a drop came from** (12/03/2026, Jace: "yes, go on with number 1"; no other plugin has the fight itself). A page's answer also has `"got": {"<id>": {"fight": <id>, "at": <its start, ms>, "kc"?: n}, ...}`: each slot had whose filling a recorded fight on the page holds (its `slots`, below: the game's "New item added to your collection log" line in it, matched to the log's item by name, in any case), the first such fight shown to anyone. Never one kept to themselves nor an unlisted one: the answer goes into a public chat. The plugin writes " at 1,198 kc" after that item's icon (" (recorded)" with no count) and "Watch the kills: Outside.wiki/<channel>" at the end; `!outside missing` names none.
+- `GET /log/<channel>?replay=<words>` (`!outside replay [boss]`; "replay", since "last" and "fight" are pages' words: Last Man Standing, the Fight Caves): `{"replay": {"id", "name", "at", "ticks", "died", "kc"?, "slots": [[id, name], ...]}}`, the newest fight shown to anyone, or with words the newest whose label or foe they name (as a page is found: whole, a short name, the start, a word); `name` its label, else its foe; each slot it filled with its item (0: no item of that name in the log kept, or two). 404 `{"error": "No replays on this Outside page yet."}`, or `No replay of "<words>" on this Outside page.` The plugin's line: "Nex  2:41 at 1,198 kc, 3 days ago  New: [icons]  Watch it: Outside.wiki/<channel>" ("died at 1:12" for a death).
 - Refused, each with `{"error"}`, a line the plugin shows as it is in place of the typed one: 404 no page for the name, no collection log kept (or only the chat's slots, with no pages to look in: "press Outside at its top"), or no page by those words; 403 a friends-only page (its watch code is never asked: the answer goes into a public chat), or a page marked unproven (a name claimed by someone else and never proven would otherwise show their log under the player's own line).
 - The plugin asks the home relay (`Attach.HOME`) for the channel of the line's sender as the game shows it (`channelName`; ours for a private message we sent), keeps each answer 30 s by its address (a line seen twice asks once), asks 30 a minute at most whoever types it, and asks nothing while "Send to my Outside page" is off. Each item's icon is reserved once with RuneLite's `ChatIconManager` (18 × 16, as RuneProfile draws them), its picture set when the item's image is loaded. Every word from the relay is escaped (`Text.escapeJagex`), so no tag in it draws.
 
@@ -936,7 +938,10 @@ walk out after a trip's kills goes up too (its `end` "left"), so the trip plays 
     DELETE /fights/<channel>/<id>/moment        the owner's: the moment taken away (204)
 
 meta: `{"foe", "label", "at": <the recording's startedMs>, "ticks", "died": bool, "taken", "dealt", "public"?: bool or
-"unlisted"}`, each cleaned and bounded; without `public` (or with anything else) a fight takes the relay's `FIGHTS_PUBLIC`
+"unlisted", "slots"?: [name, ...], "kc"?: n}`, each cleaned and bounded (`slots`, 12/03/2026: the collection log slots
+the game said it added in the recording, "New item added to your collection log: <name>", at most 20 of 60 characters
+each, repeats once; `kc`, the kill count the game gave with the first of them, else its last count line, a whole number
+1 to 10,000,000; anything else left out; both for the chat's `!outside`, above); without `public` (or with anything else) a fight takes the relay's `FIGHTS_PUBLIC`
 ("0": kept to themselves). A Fight
 is the same with its `id`, `size`, `public` and `up` (when it was put up, ms), and `moment: {"tick", "size", "at"}` once its
 owner has kept one, and `"kept": true` once it's kept for good. The list also says which fight the page features: `"featured": <id>` (null when there's none, or it's
@@ -959,6 +964,11 @@ page; keeping one more answers 409 with its reason (a lowered `FIGHTS_KEPT` lets
 refuses more). Featuring a fight keeps it (past the cap, featuring one not yet kept is refused alike); `kept=0` on the
 featured fight unfeatures it too (the answer says `"featured": false`), rather than being refused. A featured fight from
 before `kept` existed is spared by the trim all the same. Taking a kept fight down (`DELETE`) takes it down.
+
+**A fight that filled a collection log slot (12/03/2026).** One with `slots` is spared by the trim as a kept one is
+(never trimmed by `FIGHTS_DAYS`, not counted against `FIGHTS_MOST` nor `FIGHTS_KEPT`), so `!outside` can name the kill
+each slot came from for good. A slot is filled once an account, so it's a few fights a page at most. Taken down, it's
+gone as any other.
 
 **Kill times (11/22/2026).** `POST /fights/<channel>/<id>?times=1` (the owner's), body `{"times": [FightTime, …]}` (at
 most 8, 4 KB; `[]` for "read: the game gave none"), or `times` in an upload's meta: the game's own time lines the page

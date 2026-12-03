@@ -4,7 +4,7 @@
 //   node test/fights_test.mts   (or npm test)
 import { deepStrictEqual, strictEqual } from "node:assert";
 import { gzipSync } from "node:zlib";
-import { BEST_SHOWN_MOST, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bestShowKey, bestShownSet, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, FIGHT_ID, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
+import { BEST_SHOWN_MOST, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bestShowKey, bestShownSet, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
 
 let passed = 0;
 const tests: [string, () => Promise<void> | void][] = [];
@@ -85,6 +85,33 @@ test("a trip's fight: its trip kept as said, a bad one refused (update 8)", asyn
   deepStrictEqual(await readFight(upload({ ...base, trip: { id: "no/slash!", no: 1 } }, rec([HEADER]))), [400, "a trip's id is 8 to 22 letters, digits, _ or -"]);
   deepStrictEqual(await readFight(upload({ ...base, trip: { id: "abcDEF123_-x", no: 0 } }, rec([HEADER]))), [400, "a trip's no is 1 to 999"]);
   deepStrictEqual(await readFight(upload({ ...base, trip: "abc" }, rec([HEADER]))), [400, "a trip is {id, no, end?}"]);
+});
+
+test("a fight's collection log slots and kill count (12/03/2026, the chat's !outside): kept as said, bounded, odd ones left out", async () => {
+  const base = { foe: "Nex", label: "Nex", at: 1795180328946, ticks: 400, died: false, taken: 0, dealt: 3400 };
+  const got = await readFight(upload({ ...base, slots: ["Nihil horn", " Torva full helm (damaged)\n", "Nihil horn", 3, "", null], kc: 1198 }, rec([HEADER])));
+  if (Array.isArray(got)) throw new Error(got[1]);
+  deepStrictEqual(got.meta.slots, ["Nihil horn", "Torva full helm (damaged)"]);
+  strictEqual(got.meta.kc, 1198);
+  const many = await readFight(upload({ ...base, slots: Array.from({ length: 50 }, (_, i) => "item " + i) }, rec([HEADER])));
+  if (Array.isArray(many)) throw new Error(many[1]);
+  strictEqual(many.meta.slots!.length, FIGHT_SLOTS_MOST);
+  for (const bad of [{ slots: "Nihil horn", kc: "1198" }, { slots: [], kc: 0 }, { slots: [1, 2], kc: 1.5 }, { kc: -3 }]) {
+    const none = await readFight(upload({ ...base, ...bad }, rec([HEADER])));
+    if (Array.isArray(none)) throw new Error(none[1]);
+    strictEqual("slots" in none.meta, false);
+    strictEqual("kc" in none.meta, false);
+  }
+});
+
+test("a fight that filled a collection log slot stays, uncounted, as a kept one does (12/03/2026)", () => {
+  const now = 100 * 86_400_000, day = 86_400_000;
+  const list = [fight("b", now - 1000), { ...fight("slot", now - 1500), slots: ["Nihil horn"] }, fight("c", now - 2000),
+                { ...fight("old", now - 90 * day), slots: ["Pet zilyana"] }, fight("d", now - 3000)];
+  const { stay, gone } = trimFights(list, 2, 30, now);
+  deepStrictEqual(stay.map((f) => f.id), ["b", "slot", "c", "old"]);
+  deepStrictEqual(gone.map((f) => f.id), ["d"]);
+  deepStrictEqual(trimFights([{ ...fight("e", now), slots: [] }], 0, 30, now).gone.map((f) => f.id), ["e"]);
 });
 
 test("an upload that isn't a recording is refused", async () => {

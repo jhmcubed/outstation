@@ -8,7 +8,14 @@
 //
 //   GET /log/<channel>?page=<words>   {"page", "tab", "items": [[id, how many], ...] (every slot of the page in the log's
 //                                      order, 0 for one not had), "kc": [[label, n], ...], "at"}
+//                                      and "got": {"<id>": {"fight", "at", "kc"?}}: each slot had whose filling a recorded
+//                                      fight on their page holds (the game's "New item added to your collection log" line
+//                                      in it), the first such, only fights shown to anyone (12/03/2026, "watch the kill a
+//                                      drop came from": no other plugin has the fight itself)
 //   GET /log/<channel>                {"count", "max", "at"}: the whole log's count, for "!outside" alone
+//   GET /log/<channel>?replay=<words> {"replay": {"id", "name", "at", "ticks", "died", "kc"?, "slots": [[id, name], ...]}}:
+//                                      their newest fight shown to anyone, or the newest whose boss the words name, for
+//                                      "!outside replay [boss]"
 //   404 / 403 {"error"}: a line the plugin shows as it is in place of the typed one (no page, no log, no such page,
 //   friends only, not proven theirs)
 //
@@ -18,7 +25,8 @@
 // counts kept whose names are the page's (or the page's with more after it: a raid's challenge, hard and expert modes),
 // and those the game names otherwise (KC_MORE: the Dagannoth Kings' three, TzTok-Jad for the Fight Caves...); a clue
 // tier's page has that tier's clue count. Wilderness bosses' counts are never kept (Counts, game.ts), so their pages
-// have none. Imports nothing, so node runs its tests (test/log_test.mts).
+// have none. A fight names the slots it filled by the game's words (fights.ts's "slots"), matched to the log's items by
+// name, in any case. Imports nothing, so node runs its tests (test/log_test.mts).
 
 /** A name as the matching reads it: lower case, accents and punctuation gone, "the " at the start gone, single spaces. */
 export function logNorm(s: string): string {
@@ -105,20 +113,70 @@ export function logCounts(pageName: string, kills: Record<string, number> | null
   return out.sort((a, b) => a.rank - b.rank || a.label.localeCompare(b.label)).slice(0, LOG_KC_MOST).map((x) => [x.label, x.n]);
 }
 
-/** One page's answer from what's kept: {"page", "tab", "items", "kc"}, or {"error"} when the log has no pages to look in
- *  (only the chat's slots, before a read of the whole log) or no page by that name. */
-export function logAnswer(clog: unknown, counts: unknown, words: string): Record<string, unknown> {
-  const k = clog as { tabs?: LogTab[]; had?: number[][] } | null;
+/** What log.ts reads of a recorded fight (fights.ts's Fight). */
+export interface LogFight { id: string; foe: string; label: string; at: number; ticks: number; died: boolean; public: boolean; slots?: string[]; kc?: number }
+
+const slotKey = (name: string) => String(name || "").toLowerCase().replace(/\s+/g, " ").trim();
+
+/** Each slot name (slotKey's) to the first fight shown to anyone that filled it. */
+export function slotFights(fights: LogFight[] | null | undefined): Map<string, LogFight> {
+  const out = new Map<string, LogFight>();
+  for (const f of [...(fights || [])].filter((x) => x.public).sort((a, b) => a.at - b.at)) {
+    for (const n of f.slots || []) if (!out.has(slotKey(n))) out.set(slotKey(n), f);
+  }
+  return out;
+}
+
+/** The page's slots had whose filling a fight holds: {"<id>": {"fight", "at", "kc"?}}. */
+export function logGot(items: number[][], names: Record<string, string> | null | undefined, fights: LogFight[] | null | undefined): Record<string, { fight: string; at: number; kc?: number }> {
+  const by = slotFights(fights), out: Record<string, { fight: string; at: number; kc?: number }> = {};
+  if (!by.size) return out;
+  for (const [id, n] of items) {
+    const f = n > 0 && names ? by.get(slotKey(names[String(id)])) : undefined;
+    if (f) out[String(id)] = { fight: f.id, at: f.at, ...(f.kc ? { kc: f.kc } : {}) };
+  }
+  return out;
+}
+
+/** A fight's name as its line has it: its label (the boss or raid, as the recorder named it), else its foe. */
+const fightName = (f: LogFight) => f.label || f.foe || "a fight";
+
+/** "!outside replay [boss]": the newest fight shown to anyone (whose label or foe the words name, when there are words),
+ *  with the slots it filled as [id, name] (0: no item of that name in the log kept), or {"error"}. */
+export function replayAnswer(fights: LogFight[] | null | undefined, words: string, names: Record<string, string> | null | undefined): Record<string, unknown> {
+  const shown = [...(fights || [])].filter((f) => f.public).sort((a, b) => b.at - a.at);
+  const w = logNorm(words), alias = ALIASES[w];
+  const names_ = (f: LogFight) => [fightName(f), ...String(f.foe || "").split(/, | and /)].map(logNorm).filter(Boolean);
+  const named = (f: LogFight) => names_(f).some((n) => n === w || n === alias || n.startsWith(w) || (" " + n + " ").includes(" " + w + " "));
+  const f = w ? shown.find(named) : shown[0];
+  if (!f) return { error: w ? `No replay of "${String(words).trim().slice(0, 40)}" on this Outside page.` : LOG_NO_FIGHTS };
+  const ids = new Map<string, number>(), twice = new Set<string>();
+  for (const [id, n] of Object.entries(names || {})) {
+    const key = slotKey(n);
+    if (ids.has(key)) twice.add(key);
+    ids.set(key, Number(id));
+  }
+  return { replay: {
+    id: f.id, name: fightName(f), at: f.at, ticks: f.ticks, died: f.died, ...(f.kc ? { kc: f.kc } : {}),
+    slots: (f.slots || []).map((n) => [twice.has(slotKey(n)) ? 0 : ids.get(slotKey(n)) || 0, n]),
+  } };
+}
+
+/** One page's answer from what's kept: {"page", "tab", "items", "kc", "got"}, or {"error"} when the log has no pages to
+ *  look in (only the chat's slots, before a read of the whole log) or no page by that name. */
+export function logAnswer(clog: unknown, counts: unknown, words: string, fights?: LogFight[] | null): Record<string, unknown> {
+  const k = clog as { tabs?: LogTab[]; had?: number[][]; names?: Record<string, string> } | null;
   if (!k || !Array.isArray(k.tabs) || !k.tabs.length) return { error: LOG_NONE };
   const f = findLogPage(k.tabs, words);
   if (!f) return { error: `No collection log page called "${String(words).trim().slice(0, 40)}".` };
   const had = new Map<number, number>();
   for (const p of Array.isArray(k.had) ? k.had : []) if (Array.isArray(p)) had.set(p[0], p[1]);
   const c = (counts || {}) as { kills?: Record<string, number>; clues?: Record<string, number> };
+  const items = (f.page.items || []).map((id) => [id, had.get(id) || 0]);
   return {
-    page: f.page.name, tab: f.tab,
-    items: (f.page.items || []).map((id) => [id, had.get(id) || 0]),
+    page: f.page.name, tab: f.tab, items,
     kc: logCounts(f.page.name, c.kills, c.clues),
+    got: logGot(items, k.names, fights),
   };
 }
 
@@ -127,3 +185,4 @@ export const LOG_NO_PAGE = "No Outside page for this name. Make one in the Outsi
 export const LOG_NONE = "No collection log on Outside yet. Open it in the game and press Outside at its top.";
 export const LOG_FRIENDS = "This Outside page is friends only.";
 export const LOG_UNPROVEN = "This Outside page isn't proven theirs yet.";
+export const LOG_NO_FIGHTS = "No replays on this Outside page yet.";

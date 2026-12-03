@@ -3,7 +3,7 @@
 //
 //   node test/log_test.mts   (or npm test)
 import { deepStrictEqual, strictEqual, ok } from "node:assert";
-import { findLogPage, logAnswer, logCounts, logNorm, LOG_KC_MOST, LOG_NONE, type LogTab } from "../src/log.ts";
+import { findLogPage, logAnswer, logCounts, logGot, logNorm, replayAnswer, LOG_KC_MOST, LOG_NO_FIGHTS, LOG_NONE, type LogFight, type LogTab } from "../src/log.ts";
 
 let passed = 0;
 const tests: [string, () => void][] = [];
@@ -126,9 +126,9 @@ test("the answer: every slot of the page in order with how many, and its counts"
   deepStrictEqual(logAnswer(clog, { kills: KILLS, clues: {} }, "nex"), {
     page: "Nex", tab: "Bosses",
     items: [[26348, 1], [26370, 1], [26372, 0], [26374, 0], [26376, 2], [26378, 0], [26380, 0]],
-    kc: [["Nex KC", 123]],
+    kc: [["Nex KC", 123]], got: {},
   });
-  deepStrictEqual(logAnswer(clog, undefined, "vorkath"), { page: "Vorkath", tab: "Bosses", items: [[21992, 1], [22006, 0]], kc: [] });
+  deepStrictEqual(logAnswer(clog, undefined, "vorkath"), { page: "Vorkath", tab: "Bosses", items: [[21992, 1], [22006, 0]], kc: [], got: {} });
 });
 
 test("no answer: a log of the chat's slots alone (no pages), none at all, or no page by that name", () => {
@@ -137,6 +137,57 @@ test("no answer: a log of the chat's slots alone (no pages), none at all, or no 
   const a = logAnswer({ tabs: TABS, had: [] }, {}, "zzz");
   ok(typeof a.error === "string" && (a.error as string).includes('"zzz"'));
   ok(!("page" in a));
+});
+
+// "Watch the kill a drop came from" (12/03/2026): a recorded fight names the slots the game said it added
+const NAMES = { 26348: "Nihil horn", 26370: "Ancient hilt", 26372: "Zaryte vambraces", 26376: "Torva full helm (damaged)", 21992: "Vorki" };
+const fightOf = (id: string, at: number, more: Partial<LogFight> = {}): LogFight =>
+  ({ id, foe: "Nex", label: "Nex", at, ticks: 300, died: false, public: true, ...more });
+const FIGHTS: LogFight[] = [
+  fightOf("late", 3000, { slots: ["nihil horn"], kc: 1300 }), // (a second of the same: the first is the one)
+  fightOf("horn", 2000, { slots: ["Nihil horn", "Torva full helm (damaged)"], kc: 1198 }),
+  fightOf("hidden", 1000, { slots: ["Ancient hilt"], public: false }), // (kept to themselves: never named)
+  fightOf("unlisted", 1500, { slots: ["Ancient hilt"], public: false, unlisted: true } as Partial<LogFight>),
+  fightOf("nokc", 2500, { slots: ["Zaryte vambraces"] }),
+];
+
+test("each slot had: the first fight shown to anyone that filled it, by its name in any case", () => {
+  const items = [[26348, 1], [26370, 1], [26372, 1], [26374, 0], [26376, 2], [26380, 0]];
+  deepStrictEqual(logGot(items, NAMES, FIGHTS), {
+    26348: { fight: "horn", at: 2000, kc: 1198 },
+    26372: { fight: "nokc", at: 2500 },
+    26376: { fight: "horn", at: 2000, kc: 1198 },
+  });
+  deepStrictEqual(logGot([[26348, 0]], NAMES, FIGHTS), {}); // (not had: no fight)
+  deepStrictEqual(logGot(items, undefined, FIGHTS), {});
+  deepStrictEqual(logGot(items, NAMES, []), {});
+  const clog = { tabs: TABS, names: NAMES, had: [[26348, 1]] };
+  deepStrictEqual(logAnswer(clog, {}, "nex", FIGHTS).got, { 26348: { fight: "horn", at: 2000, kc: 1198 } });
+});
+
+test("a replay: the newest fight shown to anyone, or the newest of the boss named, with its slots' items", () => {
+  const vork = fightOf("vork", 4000, { foe: "Vorkath", label: "Vorkath", died: true, slots: ["Vorki", "Mystery box"] });
+  const all = [...FIGHTS, vork, fightOf("secret", 9000, { public: false })];
+  deepStrictEqual(replayAnswer(all, "", NAMES), { replay: { id: "vork", name: "Vorkath", at: 4000, ticks: 300, died: true, slots: [[21992, "Vorki"], [0, "Mystery box"]] } });
+  deepStrictEqual(replayAnswer(all, "NEX", NAMES), { replay: { id: "late", name: "Nex", at: 3000, ticks: 300, died: false, kc: 1300, slots: [[26348, "nihil horn"]] } });
+  deepStrictEqual((replayAnswer(all, "vork", NAMES).replay as { id: string }).id, "vork");
+  const cox = fightOf("cox", 100, { foe: "Great Olm", label: "Chambers of Xeric" });
+  deepStrictEqual((replayAnswer([cox], "cox", null).replay as { id: string }).id, "cox"); // (an alias)
+  deepStrictEqual((replayAnswer([cox], "olm", null).replay as { id: string }).id, "cox"); // (its foe)
+  deepStrictEqual((replayAnswer([cox], "xeric", null).replay as { id: string }).id, "cox"); // (a word in it)
+  deepStrictEqual(replayAnswer([cox], "", null), { replay: { id: "cox", name: "Chambers of Xeric", at: 100, ticks: 300, died: false, slots: [] } });
+});
+
+test("no replay: none shown to anyone, or none of the boss named", () => {
+  deepStrictEqual(replayAnswer([], "", {}), { error: LOG_NO_FIGHTS });
+  deepStrictEqual(replayAnswer(undefined, "nex", {}), { error: 'No replay of "nex" on this Outside page.' });
+  deepStrictEqual(replayAnswer([fightOf("x", 1, { public: false })], "", {}), { error: LOG_NO_FIGHTS });
+  deepStrictEqual(replayAnswer(FIGHTS, "zulrah", {}), { error: 'No replay of "zulrah" on this Outside page.' });
+});
+
+test("two items of one name in the log: the slot named, but no item for it", () => {
+  const r = replayAnswer([fightOf("x", 1, { slots: ["Twin"] })], "", { 1: "Twin", 2: "twin" }).replay as { slots: unknown };
+  deepStrictEqual(r.slots, [[0, "Twin"]]);
 });
 
 for (const [name, f] of tests) {
