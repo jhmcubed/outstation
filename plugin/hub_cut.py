@@ -47,7 +47,7 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
   goal    the goal item (update 3): the item search, its model, got by the collection log's line
   encounters  (update 6, 11/21/2026) fights at bosses and raids recorded to the player's computer (Encounter Recorder's
           recorder folded in, BSD 2-Clause, NOTICE), and one put on their page on their press, stripped first
-  logcmd  (12/03/2026, not submitted yet) the chat's !outside: a page of the typer's collection log, its kill counts
+  logcmd  (update 9, 12/03/2026) the chat's !outside: a page of the typer's collection log, its kill counts
           and what they've had, written over the line in each Outside player's chat, as RuneProfile's !log
   arrange (update 6, 11/21/2026) "Edit my page": the page opened with a link that arranges it and sets its theme song
           (a SoundCloud, YouTube or Spotify link), for 2 hours; Jace: "Build it, they should be a part of update 6"
@@ -71,7 +71,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd"]
-SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs"]   # (11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
+SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd"]   # (12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
 J = "src/main/java/wiki/outside/"

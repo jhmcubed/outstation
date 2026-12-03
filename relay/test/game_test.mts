@@ -3,7 +3,7 @@
 //
 //   node --import ./test/resolve.mjs test/game_test.mts   (or npm test)
 import { deepStrictEqual, strictEqual } from "node:assert";
-import { gameFields, PBS_MOST } from "../src/game.ts";
+import { gameFields, MUSIC_MOST, PBS_MOST } from "../src/game.ts";
 
 let passed = 0;
 const tests: [string, () => void][] = [];
@@ -28,6 +28,14 @@ test("the bolt pouch: its four slots in their places, empty ones null; more than
   deepStrictEqual(gameFields({ bolts: [[21967, 1548], null, [9245, 88], [21969, 924]] }).bolts, [[21967, 1548], null, [9245, 88], [21969, 924]]);
   strictEqual("bolts" in gameFields({ bolts: [null, null, null, null, [1, 1]] }), false);
   strictEqual("bolts" in gameFields({ bolts: null }), false);
+});
+
+test("the music cape's count: [unlocked, needed], unlocked no more than needed; null takes it away; anything else isn't it", () => {
+  deepStrictEqual(gameFields({ music: [612, 846] }).music, [612, 846]);
+  deepStrictEqual(gameFields({ music: [846, 846] }).music, [846, 846]);
+  strictEqual(gameFields({ music: null }).music, null);
+  for (const bad of [[847, 846], [1, 2, 3], [-1, 846], [1.5, 846], ["612", 846], [0, MUSIC_MOST + 1], { unlocked: 1, needed: 2 }, 612])
+    strictEqual("music" in gameFields({ music: bad }), false, JSON.stringify(bad));
 });
 
 for (const [name, f] of tests) {
