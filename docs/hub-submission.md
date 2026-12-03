@@ -733,6 +733,12 @@ before this, is now update 10 (below).
 drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
 AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath kill had it there too.
 
+**The site's entry for it, once merged** (12/03/2026, from the badges session): revisions.js's next free id is 74
+(outside-wiki's claude/bold-johnson-5cjgrr holds 72, the encounter links' previews, and 73, the badges, unshipped;
+71 is update 8). Its revision 73 leaves the music cape out on purpose, since nobody can earn it before update 9 is on
+the Hub, so update 9's entry can say a page's card gets the music cape badge once every non-holiday track is
+unlocked. The wording is Jace's.
+
 **What to try in the game (Jace, `Try the plugin.bat 8080ad8`):**
 
 1. The Encounters tab on your account: the four views and their counts match your page (Best times: the Mad Angel, Duke
