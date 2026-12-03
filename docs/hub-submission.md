@@ -662,6 +662,12 @@ goes as an update of its own after that. The relay for both is live (deployed 12
 `slots` and `kc`, `GET /log/<channel>`'s `got` and `?replay=`, the old best-with-kept switch answering 410). The alts
 plan ("Update 9", below) was numbered before this and isn't built: whichever is sent first takes 9.
 
+**The bolt pouch** (12/03/2026, Jace: "also add the bolt pouch as a clickable item in the inventory") goes with the
+Encounters tab's update: it's in no cut part. The plugin sends the pouch's four slots as `bolts` (docs/protocol.md),
+read from the game's varbits (`XBOWS_POUCH_SLOT1`–`4`, `NUM1`–`4`) through the game's enum 336, as the pouch's own
+window does; under the "worn and carried" switch, as the seed box and the barrel went (its description names it). The
+relay keeps it (deployed 12/03/2026). Hub review: a new kind of data, so the pull request's text names it.
+
 **What to try in the game, the Encounters tab's update** (on the exact commit of its cut, "Before every update"):
 
 - In the local world (Claude): a stage of three kills and one of a trip (the Mole a, Vorkath a), then the tab:
@@ -673,11 +679,15 @@ plan ("Update 9", below) was numbered before this and isn't built: whichever is 
   4. Keep up to set low: older recordings go, the best's and the kept one's stay; a fight the page keeps whose
      recording was deleted is a card that says "on your page only".
   5. The client log has nothing of the plugin's failing (RuneLite with `-ea`).
+  6. The bolt pouch: bolts put in it, its message has `bolts` with their ids and amounts in their slots; the page's
+     inventory opens it.
 - In the real game (Jace, `Try the plugin.bat <commit>`):
   1. The Encounters tab on your account: the three views and their counts match your page (Best times: Mad Angel, Duke
      Sucellus, the Fractured Archive as the page has them today).
   2. A boss you've a best for, beaten: the gold mark moves to the new kill once the page's list is read again.
   3. Nothing else in the tab changed: record, keep, feature, take down, open on the page.
+  4. Your bolt pouch on your page: press it in the inventory; its three bolts, its extra ammo and your worn ammunition
+     are the game's window's, with their amounts; a bolt taken out in the game is gone from the page in a few seconds.
 
 **What to try in the game, `!outside`'s update** (later, on its own cut):
 

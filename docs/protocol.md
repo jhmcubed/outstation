@@ -547,6 +547,7 @@ one replaces the older (4000). It hears nothing, and nothing it sends is answere
 - `inv`: 28 slots, the same
 - `bag`: the looting bag, its slots (at most 28), or `null` while it isn't known
 - `pouch`: the rune pouch's slots (at most 8)
+- `bolts` (12/03/2026): the bolt pouch's 4 slots, each `[item id, how many]` or `null`, in their places: the first three its bolts, the fourth its extra ammo (as the pouch's window shows them). Always known, as the rune pouch's are (the game keeps them in varbits, `XBOWS_POUCH_SLOT1`–`4` and `NUM1`–`4`; a slot's number is the bolt's key in the game's enum 336, as the pouch's own window looks it up). With "worn and carried".
 - `seeds` (11/14/2026): the seed box's 6 slots, each `[item id, how many]` or `null`, in their places; or `null` while it isn't known (the game tells RuneLite once it's opened)
 - `barrel` (11/14/2026): the chugging barrel's 5 slots, each a potion's `[item id, doses]` or `null`; or `null` while it isn't known, the same
 - `charges` (11/14/2026): each worn or carried item's charges as the game last told of them in its chat (the item checked, or named in the line), `{"<item id>": n}`, at most 64; the page writes them on the items
