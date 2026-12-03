@@ -3332,12 +3332,21 @@ export class Channel extends DurableObject<Env> {
     } catch { /* (never in a log's way) */ }
   }
 
-  /** POST /_badges {"year": true}: index.ts, once a year's posted to the record (counted once in each year it is). */
+  /** POST /_badges {"year": true}: index.ts, once a year's posted to the record (counted once in each year it is).
+   *  PUT /_badges {"record": n}: the keeper's, from PUT /admin/badges/<channel> (12/03/2026): the encounters a player
+   *  recorded before the page began counting them, raised by hand, never lowered; answers {"record": n} as now kept. */
   async badgesTold(request: Request): Promise<Response> {
-    if (request.method !== "POST" || this.meta.keyHash === null) return new Response(null, { status: 405 });
-    const b = (await request.json().catch(() => null)) as { year?: unknown } | null;
+    if (request.method === "PUT" && this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    if ((request.method !== "POST" && request.method !== "PUT") || this.meta.keyHash === null) return new Response(null, { status: 405 });
+    const b = (await request.json().catch(() => null)) as { year?: unknown; record?: unknown } | null;
     const [rec] = await this.badgesRecord();
     const now = Date.now();
+    if (request.method === "PUT") {
+      const n = b ? b.record : undefined;
+      if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 1_000_000) return new Response("record: a whole number, 1 to 1000000", { status: 400 });
+      if (raise(rec, { record: n }, now)) await this.badgesSave();
+      return Response.json({ record: rec.record ? rec.record.n : 0 });
+    }
     if (b && b.year === true && yearPosted(rec, new Date(now).getUTCFullYear(), now)) await this.badgesSave();
     return new Response(null, { status: 204 });
   }

@@ -1807,6 +1807,12 @@ log). `GET /proof/<channel>` carries them as `"badges": {<id>: {"n", "at", "item
 for a page open to anyone and not unproven (as the chat's `!outside`), and always to the page's own key; nothing when
 none's reached. Taking the name back takes them away.
 
+The record badge counts from when the page's badges were first kept, starting from the fights it held then (which are
+trimmed: a dozen a boss, a month's), so a player who recorded many before has fewer than they did. The keeper can raise
+it once by hand (12/03/2026): `PUT /admin/badges/<channel> {"record": n}` (a whole number, 1 to 1,000,000) raises it to
+`n` if that's higher and answers `{"record": n}` as kept; it's counted on from there and never lowered. A page nobody
+holds answers 404.
+
 The units changed once (12/03/2026, `BADGES_V` 2, kept at `badges-v`): `log` from a share of the log to its slots and
 `cup` from skills at 200m to total experience. A record from before has those two taken away and worked out again from
 what's kept, and its `year` given `years` from when it was reached; the rest stay. The quest, diary, max and music badges
