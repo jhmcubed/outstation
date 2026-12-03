@@ -41,6 +41,7 @@ import { arrayEvents, snapshotEvents } from "./array";
 import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HOUR, LAYOUT_MOST, layoutShape, LIVE_MOST, MOTIONS_MOST, MOTION_NAME } from "./keep";
 import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer, replayAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
+import { type Support, supportShape, supportShown } from "./support";
 
 export interface Env {
   CHANNEL: DurableObjectNamespace<Channel>;
@@ -282,6 +283,8 @@ interface Meta {
   // inviter typed the name, and the friend hasn't agreed to anything. The first right key, from anything (a socket,
   // Dink, clips, invites), takes it up. A new key from the keeper leaves it as it was; taking it back forgets it.
   pending?: boolean;
+  // the supporter mark (12/03/2026; support.ts): thanks set by the keeper, shown on the page, unlocking nothing
+  supporter?: Support;
 }
 
 // One field report into a stream's summary (relay-py's fold, the same): what the stream's done so far, from Dink's numbers.
@@ -760,7 +763,7 @@ export class Channel extends DurableObject<Env> {
       // (to the page's own key, 11/17/2026: how many visitors' lines the register has after `seen`, the newest's id, for
       // the plugin's side tab, "3 new notes in your register")
       if (k && !this.meta.unproven && (await this.hash(k)) === this.meta.keyHash) {
-        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")) });
+        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")), ...this.supportField() });
       }
       if (k && this.meta.unproven) {
         // (to the key's own, what its proof last did, in words: the plugin's side tab says it)
@@ -768,9 +771,9 @@ export class Channel extends DurableObject<Env> {
         if ((this.meta.challengers || []).some((c) => c.keyHash === h)) {
           return json({ proof: "challenging", ...(this.cwit[h]?.last ? { why: this.cwit[h].last } : {}) });
         }
-        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")) });
+        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")), ...this.supportField() });
       }
-      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched" });
+      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched", ...this.supportField() });
     }
     if (role === "_status") {
       const live = this.live();
@@ -781,6 +784,7 @@ export class Channel extends DurableObject<Env> {
     }
     if (role === "_listing") return Response.json(this.listing()); // (the Directory, for a row it hasn't been told)
     if (role === "_revoke") return this.revoke();
+    if (role === "_support") return this.support(request);
     if (role === "_notice") {
       // the keeper's notice, set or taken down: to every desk here now
       const line = pyjson(await request.json());
@@ -3174,12 +3178,39 @@ export class Channel extends DurableObject<Env> {
     return json({ code: code !== "" });
   }
 
+  // the supporter mark (12/03/2026; support.ts): the keeper's, through index.ts's /admin/supporters. GET: the mark as
+  // stored; PUT {since?, until?}: set; DELETE: gone. Only for a channel handed out.
+  async support(request: Request): Promise<Response> {
+    if (request.method === "GET") return json({ supporter: this.meta.supporter || null });
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    if (request.method === "DELETE") {
+      delete this.meta.supporter;
+      this.saveMeta();
+      return json({ supporter: null });
+    }
+    if (request.method !== "PUT") return new Response(null, { status: 405 });
+    let body: unknown = null;
+    try { body = await request.json(); } catch { /* (supportShape says so) */ }
+    const got = supportShape(body, Date.now());
+    if ("error" in got) return json(got, 400);
+    this.meta.supporter = got;
+    this.saveMeta();
+    return json({ supporter: got });
+  }
+
+  /** The supporter mark as /proof shows it ({supporter: {since}}), or nothing. */
+  supportField(): { supporter?: { since: string } } {
+    const shown = supportShown(this.meta.supporter, Date.now());
+    return shown ? { supporter: shown } : {};
+  }
+
   async revoke(): Promise<Response> {
     this.meta.keyHash = null;
     delete this.meta.pending; // (handed out again later, it's pending only if an invite hands it out)
-    this.saveMeta();
+    delete this.meta.supporter; // (the name's gone: its thanks go with it; index.ts takes it off the keeper's list)
     delete this.meta.tends;
     delete this.meta.edits;
+    this.saveMeta(); // (after the deletes, 12/03/2026: they went in memory only, till the next save)
     for (const role of ["transmit", "desk", "sound", "game", "tend"] as Role[]) {
       for (const ws of this.sockets(role)) this.close(ws, 4003, "this channel was taken back");
     }

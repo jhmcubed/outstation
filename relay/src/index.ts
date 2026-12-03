@@ -97,6 +97,13 @@
 //   GET    /almanac          {"at", "updates", "worlds", "market", "sources"}
 //   GET    /admin/almanac    each source's schedule and last error; POST: every source asked now
 //
+// Supporters (12/03/2026; support.ts, docs/protocol.md "Supporters"): a thanks mark on a page, set by hand, unlocking
+// nothing. GET /proof/<channel> carries it as {"supporter": {"since": "YYYY-MM-DD"}} while it lasts.
+//   GET    /admin/supporters                                   every mark: [{channel, since, until, ended}]
+//   GET    /admin/supporters/<channel>                         one page's mark as stored ({"supporter": … | null})
+//   PUT    /admin/supporters/<channel>  {"since"?, "until"?}   set (since: a day, today if left out; until: epoch ms)
+//   DELETE /admin/supporters/<channel>                         taken off
+//
 // Your year (11/10/2026; record.ts, docs/record.md): each player's record of their own travels, sealed by their app
 // with a key only their own computers hold (the relay stores ciphertext only), and the public summary they may post:
 //   POST   /record/<channel>/token?key=<key>   {"read", "write"}   the record key's tokens, their SHA-256 kept
@@ -124,6 +131,7 @@ import { Almanac, type Day, type Kept, freshKept, httpFetch, urls } from "./alma
 import { LISTING_CHECK_MS, ListedRows, keptRow } from "./listed";
 import { Records, CHUNK_ID, RECORD_CHUNK, YEAR_MOST, answer as recordAnswer, CORS as RECORD_CORS } from "./record";
 import { Lookups } from "./lookups";
+import { type Support, supportList } from "./support";
 
 export { Channel, Aether, Records, Lookups };
 
@@ -396,6 +404,20 @@ export class Directory extends DurableObject<Env> {
       const form = url.searchParams.get("name") || "", flat = form.replace(/_/g, "");
       const channel = [...(await this.givenNames()).keys()].find((n) => { const l = n.toLowerCase(); return l === form || (l.indexOf("_") < 0 && l === flat); });
       return Response.json({ taken: channel !== undefined, channel: channel ?? null });
+    }
+    if (url.pathname === "/supporters") {
+      // the keeper's list of supporter marks (12/03/2026; support.ts): told by /admin/supporters as each is set or taken
+      // off, and when a name is taken back or taken down. Each mark itself lives on its channel (its meta).
+      const rows = ((await this.ctx.storage.get("supporters")) as Record<string, Support> | undefined) || {};
+      const ch = url.searchParams.get("channel");
+      if (ch && request.method === "PUT") {
+        rows[ch] = (await request.json()) as Support;
+        await this.ctx.storage.put("supporters", rows);
+      } else if (ch && request.method === "DELETE" && ch in rows) {
+        delete rows[ch];
+        await this.ctx.storage.put("supporters", rows);
+      }
+      return Response.json({ supporters: supportList(rows, Date.now()) });
     }
     if (url.pathname === "/notice") {
       if (request.method === "PUT") {
@@ -825,6 +847,23 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
     return new Response("no", { status: 403 });
   }
   const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
+  if (parts[1] === "supporters") {
+    // the supporter mark (12/03/2026; support.ts): GET /admin/supporters, every page's mark (those past `until` marked
+    // ended); GET, PUT {since?, until?} or DELETE /admin/supporters/<channel>: one page's, set on its channel (what
+    // /proof shows) and kept on the Directory's list
+    if (parts.length === 2) return request.method === "GET" ? dir.fetch("https://dir/supporters") : new Response(null, { status: 405 });
+    const name = parts[2] || "";
+    if (parts.length !== 3 || !NAME.test(name)) return new Response("which channel?", { status: 400 });
+    if (request.method !== "GET" && request.method !== "PUT" && request.method !== "DELETE") return new Response(null, { status: 405 });
+    const raw = request.method === "PUT" ? await request.text() : null;
+    if (raw !== null && raw.length > 1024) return new Response(null, { status: 413 });
+    const r = await channelStub(env, name).fetch(toChannel(new Request(request.url, { method: request.method, body: raw }), name, "/_support"));
+    if (!r.ok || request.method === "GET") return r;
+    const got = (await r.json()) as { supporter: Support | null };
+    await dir.fetch(new Request("https://dir/supporters?channel=" + encodeURIComponent(name),
+      got.supporter ? { method: "PUT", body: JSON.stringify(got.supporter) } : { method: "DELETE" }));
+    return Response.json(got);
+  }
   if (parts[1] === "almanac" && parts.length === 2) {
     // the almanac's keeper: each source's schedule and last error; POST: every source asked now, whatever its schedule
     if (request.method === "GET") return dir.fetch("https://dir/almanac/status");
@@ -927,6 +966,7 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
   if (request.method === "DELETE") {
     await stub.fetch(toChannel(new Request(request.url, { method: "POST" }), name, "/_revoke"));
     await dir.fetch("https://dir/?name=" + encodeURIComponent(name), { method: "DELETE" });
+    await dir.fetch("https://dir/supporters?channel=" + encodeURIComponent(name), { method: "DELETE" }); // (its mark went with it)
     // (its year too, the record and the summary: nobody holds the key to manage them now)
     if (env.RECORD) await env.RECORD.get(env.RECORD.idFromName(name)).fetch(new Request("https://record/all", { method: "DELETE", headers: { "x-station": "1" } }));
     return new Response(null, { status: 204 });
@@ -941,7 +981,7 @@ export default {
     const upgrade = (request.headers.get("upgrade") || "").toLowerCase() === "websocket";
 
     if (parts[0] === "admin" && parts[1] === "fights") return keeperMoment(request, env, parts);
-    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array")) return admin(request, env, parts);
+    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters")) return admin(request, env, parts);
 
     // the aether (11/07/2026; aether.ts): one room for every outstation and visitor, and its read for a page
     if (parts[0] === "aether" && parts.length === 1) {
@@ -1137,6 +1177,7 @@ export default {
       if (r.status !== 204) return r;
       const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
       await dir.fetch("https://dir/?name=" + encodeURIComponent(name), { method: "DELETE" });
+      await dir.fetch("https://dir/supporters?channel=" + encodeURIComponent(name), { method: "DELETE" }); // (its mark went with it)
       if (env.RECORD) await env.RECORD.get(env.RECORD.idFromName(name)).fetch(new Request("https://record/all", { method: "DELETE", headers: { "x-station": "1" } }));
       return new Response(null, { status: 204 });
     }

@@ -1745,3 +1745,13 @@ One line from the keeper that every friend's client shows in its chat, once (the
 - `GET /admin/notice`: `{"notice": {"text", "at"}}` or `{"notice": null}`.
 
 The client shows a notice once, by its `at`, so a reconnect or a restart doesn't show it again. Viewers never get it.
+
+## Supporters (12/03/2026)
+
+A thanks mark on a page, for someone who chose to help pay for Outside's running costs. The keeper sets it by hand, only when the supporter has named their page and asked for it. It unlocks nothing: no feature, limit, room or speed differs for a page that has it, and the plugin never hears of it. RuneLite's Plugin Hub prohibits new plugins with "significant functionality locked behind paid external services", and Jagex's Fan Content Policy is non-commercial (ghillie's `claude/outside-launch.md`, "Supporters").
+- `GET /proof/<channel>` carries it, while it lasts, as `{"proof", "supporter": {"since": "YYYY-MM-DD"}}`. Nothing else about it is ever shown: no amount, no tier, no provider.
+- `PUT /admin/supporters/<channel>` with `{"since"?, "until"?}`: set. `since` is a day (today, in UTC, if left out; not a day still to come); `until` is epoch ms, or `null` for no end. A pledge that ended gets an `until`, and the mark leaves the page by itself then. Anything else in the body is refused (400, with why). Only for a channel handed out (404 otherwise).
+- `DELETE /admin/supporters/<channel>`: taken off. Taking the name back (`DELETE /admin/channels/<channel>`), or its owner taking the page down, takes the mark with it.
+- `GET /admin/supporters`: `{"supporters": [{"channel", "since", "until", "ended"}]}`, by name, those past their `until` marked `ended`. `GET /admin/supporters/<channel>`: `{"supporter": {"since", "until"} | null}`, as stored.
+
+The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).

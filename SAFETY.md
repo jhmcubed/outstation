@@ -160,6 +160,7 @@ Here's everything the outstation hears back, and what it does with each. All of 
   - re-key your channel, or stand it down (your outstation stops and says why)
   - send every outstation a bulletin
   - take a clip off your page
+  - put a supporter's thanks mark on your page, only when you've asked for it, and take it off (below)
   - see the relay's list of channels: each one's version, time on air this month, title, and whether it's live and how many watch
   - read everything the relay keeps, below, since it's in his Cloudflare account
 - He can't reach your PC, see your settings, your webhook addresses or your Dink settings, change anything in your outstation, or see anything it doesn't send.
@@ -284,6 +285,8 @@ A request nobody answers goes after 14 days, and an answer nobody collects goes 
 **The lookups** (Outside.wiki and ghillie.wiki's Outside page; 11/10/2026): a player's public records as Wise Old Man and RuneProfile show them (stats, gains, achievements, groups, recent collection log items), and item and boss icons, each as it was last fetched for a page that asked (below, "What the relay fetches"). A record is kept 14 days after it was fetched (an icon 90). They're the same public pages anyone can open on those sites; nothing about who asked is kept with them.
 
 All of it lives in Cloudflare, in Jace's account. Cloudflare also keeps its own short-lived logs of the relay's requests, which only that account can see.
+
+**A supporter's mark** (only if you asked for one; 12/03/2026): the day you began supporting Outside, and the day it ends if it has. Your page shows the first, beside your name, while it lasts; nothing else about it is kept or shown (no amount, no tier, no payment details: those stay with the payment site). It unlocks nothing. It's set by hand by Jace, goes when he takes it off or your page goes, and the plugin never hears of it (`docs/protocol.md`, "Supporters").
 
 ## What the relay fetches
 

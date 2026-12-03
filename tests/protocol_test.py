@@ -3960,6 +3960,39 @@ class Claims(Base):
         """A name handed out by the keeper."""
         self.assertEqual(admin("POST", "/admin/channels/" + name)[0], 200)
 
+    async def test_the_supporter_mark_is_the_keepers_shown_on_proof(self):
+        # (12/03/2026; relay/src/support.ts, docs/protocol.md "Supporters": thanks set by hand, unlocking nothing)
+        name = "c" + secrets.token_hex(5)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 404)  # (nobody's: no page to thank)
+        await self.given(name)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        st, got = admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02"})
+        self.assertEqual((st, got), (200, {"supporter": {"since": "2026-11-02", "until": None}}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched", "supporter": {"since": "2026-11-02"}})
+        rows = {r["channel"]: r for r in admin("GET", "/admin/supporters")[1]["supporters"]}
+        self.assertEqual(rows[name], {"channel": name, "since": "2026-11-02", "until": None, "ended": False})
+        # (refused, with why, and the mark as it was)
+        for bad in ({"since": "soon"}, {"tier": "gold"}, {"until": "never"}):
+            self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, bad)[0], 400, bad)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2])["supporter"], {"since": "2026-11-02"})
+        # (a pledge that ended: the mark goes from the page by itself, and stays on the keeper's list as ended)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02", "until": 1000})[0], 200)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        self.assertTrue({r["channel"]: r for r in admin("GET", "/admin/supporters")[1]["supporters"]}[name]["ended"])
+        # (taken off: from the page and the list)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/supporters/" + name), (200, {"supporter": None}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/supporters")[1]["supporters"]])
+        # (set again, then the name taken back: the mark and its row go with it)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/channels/" + name)[0], 204)
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/supporters")[1]["supporters"]])
+        self.assertEqual(admin("GET", "/admin/supporters/" + name), (200, {"supporter": None}))
+        # (the keeper's alone)
+        self.assertEqual(http("GET", "/admin/supporters")[0], 403)
+        self.assertEqual(http("PUT", "/admin/supporters/" + name, {})[0], 403)
+
     async def test_a_name_with_a_space_is_its_own_channel(self):
         # (11/16/2026, Jace: "oranberries and oran berries/oran_berries are not the same ... can exist at the same time":
         # a channel keeps the game's spaces as "_", so the two are two pages)
