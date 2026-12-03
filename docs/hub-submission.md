@@ -649,11 +649,15 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 9331ba7) names it; Jace opened runelite/plugin-hub#21592 (labels plugin change, size-l), watched every two hours. The relay that keeps trips and visits is already live (deployed
 11/26 and 11/28).
 
-## Update 9: the Encounters tab organized and `!outside` (12/03/2026; outside-plugin 23becf9, not sent)
+**Merged 12/03/2026** (Jace: "update 8 is already merged as of an hour or two ago"), as sent: no outside-plugin commit
+follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
+outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
+
+## Update 9: the Encounters tab organized, `!outside` and the bolt pouch (12/03/2026; outside-plugin 82e45c5, not sent)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
-update 9 carries both of this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its
-own after the tab's:
+update 9 carries this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its own
+after the tab's, and (Jace, the same day) "yes include the bolt pouch too":
 
 - **The Encounters tab organized** (the `encounters` part, submitted since update 6): the tab's dropdown of views with
   their counts, Recent (the newest 30, a trip one card), Kept for good (the featured first), Best times (by boss) and
@@ -664,28 +668,29 @@ own after the tab's:
   <page>`, `!outside missing <page>`, `!outside replay [boss]`, answered over the line in everyone's chat who has the
   plugin, its switch "Answer !outside in the chat" on to begin with), and the recorder naming the slots a fight filled
   and the kill count in its upload.
-
 - **The bolt pouch** (merged in from outstation's claude/bold-johnson-5cjgrr, a6cb7e4; 12/03/2026, Jace: "also add the
   bolt pouch as a clickable item in the inventory", then "yes include the bolt pouch too"): in no cut part. The plugin
   sends the pouch's four slots as `bolts` (docs/protocol.md), read from the game's varbits (`XBOWS_POUCH_SLOT1`–`4`,
   `NUM1`–`4`) through the game's enum 336, as the pouch's own window does; under the "worn and carried" switch, as the
   seed box and the barrel went (its description names it). The relay keeps it (deployed 12/03/2026). Hub review: a new
-  kind of data, so the pull request's text names it.
-The relay for both is live (deployed 12/03/2026, version 770cb656: the fights' `slots` and `kc`, `GET /log/<channel>`'s
-`got` and `?replay=`, the old best-with-kept switch answering 410). The cut is outside-plugin's
-`claude/serene-hypatia-c5iqt8` at **23becf9**, on update 8 (650693e). Nothing joins update 8 while
-runelite/plugin-hub#21592 is in review, so update 9 waits for it to merge; if the review changes update 8, update 9 is
-cut again on what merged and these checks run again on the new commit. The alts plan, numbered update 9 before this, is
-now update 10 (below).
+  kind of data, so the pull request's text names it. Its page side (the pouch's window in the page's inventory) is on
+  outside-wiki's claude/bold-johnson-5cjgrr with that session's badges and supporter mark, not merged yet: until it
+  is, the relay keeps `bolts` and the page doesn't show them.
+
+The relay for all three is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
+`?replay=`, the old best-with-kept switch answering 410), then the other session's deploys on top of it the same day,
+the last 3be6a414 (the bolt pouch, a6cb7e4). The cut is outside-plugin's `claude/serene-hypatia-c5iqt8` at **82e45c5**
+(23becf9, the tab and `!outside`, then the pouch), on update 8 as merged (650693e). The alts plan, numbered update 9
+before this, is now update 10 (below).
 
 **Before every update, done so far (12/03/2026):**
 
-1. The cut: `gradle test`, 187 tests, none failing; `hub_check.py` passed.
-2. `start_check.py` on outside-plugin 23becf9: passed ("Plugin OutsidePlugin is now running", nothing of its own failing).
+1. The cut: `gradle test`, 187 tests, none failing; `hub_check.py` passed (and the whole plugin's 243, with the pouch).
+2. `start_check.py` on outside-plugin 23becf9 and again on 82e45c5: passed ("Plugin OutsidePlugin is now running", nothing of its own failing).
    In a cloud session Maven Central can answer Gradle 429: an init script in `~/.gradle/init.d/` for the run, `allprojects
    { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }` (Google's mirror of
    it), gets past it.
-3. The local world (ghillie's `tools/local-world`, 23becf9 in RuneLite 1.13.7 with `-ea`):
+3. The local world (ghillie's `tools/local-world`, RuneLite 1.13.7 with `-ea`; 23becf9, and 82e45c5 for the pouch):
    - Every stage passes (14: the Mole a-d, Vorkath a-e, the raid, the Inferno, the Colosseum, corp, kbd).
    - A Vorkath kill with "New item added to your collection log: Vorkath's head" sent after its count line: the line is
      in the kill's recording, and the plugin's own strip (names, strip, summary, as EncounterShelf's upload does) makes
@@ -698,34 +703,33 @@ now update 10 (below).
      Nex KC: 236" with its item's icon; `!outside missing nex` the seven others' icons; `!outside replay` and `!outside
      replay nex` "Nex 1:14, 3 hours ago Watch it: Outside.wiki/sburb"; `!outside replay zzz` "No replay of "zzz" on this
      Outside page."
+   - The bolt pouch (82e45c5): its varbits set by RS Mod's `::varbit` (2473 58, 2469 1548, 2475 78, 2471 88, 2476 82,
+     2472 924), Show what's sent has `"bolts": [[21905, 1548], null, [21944, 88], [4740, 924]]`: dragon bolts, an empty
+     slot, ruby dragon bolts (e), and the bolt rack as the extra ammo.
    - The client log: nothing of the plugin's failing.
 4. Jace in the real game (next).
 
-**Open: when the game sends the collection log line for a drop.** A kill's recording ends a few ticks after its drop
-lands (AFTER_KILL, 5), and in a trip the next recording begins then. If the game's line comes when the item is picked
-up rather than when it drops, a slot picked up after that lands in the next recording (in a trip: the next kill, its
-kill count one on, or the walk out, which isn't sent) or in none (no recording running), so `!outside`'s "at <n> kc" and
-the Collection log view would name the wrong kill or none. Neither the wiki nor the public recordings settle it (none of
-the 113 on the relay had the line; at Nex and Yama the recordings end 6 to 12 ticks after the kill line, often before
-any loot reaches the inventory). Jace's step 3 below shows it; if it's at pickup, the fix goes in before update 9 is
-sent: a log line in the minute after a kill's recording, before the next kill line, named on that kill.
+**When the game sends the collection log line for a drop** (12/03/2026, Jace: "the collection log is added when the item
+drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
+AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath kill had it there too.
 
-**What to try in the game (Jace, `Try the plugin.bat 23becf9`):**
+**What to try in the game (Jace, `Try the plugin.bat 82e45c5`):**
 
 1. The Encounters tab on your account: the four views and their counts match your page (Best times: the Mad Angel, Duke
    Sucellus, the Fractured Archive as the page has them today).
 2. A boss you've a best for, beaten: the gold "best time on your page" moves to the new kill once the page's list is
    read again (Refresh).
 3. A kill that adds a new slot to your collection log (the game's "Collection log - New addition notification" on):
-   note whether the game's line came when the drop appeared or when you picked it up. Then its card says "new in your
-   log: <item>" and it's under Collection log; `!outside <its boss>` says "at <n> kc" by that item with the kill's real
+   its card says "new in your log: <item>" and it's under Collection log; `!outside <its boss>` says "at <n> kc" by that item with the kill's real
    count; your page's tile says "new in the log: <item>" and the collection log's item on your page has its ▸.
 4. `!outside`, `!outside nex`, `!outside missing nex`, `!outside replay`, `!outside replay <boss>` and `!outside replay
    zzz` in your chat: the lines as in the local world, from your page.
 5. Nothing else in the tab changed: record, keep, feature, take down, open on the page.
 6. Optional, with a friend who has the plugin: their `!outside` in a chat you share answers from their page, and a page
    made friends only answers "This Outside page is friends only."
-7. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
+7. The bolt pouch: put bolts in it (and extra ammo), press Update my page, then Show what's sent: `bolts` has them in
+   their slots. On your page the pouch shows in the inventory once outside-wiki's claude/bold-johnson-5cjgrr is live.
+8. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
 
 ## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
 
