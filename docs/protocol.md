@@ -1003,22 +1003,27 @@ file, worked out by the relay each read) and `slots` (it filled collection log s
 the account, by themselves (a best for each boss and team size; a fight for each slot a recording caught), so the
 encounters aren't one list in time order: each reason has its place, where it means something.
 
-What the page shows (ghillie's side; nothing more is asked of the relay than the list as it is):
+What the page shows (ghillie's side, as built 12/03/2026: its tools/release-kit/prototypes/outside-splash/fights.js,
+"the views", and public/outside.js; nothing more is asked of the relay than the list as it is):
 
-- **The encounters section: Featured, Kept for good, Recent.** Recent is every fight whose `up` is within the list's
-  `days` (all of them when `days` is 0), newest first by `up`, a trip's (or a visit run's) one card as now; a kept or
-  automatic one among them stays in its place there, marked. Kept for good is the `kept` ones, the featured first.
-- **Marks on a tile** for why the page keeps it: "PB" (or "best time") on a `best` one, and "new in the log: <the
-  slots' names>" on one with `slots`. Every tile with either, wherever it's drawn.
-- **A boss's best with its boss** (entities slain): each boss's panel shows its best time on file with a way to play it
-  (the TimeEntry in `history` whose `id` is its fight's, the fight `best`), a raid's for each team size. The panel's
-  switch for "with the kept ones" goes (the relay refuses it, 410).
-- **A collection log slot's fight in the collection log**: an item had whose name (the log's `names`, any case, spaces
-  single, as log.ts's slotKey) is in a fight's `slots` (the first such fight by `at`, as `!outside` names it; never one
-  kept to themselves for anyone but the owner) has a play mark, opening outside.wiki/<name>/fight/<id>. `GET
-  /log/<channel>?page=` answers the same per page (`got`), for a page that would rather ask.
-- **All encounters**: every fight on the list, filtered by boss (`bossKey` of its label, else foe) and by reason (kept,
-  best, log slot), for whatever isn't recent; newest first.
+- **The encounters a view at a time**, on a row over the tiles: *latest* (the featured one, the kept for good, then
+  every fight whose `up` is within the list's `days`, all of them when it's 0; newest first, a trip's kills one tile:
+  the page as it was), *best times* (each `best` fight, by boss, each kill its own tile), *new in the log* (each fight
+  with `slots`, newest first) and *all* (every fight on the list, newest first, trips one tile, with a box to narrow it
+  to one boss: the game's own name in a kill time, else the foe, or a raid's label where the foe is several rooms).
+  The row shows only when there's a best, a log slot, or a fight older than latest holds; a view only with something in
+  it, its count the tiles it shows.
+- **Marks on a tile** for why the page keeps it: "✼ best time" on a `best` one, and "new in the log: <the slots'
+  names>" under one with `slots`; a trip's tile for any of its kills.
+- **A boss's best with its boss** (entities slain): its panel's best time is a link that plays it from the kill's start
+  (the fight from the TimeEntry in `history` whose `id` is its fight's); where the best timed's recording is gone, "best
+  on the page" plays the quickest still up. The panel's switch for "with the kept ones" is gone (the relay refuses it,
+  410).
+- **A collection log slot's fight in the collection log**: an item had whose name (the log's names, any case, spaces
+  single, as log.ts's slotKey) is in a fight's `slots` (the first such fight by `at`, as `!outside` names it; only what
+  the viewer's list holds, so never one kept to themselves for anyone but the owner) is a link with ▸, its tooltip
+  naming the kill, opened large in place among the encounters. `GET /log/<channel>?page=` answers the same per page
+  (`got`), for a page that would rather ask.
 
 The plugin's Encounters tab (12/03/2026) does the same with what's on the player's computer: one view at a time, chosen
 from a dropdown with how many each holds: Recent (the newest 30 recordings, trips one card), Kept for good, Best times

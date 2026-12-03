@@ -649,6 +649,51 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 9331ba7) names it; Jace opened runelite/plugin-hub#21592 (labels plugin change, size-l), watched every two hours. The relay that keeps trips and visits is already live (deployed
 11/26 and 11/28).
 
+## After update 8: the Encounters tab organized, then `!outside` (12/03/2026; outstation a3172cd, not cut yet)
+
+Jace's calls (12/03/2026, "4. ok" to the plan): nothing joins update 8 while runelite/plugin-hub#21592 is in review.
+The next update after it merges carries the **Encounters tab organized** (the `encounters` part, submitted since
+update 6: the tab's dropdown of views with their counts, Recent (the newest 30, a trip one card), Kept for good (the
+featured first) and Best times (by boss); "best time on your page" on a card; the folder's size cap sparing a best's
+recording as it spares a kept one's; a card for a fight the page keeps with no recording here, "on your page only").
+`!outside` and what goes with it (the `logcmd` part, cut out until then: the chat command, the recorder naming the
+slots a fight filled and the kill count in its upload, the tab's Collection log view and its "new in your log" card)
+goes as an update of its own after that. The relay for both is live (deployed 12/03/2026, version 770cb656: the fights'
+`slots` and `kc`, `GET /log/<channel>`'s `got` and `?replay=`, the old best-with-kept switch answering 410). The alts
+plan ("Update 9", below) was numbered before this and isn't built: whichever is sent first takes 9.
+
+**What to try in the game, the Encounters tab's update** (on the exact commit of its cut, "Before every update"):
+
+- In the local world (Claude): a stage of three kills and one of a trip (the Mole a, Vorkath a), then the tab:
+  1. The dropdown names Recent, Kept for good and Best times, each with its count; a trip counts once in Recent and is
+     one card.
+  2. Keep one for good on the page (its card's keep): it's under Kept for good, the featured one first.
+  3. After the page's list is read again, the quickest kill of each boss on the page says "best time on your page"
+     (gold) and is under Best times.
+  4. Keep up to set low: older recordings go, the best's and the kept one's stay; a fight the page keeps whose
+     recording was deleted is a card that says "on your page only".
+  5. The client log has nothing of the plugin's failing (RuneLite with `-ea`).
+- In the real game (Jace, `Try the plugin.bat <commit>`):
+  1. The Encounters tab on your account: the three views and their counts match your page (Best times: Mad Angel, Duke
+     Sucellus, the Fractured Archive as the page has them today).
+  2. A boss you've a best for, beaten: the gold mark moves to the new kill once the page's list is read again.
+  3. Nothing else in the tab changed: record, keep, feature, take down, open on the page.
+
+**What to try in the game, `!outside`'s update** (later, on its own cut):
+
+- In the real game (Jace; it needs your account, the chat and your page's kept log):
+  1. `!outside`: "Outside.wiki/sburb  Collection log: <n>/<max>", the counter as the game's.
+  2. `!outside nex`: the page's slots as icons with how many, Nex KC; `!outside missing nex`: what's missing.
+  3. A recorded kill that fills a slot: its upload names the slot and the kill count; then `!outside <its boss>` says
+     "at <n> kc" by that item and "Watch the kills: Outside.wiki/sburb", the page's tile says "new in the log: <item>",
+     and the collection log's item on the page has its ▸.
+  4. `!outside replay` (the newest fight shown on the page), `!outside replay <boss>`, and `!outside replay zzz` ("No
+     replay of "zzz" on this Outside page.").
+  5. Optional, with a friend who has the plugin: their `!outside` in a chat you share answers from their page, and
+     a page made friends only answers "This Outside page is friends only."
+- In the local world (Claude): the staged kill with a collection log line in its chat, its upload's meta carrying
+  `slots` and `kc`; the commands typed in the local world's chat against a test page.
+
 ## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
 
 Jace, after his Mad Angel trip went up as one on 61df679: "would we be able to organize this section of the plugin a bit

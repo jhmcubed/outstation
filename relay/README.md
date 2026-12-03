@@ -85,6 +85,14 @@ npm run deploy
 
 **Since 11/08/2026 it deploys itself:** Cloudflare's Workers Builds is connected to this repository (the relay Worker ▸ Settings ▸ Builds: branch `main`, path `/relay`, `npx wrangler deploy`), so merging a pull request into `main` puts the relay up, about a minute later. Check the pull request's tests before merging: the build deploys whatever lands on `main`. `npm run deploy` by hand still works from a PC logged in with `npx wrangler login`.
 
+**From a Claude session (12/03/2026, Jace: "if the relay ever needs to be deployed, just do it yourself"):** a session whose network can reach `api.cloudflare.com` (the proxy puts Jace's token in) deploys a branch's relay itself when the work needs it live, without asking, and says it did. From `relay/`, after `npm test` and `npx tsc --noEmit` pass:
+
+```bash
+CLOUDFLARE_API_TOKEN=dummy-token-replaced-by-proxy npx wrangler deploy --message "<what> (<commit>, <branch>)"
+```
+
+The message names the commit and branch, since `main` lags behind what's live (`npx wrangler deployments list` shows each deploy's message; deploy on top of what's live, so check that its commit is in the branch first). Afterwards `curl` a read or two (`/log/<page>`, `/fights/<page>`). A page's object can answer from the old code for a minute or so after a deploy (12/03/2026: `/log/bigsneezi` gave Cloudflare's 1101, "tried to return a WebSocket", until its object restarted), so recheck before calling a route broken. A session that can't reach Cloudflare writes Jace a prompt for one that can.
+
 It goes up as `https://relay.<subdomain>.workers.dev` (Jace's: `https://relay.ghillie.workers.dev`), and the sockets are `wss://` at the same address.
 
 ## The almanac's sources
