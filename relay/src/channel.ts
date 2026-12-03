@@ -39,6 +39,7 @@ import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHe
          SNAP_CLEARS, SNAP_FIELDS, type StarReport, type Where, WHERE_EVERY_MS } from "./game";
 import { arrayEvents, snapshotEvents } from "./array";
 import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HOUR, LAYOUT_MOST, layoutShape, LIVE_MOST, MOTIONS_MOST, MOTION_NAME } from "./keep";
+import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
 
 export interface Env {
@@ -796,6 +797,7 @@ export class Channel extends DurableObject<Env> {
     if (role === "_game") return this.readGame(q);
     if (role === "_chat") return this.readChat(q);
     if (role === "_register") return this.readRegister(q);
+    if (role === "_log") return this.readLog(q);
     if (role === "_gamepost") return this.postGame(request, q, ip);
     if (role === "_clips") return this.clips(request, q, ip, false);
     if (role === "_clips_admin") return this.clips(request, q, ip, true);
@@ -1402,6 +1404,25 @@ export class Channel extends DurableObject<Env> {
     const older = Number.isFinite(before) ? this.notes.filter(([id]) => id < before) : this.notes;
     const page = older.slice(-this.notesPage());
     return json({ notes: page.map(([, line]) => JSON.parse(line).note), more: older.length > page.length });
+  }
+
+  /** GET /log/<channel>?page= (log.ts; 12/03/2026): one page of the collection log kept, with its kill counts, for the
+   *  chat's !outside; with no page, the whole log's count. Only a page open to anyone and not marked unproven answers
+   *  (a name claimed by someone else, never proven, would show their log under the player's own line); every refusal
+   *  is a line the plugin shows in place of the typed one. */
+  async readLog(q: URLSearchParams): Promise<Response> {
+    if (this.meta.keyHash === null) return json({ error: LOG_NO_PAGE }, 404);
+    if (this.meta.code) return json({ error: LOG_FRIENDS }, 403);
+    if (this.meta.unproven) return json({ error: LOG_UNPROVEN }, 403);
+    const got = await this.ctx.storage.get<{ data?: unknown; at: number }>("keep:clog");
+    const clog = got?.data as { count?: unknown; max?: unknown } | undefined;
+    const page = (q.get("page") || "").slice(0, 60);
+    if (!page.trim()) {
+      if (!clog || !Number.isInteger(clog.count)) return json({ error: LOG_NONE }, 404);
+      return json({ count: clog.count, max: Number.isInteger(clog.max) ? clog.max : null, at: got!.at });
+    }
+    const a = logAnswer(clog, this.game.kept.counts, page);
+    return a.error ? json(a, 404) : json({ ...a, at: got!.at });
   }
 
   /** The register's notes after the note `seen` (its id; none, all of them), and the newest's id. */

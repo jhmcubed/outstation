@@ -13,6 +13,7 @@
 //   /fights/<channel>...                                                recorded fights on the player's page, their scene moments (fights.ts)
 //   /keep/<channel>/<bank|model|clog>                                   their bank, their model and their collection log, for the page (keep.ts)
 //   /keep/<channel>/layout                                              the page's arrangement and theme song (keep.ts; 11/21/2026)
+//   GET <relay>/log/<channel>?page=<words>                              one page of their collection log and its kill counts, for the chat's !outside (log.ts; 12/03/2026)
 //   POST|GET /edit/<channel>                                            a token to edit the page from the page (channel.ts)
 //   /emotes/<channel>...                                                the broadcaster's own emotes (emotes.ts)
 //
@@ -1282,6 +1283,12 @@ export default {
       if (request.method !== "GET") return new Response(null, { status: 405 });
       if (!NAME.test(parts[1])) return Response.json({ error: "which outstation?" }, { status: 400 });
       return channelStub(env, parts[1]).fetch(toChannel(request, parts[1], parts[0] === "chat" ? "/_chat" : "/_register"));
+    }
+    // one page of the collection log kept, with its kill counts, for the chat's !outside (log.ts; 12/03/2026)
+    if (parts[0] === "log" && parts.length === 2 && !upgrade) {
+      if (request.method !== "GET") return new Response(null, { status: 405 });
+      if (!NAME.test(parts[1])) return Response.json({ error: "which outstation?" }, { status: 400 });
+      return channelStub(env, parts[1]).fetch(toChannel(request, parts[1], "/_log"));
     }
     if (parts[0] === "game" && parts.length === 2 && !upgrade) {
       if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405 });

@@ -236,6 +236,29 @@ public class OutsidePlugin extends Plugin
 	private net.runelite.client.game.chatbox.ChatboxItemSearch goalSearch;
 	// hub:end goal
 
+	// hub:cut logcmd
+	// (the chat's !outside, 12/03/2026: LogCommand)
+	@Inject
+	private net.runelite.client.chat.ChatCommandManager chatCommands;
+
+	@Inject
+	private net.runelite.client.game.ChatIconManager chatIcons;
+
+	/** each item's chat icon (ChatIconManager's id), reserved the first time a line shows it; the client's thread */
+	private final Map<Integer, Integer> logIcons = new HashMap<>();
+	/** the relay's answers by address, each {when (ms), the answer}, kept LogCommand.FRESH_MS, the newest 64 */
+	private final Map<String, Object[]> logHeld = new LinkedHashMap<String, Object[]>(16, 0.75f, true)
+	{
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Object[]> eldest)
+		{
+			return size() > 64;
+		}
+	};
+	/** when each ask in the last minute went (LogCommand.ASKS_A_MINUTE at most) */
+	private final java.util.ArrayDeque<Long> logAsked = new java.util.ArrayDeque<>();
+	// hub:end logcmd
+
 	@Inject
 	private ChatMessageManager chat;
 
@@ -430,6 +453,9 @@ public class OutsidePlugin extends Plugin
 		panel = new OutsidePanel(panelHooks());
 		navButton = net.runelite.client.ui.NavigationButton.builder().tooltip("Outside").icon(tabIcon()).priority(8).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
+		// hub:cut logcmd
+		logCommandOn(config.logCommand());
+		// hub:end logcmd
 		// hub:cut encounters
 		shelf = new EncounterShelf(gson, this::getPluginDirectory);
 		encounters = new Encounters(client, clientThread, gson, encounterHost());
@@ -468,6 +494,9 @@ public class OutsidePlugin extends Plugin
 		{
 			panel.stop();
 		}
+		// hub:cut logcmd
+		logCommandOn(false);
+		// hub:end logcmd
 		// hub:cut encounters
 		if (encounters != null)
 		{
@@ -539,6 +568,12 @@ public class OutsidePlugin extends Plugin
 			presence.unsent();
 			posted = false;
 		}
+		// hub:cut logcmd
+		if (e.getKey().equals("logCommand"))
+		{
+			logCommandOn(config.logCommand());
+		}
+		// hub:end logcmd
 		if (e.getKey().equals("presence") && !config.presence())
 		{
 			JsonObject none = new JsonObject();
@@ -3847,6 +3882,130 @@ public class OutsidePlugin extends Plugin
 
 	private static final String STALE = "You've gained experience since your page said ready: once you've stopped, press"
 		+ " Update my page again, then log out when this says ready.";
+
+	// hub:cut logcmd
+	/** The chat's !outside answered (LogCommand), or not: RuneLite's chat commands, one a name. */
+	private void logCommandOn(boolean on)
+	{
+		if (on)
+		{
+			chatCommands.registerCommand(LogCommand.COMMAND, this::logCommand);
+		}
+		else
+		{
+			chatCommands.unregisterCommand(LogCommand.COMMAND);
+		}
+	}
+
+	/** A line "!outside ..." in the chat, anyone's (ours too): the relay asked for that page of the log of whoever typed
+	 *  it, and the answer written over the line in this chat (the client's thread). Nothing when sending's off; a
+	 *  name that can't be a page's, an answer that doesn't come, or one past the minute's asks leaves the line as typed. */
+	private void logCommand(ChatMessage m, String message)
+	{
+		LogCommand.Ask ask = LogCommand.parse(message);
+		if (ask == null || !config.send() || !config.logCommand())
+		{
+			return;
+		}
+		Player me = client.getLocalPlayer();
+		String who = m.getType() == ChatMessageType.PRIVATECHATOUT ? (me == null ? null : me.getName())
+			: m.getName() == null ? null : Text.sanitize(m.getName());
+		String channel = channelName(who);
+		if (channel == null)
+		{
+			return;
+		}
+		String url = LogCommand.url(HOME_RELAY, channel, ask);
+		long now = System.currentTimeMillis();
+		synchronized (logHeld)
+		{
+			Object[] held = logHeld.get(url);
+			if (held != null && now - (Long) held[0] < LogCommand.FRESH_MS)
+			{
+				// (after the line's own event, as an answer that comes from the relay is, so nothing writes over it)
+				JsonObject o = (JsonObject) held[1];
+				clientThread.invokeLater(() -> logSay(m, o, ask, channel));
+				return;
+			}
+			while (!logAsked.isEmpty() && now - logAsked.peekFirst() > 60_000L)
+			{
+				logAsked.pollFirst();
+			}
+			if (logAsked.size() >= LogCommand.ASKS_A_MINUTE)
+			{
+				return;
+			}
+			logAsked.addLast(now);
+		}
+		http.newCall(new Request.Builder().url(url).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					// (a refusal is an answer too: its line, shown as it is)
+					String ct = res.header("content-type", "");
+					if (res.body() == null || ct == null || !ct.startsWith("application/json"))
+					{
+						return;
+					}
+					JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
+					if (o == null)
+					{
+						return;
+					}
+					synchronized (logHeld)
+					{
+						logHeld.put(url, new Object[]{System.currentTimeMillis(), o});
+					}
+					clientThread.invokeLater(() -> logSay(m, o, ask, channel));
+				}
+				catch (IOException | RuntimeException ignored)
+				{
+				}
+			}
+		});
+	}
+
+	/** The answer written over the line (the client's thread). */
+	private void logSay(ChatMessage m, JsonObject o, LogCommand.Ask ask, String channel)
+	{
+		String line = LogCommand.reply(o, ask, channel, this::logIcon, id -> itemManager.getItemComposition(id).getName());
+		if (line == null || m.getMessageNode() == null)
+		{
+			return;
+		}
+		m.getMessageNode().setRuneLiteFormatMessage(line);
+		client.refreshChat();
+	}
+
+	/** An item's chat icon's index, as the game draws the item (18 by 16, as RuneProfile's !log has them): reserved the
+	 *  first time (the client's thread), its picture set at once and again once it's loaded. */
+	private int logIcon(int item)
+	{
+		Integer id = logIcons.get(item);
+		if (id == null)
+		{
+			int icon = chatIcons.reserveChatIcon();
+			logIcons.put(item, icon);
+			net.runelite.client.util.AsyncBufferedImage img = itemManager.getImage(item);
+			chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+			img.onLoaded(() ->
+			{
+				chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+				client.refreshChat();
+			});
+			id = icon;
+		}
+		return chatIcons.chatIconIndex(id);
+	}
+	// hub:end logcmd
 
 	/** Whether their page is proven theirs, into the side tab (docs/protocol.md "Proving a name"). */
 	private void readProof()

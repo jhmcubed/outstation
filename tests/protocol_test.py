@@ -3839,6 +3839,72 @@ async def nothing_game(c, wait=0.5):
         return None
 
 
+class LogLine(Base):
+    """The chat's !outside (12/03/2026; docs/protocol.md "The chat's !outside", relay/src/log.ts): one page of the
+    collection log kept (the clog), with the kill counts the last update sent, for the plugin to write over the line;
+    only from a page open to anyone and not unproven, every refusal a line of its own."""
+
+    CLOG = {"read": 1764720000000, "count": 3, "max": 1700,
+            "tabs": [{"name": "Bosses", "pages": [{"name": "Nex", "items": [26348, 26370, 26372]},
+                                                  {"name": "Dagannoth Kings", "items": [12644, 6737]}]},
+                     {"name": "Raids", "pages": [{"name": "Chambers of Xeric", "items": [20997, 21000]}]}],
+            "names": {"26348": "Nexling", "26370": "Ancient hilt", "26372": "Nihil horn", "12644": "Pet dagannoth supreme",
+                      "6737": "Berserker ring", "20997": "Twisted bow", "21000": "Twisted buckler"},
+            "had": [[26348, 1], [26372, 2], [6737, 1]]}
+
+    def keep(self, body, channel=None, key=None):
+        return http("POST", "/keep/%s/clog?key=%s" % (channel or self.ch, urllib.parse.quote(key or self.key)), body)
+
+    def log(self, page=None, channel=None):
+        return http("GET", "/log/%s%s" % (channel or self.ch, "" if page is None else "?page=" + urllib.parse.quote(page)))
+
+    async def test_a_page_with_its_kill_counts(self):
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": "Sburb", "skills": {"Attack": [99, 99, 13034431]},
+            "counts": {"kills": {"Nex": 1234, "Dagannoth Rex": 5, "Dagannoth Prime": 6, "Chambers of Xeric": 40,
+                                 "Chambers of Xeric Challenge Mode": 2}, "clues": {}}}})[0], 204)
+        await self.pause()
+        st, got = self.log("nex")
+        self.assertEqual(st, 200)
+        self.assertIsInstance(got.pop("at"), int)
+        self.assertEqual(got, {"page": "Nex", "tab": "Bosses", "items": [[26348, 1], [26370, 0], [26372, 2]], "kc": [["Nex KC", 1234]]})
+        st, got = self.log("cox")
+        self.assertEqual((st, got["page"], got["kc"]), (200, "Chambers of Xeric", [["Chambers of Xeric KC", 40], ["Chambers of Xeric Challenge Mode KC", 2]]))
+        st, got = self.log("DKS")
+        self.assertEqual((st, got["page"], got["kc"]), (200, "Dagannoth Kings", [["Dagannoth Rex KC", 5], ["Dagannoth Prime KC", 6]]))
+        st, got = self.log()
+        self.assertEqual((st, got["count"], got["max"]), (200, 3, 1700))
+        st, got = self.log("zzz")
+        self.assertEqual(st, 404)
+        self.assertIn('"zzz"', got["error"])
+
+    async def test_no_log_yet_or_only_the_chats_slots(self):
+        st, got = self.log("nex")
+        self.assertEqual(st, 404)
+        self.assertIn("press Outside", got["error"])
+        self.assertEqual(self.keep({"add": [[26348, 1]]})[0], 200)       # (a slot the chat named: no pages to look in)
+        self.assertEqual(self.log("nex")[0], 404)
+        self.assertEqual(self.log("nex", channel="n" + secrets.token_hex(5))[1]["error"].startswith("No Outside page"), True)
+        self.assertEqual(http("POST", "/log/" + self.ch)[0], 405)
+
+    async def test_friends_only_and_unproven_pages_never_answer(self):
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        code = lambda body: raw("PUT", "/code/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), json.dumps(body).encode(), {"Content-Type": "application/json"})[0]
+        self.assertEqual(code({"code": "friends1"}), 200)
+        st, got = self.log("nex")
+        self.assertEqual((st, got), (403, {"error": "This Outside page is friends only."}))
+        self.assertEqual(code({"code": ""}), 200)
+        self.assertEqual(self.log("nex")[0], 200)
+        # (a name claimed by the plugin alone, never proven: someone else's log could stand under it)
+        name = "u" + secrets.token_hex(5)
+        st, h, out = raw("POST", "/claim", json.dumps({"player": name}).encode(),
+                         {"Content-Type": "application/json", "x-test-from": secrets.token_hex(6)})
+        self.assertEqual(st, 200, out)
+        self.assertEqual(self.keep(self.CLOG, channel=name, key=json.loads(out)["key"])[0], 200)
+        st, got = self.log("nex", channel=name)
+        self.assertEqual((st, got), (403, {"error": "This Outside page isn't proven theirs yet."}))
+
+
 class Claims(Base):
     """Claiming a name (11/15/2026; docs/protocol.md "Claiming a name"): the Outside plugin's own channel, for a player
     from the Plugin Hub with no outstation and no invite. Only a name nobody has, at most three a day from one address,
