@@ -3962,6 +3962,13 @@ class LogLine(Base):
         self.assertEqual(game_post(self.ch, self.key, {"game": {"quests": {"points": 4, "total": 3, "done": ["Cook's Assistant", "Dragon Slayer I"], "started": [], "todo": ["A New Quest"]}}})[0], 204)
         await self.pause()
         self.assertEqual(proof()["badges"]["quest"]["n"], 1)
+        # (12/03/2026: the quest point cape carried reaches it on a page that never had every quest while it posted)
+        other = "t" + secrets.token_hex(5)
+        okey = admin("POST", "/admin/channels/" + other)[1]["key"]
+        self.assertEqual(game_post(other, okey, {"game": {"quests": {"points": 4, "total": 3, "done": ["Cook's Assistant"], "started": [], "todo": ["A New Quest"]},
+            "inv": [[9813, 1]] + [None] * 27}})[0], 204)
+        await self.pause()
+        self.assertEqual(json.loads(raw("GET", "/proof/" + other)[2])["badges"]["quest"]["n"], 1)
         # (the hilt at last: the record stays, the item marked got)
         self.assertEqual(self.keep({"add": [[26370, 1]]})[0], 200)
         self.assertEqual(proof()["badges"]["dry"]["items"][0].get("got"), True)

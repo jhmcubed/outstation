@@ -3288,7 +3288,7 @@ export class Channel extends DurableObject<Env> {
   /** What the game's kept parts say now: the skills, the log, the quests, diaries, combat achievements and counts. */
   badgesNow(clog: unknown): Facts {
     const k = this.game.kept;
-    return { ...skillFacts(k.skills), ...clogFacts(clog), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music }) };
+    return { ...skillFacts(k.skills), ...clogFacts(clog), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music, worn: k.worn, inv: k.inv }) };
   }
   async badgesClog(): Promise<unknown> {
     if (!this.badgeClog) this.badgeClog = { data: (await this.ctx.storage.get<{ data?: unknown }>("keep:clog"))?.data };
@@ -3313,7 +3313,7 @@ export class Channel extends DurableObject<Env> {
     try {
       const [rec] = await this.badgesRecord();
       const k = this.game.kept;
-      const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music }) };
+      const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music, worn: k.worn, inv: k.inv }) };
       const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
       if (dry) facts.dry = dry;
       if (raise(rec, facts, Date.now())) await this.badgesSave();

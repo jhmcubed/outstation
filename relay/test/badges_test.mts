@@ -69,6 +69,16 @@ test("every quest (the miniquests aside), every diary, the combat achievements t
   strictEqual(progressFacts({ quests }).quest, 1);
   strictEqual(progressFacts({ quests: { ...quests, todo: ["A New Quest"] } }).quest, 0); // (a new quest out: not now)
   strictEqual(progressFacts({ quests: { ...quests, started: ["Desert Treasure II"] } }).quest, 0);
+  // (the quest point cape, its hood or the trimmed one worn or carried: every quest done once, though one's out since;
+  // the costume room's display cape isn't it)
+  const newer = { ...quests, todo: ["A New Quest"] }, inv = Array(28).fill(null), worn = Array(14).fill(null);
+  strictEqual(progressFacts({ quests: newer, inv: inv.map((x, i) => (i === 5 ? [9813, 1] : x)) }).quest, 1);
+  strictEqual(progressFacts({ quests: newer, worn: worn.map((x, i) => (i === 0 ? [9814, 1] : x)) }).quest, 1);
+  strictEqual(progressFacts({ inv: inv.map((x, i) => (i === 0 ? [13068, 1] : x)) }).quest, 1);
+  strictEqual(progressFacts({ quests: newer, inv: inv.map((x, i) => (i === 0 ? [10662, 1] : x)) }).quest, 0);
+  strictEqual(progressFacts({ quests: newer, inv, worn }).quest, 0);
+  strictEqual(progressFacts({ inv: "nonsense", worn: [[9813]] }).quest, 1);
+  strictEqual(progressFacts({ inv: [null, ["9813", 1]] }).quest, undefined);
   const area = [1, 1, 1, 1, 40, 40], diaries = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["A" + i, area]));
   strictEqual(progressFacts({ diaries }).diary, 1);
   strictEqual(progressFacts({ diaries: { ...diaries, A3: [1, 1, 1, 0, 30, 40] } }).diary, 0);

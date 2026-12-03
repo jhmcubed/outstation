@@ -1787,7 +1787,10 @@ has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badge
   called a personal best), `notes` (each note in the register), `year` (the distinct years a year was posted in, its
   `years` listing them);
 - from the game's posts: `max` (every skill's real level 99, 24 skills), `cup` (total experience, every skill's
-  together); `quest` (1: every quest done, none left in started or to do but miniquests), `diary` (1: every tier of all
+  together); `quest` (1: every quest done, none left in started or to do but miniquests; or, since 12/03/2026, the
+  quest point cape, its hood or the trimmed cape (items 9813, 9814, 13068) in `worn` or `inv`: only the Wise Old Man
+  sells it, to a player who'd done every quest, and it can't be traded, so a player a newer quest has taken it off can
+  still reach the badge by carrying it once while their page updates), `diary` (1: every tier of all
   12 areas), `ca` (the combat achievement tier reached, 1 easy to 6 grandmaster, as the game's points), `caves` (1 a
   TzTok-Jad kill, 2 a TzKal-Zuk kill, from the kill counts), `clues` (every tier's clue counts together);
 - from the collection log kept (`keep:clog`): `log` (the slots filled, the game's count), `pets` (its All Pets page),
