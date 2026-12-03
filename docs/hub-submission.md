@@ -653,11 +653,11 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
-## Update 9: the Encounters tab organized, `!outside` and the bolt pouch (12/03/2026; outside-plugin 82e45c5, not sent)
+## Update 9: the Encounters tab organized, `!outside`, the bolt pouch and the music cape's count (12/03/2026; outside-plugin 8080ad8, not sent)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
 update 9 carries this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its own
-after the tab's, and (Jace, the same day) "yes include the bolt pouch too":
+after the tab's, and (Jace, the same day) "yes include the bolt pouch too" and "yes add the music cape to update 9":
 
 - **The Encounters tab organized** (the `encounters` part, submitted since update 6): the tab's dropdown of views with
   their counts, Recent (the newest 30, a trip one card), Kept for good (the featured first), Best times (by boss) and
@@ -682,20 +682,24 @@ after the tab's, and (Jace, the same day) "yes include the bolt pouch too":
   tab counts its "Unlocked: X / Y" (proc 9290 over the music table, `DBTableID.Music`, and `MUSICMULTI_1`–`28`), read
   from the cache's scripts in the local world's revision 242, without the holiday tracks (the table's `holiday` 1 to 3,
   the same 20 the wiki's Music cape page says the cape doesn't need; Museum Medley, `holiday` 4, counts). No script
-  run: the table read through RuneLite's DB API and the varps. The relay accepts and keeps it (`game.kept.music`), and
+  run: the table read through RuneLite's DB API and the varps. The relay accepts and keeps it (`game.kept.music`; deployed
+  12/03/2026, 061c054f), and
   the badge that reads it is that session's (outstation's claude/bold-johnson-5cjgrr, not deployed yet). Hub review: a
   new kind of data, so the pull request's text names it.
 
-The relay for all three is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
+The relay for all four is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
 `?replay=`, the old best-with-kept switch answering 410), then the other session's deploys on top of it the same day,
-the last 3be6a414 (the bolt pouch, a6cb7e4). The cut is outside-plugin's `claude/serene-hypatia-c5iqt8` at **82e45c5**
-(23becf9, the tab and `!outside`, then the pouch), on update 8 as merged (650693e). The alts plan, numbered update 9
+3be6a414 the bolt pouch (a6cb7e4), then 061c054f (`music` kept, a729aee). The cut is outside-plugin's
+`claude/serene-hypatia-c5iqt8` at **8080ad8** (23becf9, the tab and `!outside`; 82e45c5, the pouch; 9dc874c and 8080ad8,
+the music count and its fix), on update 8 as merged (650693e). The alts plan, numbered update 9
 before this, is now update 10 (below).
 
 **Before every update, done so far (12/03/2026):**
 
-1. The cut: `gradle test`, 187 tests, none failing; `hub_check.py` passed (and the whole plugin's 243, with the pouch).
-2. `start_check.py` on outside-plugin 23becf9 and again on 82e45c5: passed ("Plugin OutsidePlugin is now running", nothing of its own failing).
+1. The cut: `gradle test`, 190 tests, none failing; `hub_check.py` passed; `hub_cut.py --check` matches (the whole
+   plugin's 246, with the pouch and the music count). The relay's: `npm test`, `tsc`, and tests/protocol_test.py whole
+   (301).
+2. `start_check.py` on outside-plugin 23becf9, on 82e45c5, on 9dc874c and again on 8080ad8: passed ("Plugin OutsidePlugin is now running", nothing of its own failing).
    In a cloud session Maven Central can answer Gradle 429: an init script in `~/.gradle/init.d/` for the run, `allprojects
    { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }` (Google's mirror of
    it), gets past it.
@@ -715,6 +719,13 @@ before this, is now update 10 (below).
    - The bolt pouch (82e45c5): its varbits set by RS Mod's `::varbit` (2473 58, 2469 1548, 2475 78, 2471 88, 2476 82,
      2472 924), Show what's sent has `"bolts": [[21905, 1548], null, [21944, 88], [4740, 924]]`: dragon bolts, an empty
      slot, ruby dragon bolts (e), and the bolt rack as the extra ammo.
+   - The music count (8080ad8): a new character's music tab said "Unlocked: 23 / 866", Show what's sent `"music": [23,
+     846]`. Adventure and Alone unlocked by `::varp 20` (bits 0 and 2) and Diango's Little Helpers, a Christmas track, by
+     `::varp 598` (bit 19): the tab 26 / 866, the plugin `[25, 846]`, the holiday track not counted. "Music tracks" off:
+     the window shows no `music` (it leaves every null out; the post itself, `Kit.wire`, sends `"music": null`). 9dc874c
+     before it sent `[846, 846]`: RuneLite gives the table's two-value `variable` a value at a time (tuple 0 the varp's
+     index, tuple 1 its bit), and read as a pair at 0 every track looked as if it had no varp, which the game counts
+     unlocked. 8080ad8 reads it as RuneLite gives it, and a test reads the table through a client answering that way.
    - The client log: nothing of the plugin's failing.
 4. Jace in the real game (next).
 
@@ -722,7 +733,7 @@ before this, is now update 10 (below).
 drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
 AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath kill had it there too.
 
-**What to try in the game (Jace, `Try the plugin.bat 82e45c5`):**
+**What to try in the game (Jace, `Try the plugin.bat 8080ad8`):**
 
 1. The Encounters tab on your account: the four views and their counts match your page (Best times: the Mad Angel, Duke
    Sucellus, the Fractured Archive as the page has them today).
@@ -741,7 +752,8 @@ AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath
 8. The music tracks: Show what's sent has `"music": [<n>, <m>]`, the first your music tab's "Unlocked" less the holiday
    tracks you have, the second its total less the 20 holiday tracks (846 in revision 242's table; more if tracks have
    come since). Unlock a track (or have one unlocked by walking in), press Update my page, and the first goes up by one.
-   "Music tracks" off, then Update my page: Show what's sent has `"music": null`.
+   "Music tracks" off: Show what's sent has no `music` (the window leaves nulls out; the update sends `"music": null`,
+   which takes it off the page).
 9. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
 
 ## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
