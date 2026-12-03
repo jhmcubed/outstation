@@ -130,7 +130,7 @@ A looker (`/watch/<channel>?look=1`) has no seat and isn't counted as watching: 
 
 ## The open outstations
 
-`GET /channels` (both relays; anyone may read it): `{"channels": [{"channel", "live", "open", "static", "viewers", "title", "doing", "by", "game", "where", "activity", "presence", "name"}], "pending": [{"by", "n"}]}`, live ones first. `name` (11/16/2026): the player's name as the game shows it ("Oran Berries" for `oranberries`), the last the Outside plugin said, a no-break space as a space, only when it comes down to the channel and is a name the game allows; else `null`, and pages show the channel. Only channels handed out and with no watch code are on it, less the invites not taken up yet (below). `doing` is `{"boss", "kc"}` while live with a kill count in this stream's summary, else `null`. `by` is the channel whose invite it came from, or `null` (below, "Invites"). `game`: whether the Outside plugin is heard from: its socket connected, or a post from the Hub's plugin within the last 70 minutes (`PRESENCE_FRESH_SECONDS`) and not logged out since (below, "The game"). `where` (11/08/2026, following): the square of the map the Outside plugin last said the player was in, `{"x", "y"}`, only while the channel's live or the plugin's heard from (11/15/2026) and only if it came within the last 240 seconds, else `null` (below, "The game"); with the plugin's "and my world" on it's `{"x", "y", "world"}`. `activity` (11/08/2026): what the player was doing two minutes before, `{"kind": "skilling", "skill"}`, `{"kind": "boss", "boss"}`, `{"kind": "raid", "raid"}`, `{"kind": "minigame", "minigame"}`, `{"kind": "fighting"}` or `{"kind": "idle"}`, the same way as `where` (live or the plugin heard from, within 240 seconds), else `null` (below, "What they're doing"). This list is the only place either is ever shown (the player's own desk also gets their own, as `{"mine"}`, for their record: below, "Your year"); the shooting stars the plugins find have a list of their own (below, "Shooting stars"). The outstations page on ghillie.wiki (`portals.html`) and the client's friends list read it. What's happening across them, as it happens: below, "The Array's events".
+`GET /channels` (both relays; anyone may read it): `{"channels": [{"channel", "live", "open", "static", "viewers", "title", "doing", "by", "game", "where", "activity", "presence", "name"}], "pending": [{"by", "n"}]}`, live ones first. `name` (11/16/2026): the player's name as the game shows it ("Oran Berries" for `oranberries`), the last the Outside plugin said, a no-break space as a space, only when it comes down to the channel and is a name the game allows; else `null`, and pages show the channel. Only channels handed out and with no watch code are on it, less the invites not taken up yet (below). `doing` is `{"boss", "kc"}` while live with a kill count in this stream's summary, else `null`. `by` is the channel whose invite it came from, or `null` (below, "Invites"). `game`: whether the Outside plugin is heard from: its socket connected, or a post from the Hub's plugin within the last 70 minutes (`PRESENCE_FRESH_SECONDS`) and not logged out since (below, "The game"). `where` (11/08/2026, following): the square of the map the Outside plugin last said the player was in, `{"x", "y"}`, only while the channel's live or the plugin's heard from (11/15/2026) and only if it came within the last 240 seconds, else `null` (below, "The game"); with the plugin's "and my world" on it's `{"x", "y", "world"}`. `activity` (11/08/2026): what the player was doing two minutes before, `{"kind": "skilling", "skill"}`, `{"kind": "boss", "boss"}`, `{"kind": "raid", "raid"}`, `{"kind": "minigame", "minigame"}`, `{"kind": "fighting"}` or `{"kind": "idle"}`, the same way as `where` (live or the plugin heard from, within 240 seconds), else `null` (below, "What they're doing"). This list is the only place either is ever shown (the player's own desk also gets their own, as `{"mine"}`, for their record: below, "Your year"); the shooting stars the plugins find have a list of their own (below, "Shooting stars"). The outstations page on ghillie.wiki (`portals.html`) and the client's friends list read it. What's happening across them, as it happens: below, "The Array's events". Its answer may be up to 10 seconds old (12/02/2026): the Worker holds the Directory's public reads a few seconds (`/channels` 10, `/array/events` 5, `/array/fights` and `/stars` 30, `/almanac` 60; `relay/src/held.ts`, `relay/README.md`).
 
 How each relay keeps it (11/10/2026). The Python relay builds it from its channels, in its own memory, at each read. The Worker's Directory keeps each channel's row as the channel last told it (a channel tells it whenever its row changes: on air or off, the picture, viewers, title, what it's doing, the plugin, `where`, `activity`), in its storage (`relay/src/listed.ts`), so a read after the Directory's slept (about 10 seconds after its last request) is answered without asking every channel handed out. What's stored of a row is everything above but `where` and `activity` (and when each came), which are only ever held in memory beside it: after the Directory sleeps they're gone until the channel tells it again, or until the first read after the wake asks the channel, which it does once a wake for each row that says the plugin's connected, live or not (the only rows that can have either). Besides that, it asks a channel only when its row is missing (never told, or a new key), or older than 5 minutes for a row that says live or the plugin connected, 30 for any other (`LISTING_CHECK_SECONDS` shortens the 5, and the 30 with it, for tests): in case a telling was lost, or a channel's sockets closed without it telling (a deploy). So a channel that went dark without telling shows live for 5 minutes and one read at most (at once, the next read, when the plugin was connected), and one that came on air without telling shows dark for 30 minutes at most. A channel taken back, or given a new key, has its row taken out at once. The readers see the same answer from either relay.
 
@@ -250,9 +250,35 @@ the 'chat' into a guestbox… build it and call it the register"; then, of the c
 "yes, separate them". A page's register is its guestbook: notes left by visitors for the owner to read later, kept apart
 from the chat (the chat is for while the outstation transmits; the page shows its tab only then).
 
-- **A note**, from a watching socket: `{"note": "<words>"}` (300 characters at most, one line), under the name its
-  `hello` gave. Three a minute a socket (`NOTE_BURST`, `NOTE_WINDOW`); never from a blocked or banned visitor. Everyone's
-  sockets (watchers, desks, tending) get `{"note": {"id", "name", "text", "who", "at"}}`.
+- **A note**, from a watching socket: `{"note": "<words>"}`, under the name its `hello` gave. Its rows are cleaned as the
+  aether's are (up to 32 rows of 80, below, "The aether"; one line of 300 until 11/17/2026). Three a minute a socket
+  (`NOTE_BURST`, `NOTE_WINDOW`); never from a blocked or banned visitor. Everyone's sockets (watchers, desks, tending) get
+  `{"note": {"id", "name", "text", "who", "at"}}`.
+- **A note signed as a page** (11/22/2026, Jace: "allow for inputting your key in the register just like you can in the
+  aether to comment on someone's profile with a way of showing it's actually you rather than someone impersonating you,
+  but still allow for anyone to type there"): `{"note": "<words>", "as": "<a page's name>", "key": "<that page's key>"}`.
+  The Directory says whose page the name is (case and spaces aside, as the aether's `/taken`), and that page's own
+  channel checks the key, as the aether has it checked (its wrong keys counted against the sender's address there, 10 a
+  minute, then 4029). Right: it's kept and told as any note, under `as` as written (even on its own page, where a
+  `hello` can't take the host's name), with `"proven": true, "page": "<the page's channel>"` added. Wrong, or no page's
+  name: it goes nowhere, and only that socket hears `{"note_refused": {"code", "why"}}`: 4001 a key under 8 characters
+  (or over 400), 4002 no name, 4003 the wrong key or no page by that name, 4029 too many wrong keys, 1013 the relay
+  couldn't check just then (try again). It counts towards the three a minute either way, so a socket asks for at most
+  three checks a minute; once a key's right, that socket's later notes as the same page with the same key aren't checked
+  again. The key is never kept or sent on: only its hash, with the name, in the socket's own attachment, gone with it.
+- **Its owner, from Edit my page** (11/22/2026): on the page's own register, `{"note", "as": "<the page's name>",
+  "tend": "<the tending token>"}` (below, "Tending the page's chat from the page") stands for the key: proven as above,
+  under that page. A token not handed in or run out, or another page's name, is 4003 "this link to tend the chat has run
+  out: open it again from the plugin".
+- **A page's name, unsigned** (11/22/2026, Jace: "make the register work like the aether"): a note without `as` under
+  a `hello` name that's a page's, matched as the aether matches a visitor's name (case and spaces aside, an old flat
+  channel's too: the Directory's `/taken`), is refused as the aether refuses it: only that socket hears
+  `{"note_refused": {"code": 4009, "why": "that name belongs to an outstation"}}` (1013 when the name couldn't be
+  checked), and nothing's kept. Signed with its key, it goes as above. Any other name is anyone's, unsigned, as before;
+  so is `"visitor"`, the name a socket has with none given, or with the page's own (a `hello` can't take the host's
+  name, so an owner who doesn't sign is "visitor" there, as before). The lookup counts towards the three a minute, and a
+  name found no page's isn't looked up again for that socket for 5 minutes. Notes kept from before (a page's name,
+  unsigned) stay as they were.
 - **Kept:** the last 500 (`NOTES_KEPT`), with the device each came from (never sent: it's what a ban holds on to after the
   visitor's socket has gone). Someone just come gets the last 50 (`NOTES_SENT`), after the chat so far; a tending socket
   gets them all. The chat keeps its own last 50 lines, as before.
@@ -260,8 +286,10 @@ from the chat (the chat is for while the outstation transmits; the page shows it
   to 50 notes before that id, oldest first; `more` when there are older still. The watch code as watching (403 without
   it on a friends-only page); 404 for no page. (`GET /chat/<channel>?before=` reads the chat's the same way, as
   `{"lines"}`.)
-- **Taken back:** a desk's or a tending socket's `{"hide_note": <id>}`; everyone gets `{"unnote": <id>}`. A ban (`{"ban"}`)
-  takes back the banned visitor's notes as well as their lines.
+- **Taken back:** a desk's or a tending socket's `{"hide_note": <id>}`; everyone gets `{"unnote": <id>}`, a proven note's
+  the same. A ban (`{"ban"}`) takes back the banned visitor's notes as well as their lines, and holds on to the device
+  each of their notes came from and (11/22/2026) the page any of them was signed as, so that page can't sign a proven
+  note here again from another device (its unproven notes, under any name, are a new visitor's).
 - **New notes, to the page's own key:** `GET /proof/<channel>?key=<key>&seen=<id>` adds
   `"notes": {"n": <notes after that id>, "last": <the newest note's id>}`, for the plugin's side tab ("3 new notes in
   your register"). It remembers `last` once the owner opens the register to tend it.
@@ -314,7 +342,15 @@ the page, read by every visitor, and written only by the page's owner:
   `outside.wiki/<name>#edit=<token>`; no server sees the fragment, and the page takes it out of the address at once and
   keeps it for the tab (sessionStorage). The page asks `GET /edit/<channel>` once, and only then shows its arranging
   and its theme's link box.
-- **The layout** (relay/src/keep.ts, `layoutShape`; 8 KB at most; `{"arrange"?, "hero"?, "theme"?}`, nothing else):
+- **The layout** (relay/src/keep.ts, `layoutShape`; 8 KB at most; `{"arrange"?, "hero"?, "theme"?, "badges"?}`, nothing else):
+  - `"badges"` (12/03/2026): `{"show": [ids] | null, "hang"?: [[id, edge, along, length]]}`. `show`: the card's badges
+    in the row under the name, in their order, 8 at most, each once, each one of `BADGE_LAYOUT_IDS` (record, best, fell,
+    dry, log, pets, max, cup, year, notes, ca, caves, clues, quest, diary, champ, quiver, music); `[]` shows none, `null`
+    leaves the row to the page (the ones furthest up their ladders first, capes first: "Badges", below). `hang`: badges
+    hung on chains off the card's edges instead (`BADGES_HUNG`, 8 at most): `edge` one of `"t"`, `"r"`, `"b"`, `"l"`,
+    `along` where on that edge (0 its start, 1 its end) and `length` the chain's (0 shortest, 1 longest), each 0 to 1,
+    kept to three places. A badge is in one place: named in the row and hung both is refused. A badge named but not
+    reached isn't shown till it is.
   - `"arrange"`: `{"boxes": {"reading.0": [ids], "reading.1": [ids], "wide.0": [ids]}, "off": [ids]}`, the readings'
     sections in each column's order and across the page's (the year, the activity, the case file), and those kept from
     visitors. Only the page's own sections (`ARRANGE_READING`, `ARRANGE_WIDE`), each once, each only where it can go.
@@ -322,12 +358,41 @@ the page, read by every visitor, and written only by the page's owner:
     columns (each place within them), the order they're packed and those kept from visitors. Only its panels
     (`HERO_PANELS`: who, screen, stage, kit, form, goal, where, encounter, clips, bank), each once; the subject, the
     outstation and the encounters' stage never kept from visitors.
-  - `"theme"`: `{"link", "title"?, "by"?, "start"?}`: the link a song's or a set's own address on SoundCloud
+    `"panel"?: {key: {...}}` (11/22/2026): what's a panel's own beyond its place (`HERO_OWN`), written only where one
+    has something: the encounters' stage's `{"fold": [parts]}`, the parts that start folded for visitors
+    (`HERO_FOLDS`: `"featured"`, the featured stage; `"tiles"`, the thumbnails under its bar), each once, a visitor
+    still opening or folding each for their visit; the globe's (`"where"`) `{"h": px}`, its size in whole px
+    (`HERO_TALL`, 120 to 960; the page keeps it to 140 to 720 and never wider than its panel, a phone its default);
+    and (11/22/2026) the goal's (`"goal"`) `{"h": px}`, its model's frame's height (the page keeps it to 120 to 560, at
+    the frame's own shape, 180 by 140, never wider than its panel), and the field reports' (`"reports"`) `{"h": px}`,
+    the panel's height, its reports scrolling inside it (the page keeps it to 160 to 960), both in `HERO_TALL` too and
+    a phone's their default.
+    The stage's place is its `p.stage` as any panel's is: on the page it stays in its row, `"x"` 4 or more (dragged
+    right, never left of where it starts) and `"w"` 2 or more, to the grid's edge.
+  - `"theme"`: `{"link", "title"?, "by"?, "start"?, "tracks"?, "more"?, "order"?, "repeat"?}`: the link a song's or a set's own address on SoundCloud
     (soundcloud.com/<who>/<song> or /sets/<set>; SoundCloud only since 11/21/2026, round nine: a YouTube or Spotify
     link is refused, and one kept before is no longer shown), read as the page's theme.js reads it and kept in its
     plain form as `{"kind", "id", "link"}`. The title (120 characters) and who made it (60), as SoundCloud's oEmbed told
     the page, plain text; where it starts, whole seconds (under a day). The page plays it with its own player over
     SoundCloud's, which comes onto the page only when a visitor presses play. A song taken down on request is the keeper's DELETE with the key.
+    - **A list** (11/22/2026; Jace: "custom playlists straight from the media player by pasting individual song links
+      ... it shuffles the songs and chooses randomly for each visitor"): up to ten songs or sets (`THEME_LIST`), the
+      first in the theme's own fields as above and the rest in `"more": [{"link", "title"?, "by"?}]` (nine at most),
+      each link read exactly as the first is (a SoundCloud song's or set's own address, kept in its plain form as
+      `{"kind", "id", "link", "title"?, "by"?}`) and each song once; `"order": "shuffle"` (or `"in order"`, the
+      default, not kept) has each visitor's page work out its own random order. A start (`"start"`) and a set's
+      tracklist (`"tracks"`) are for a song alone: sent with a list, refused; a set in a list has its tracks read from
+      SoundCloud's player as it plays. An empty `"more"` is a song alone, and an order without a list is let go. A
+      theme kept before the list reads as it did, and a page from before it plays the list's first song.
+    - **Shuffle and repeat** (11/22/2026; Jace: "The profile holder should only be setting the default behavior of the
+      playlist ... and the page visitor should still have the freedom to toggle on/off shuffle and turn repeat"):
+      `"order"` and `"repeat"` are only where each visit starts. `"repeat"` is `"one"` (the song that's on plays
+      again; for a song alone, its loop from its start) or `"all"` (after the last, the list starts again from the
+      first, shuffled afresh if shuffle's on; a set alone starts its tracks again); absent, off. Anything else is
+      refused. Each visitor's page has its own shuffle (a list only) and repeat switches, starting where these say;
+      what a visitor changes is for that visit alone and never sent. A theme kept before it, or with only `"order"`,
+      reads as it did with repeat off (a page from before it reads `"repeat"` as nothing, its loop off). The page
+      reads `"all"` on a song alone as `"one"`.
 - A section or panel the page gains later goes in the lists at their end, the relay first; the page puts one the kept
   layout doesn't name at the end.
 - 60 writes an hour a channel, its own count apart from the plugin's uploads (`LAYOUT_AN_HOUR`); 429 past it. A change
@@ -487,18 +552,21 @@ one replaces the older (4000). It hears nothing, and nothing it sends is answere
 - `inv`: 28 slots, the same
 - `bag`: the looting bag, its slots (at most 28), or `null` while it isn't known
 - `pouch`: the rune pouch's slots (at most 8)
+- `bolts` (12/03/2026): the bolt pouch's 4 slots, each `[item id, how many]` or `null`, in their places: the first three its bolts, the fourth its extra ammo (as the pouch's window shows them). Always known, as the rune pouch's are (the game keeps them in varbits, `XBOWS_POUCH_SLOT1`–`4` and `NUM1`–`4`; a slot's number is the bolt's key in the game's enum 336, as the pouch's own window looks it up). With "worn and carried".
 - `seeds` (11/14/2026): the seed box's 6 slots, each `[item id, how many]` or `null`, in their places; or `null` while it isn't known (the game tells RuneLite once it's opened)
 - `barrel` (11/14/2026): the chugging barrel's 5 slots, each a potion's `[item id, doses]` or `null`; or `null` while it isn't known, the same
 - `charges` (11/14/2026): each worn or carried item's charges as the game last told of them in its chat (the item checked, or named in the line), `{"<item id>": n}`, at most 64; the page writes them on the items
 - `anim` (11/15/2026, the live view): `[the animation they're doing now (its id, -1 none), the worn gear's mark (hex)]`, with the model switch on; null while held. The page plays the live motion recorded for it.
 - `delve` (11/14/2026): the board beside the Doom of Mokhaiotl as last read (the Delve Calculator plugin's way: its interface 920, each level's count in child 46 + 3 a level), the delves finished at each level 1 to 8 and then the waves past 8, nine whole numbers; or `null`
-- `delve_lost` (11/19/2026): of those, the levels a death lost (a death in a delve loses its run's drops), counted by the plugin from the chat since it's had this (Delves.java) and as they stood when the board was last read, the same nine; or `null`
+- `delve_lost` (11/19/2026; not sent since 11/22/2026, the plugin's count taken out before update 6 went to the Hub: each level is rolled for a unique as it's finished, so the page counts them all; the relay still takes it): of those, the levels a death lost, the same nine; or `null`
 - `quests` (11/15/2026): `{"points": quest points, "total": how many quests RuneLite knows, "done": [names], "started": [names], "todo": [the names not started], "free"?: [the free quests' names], "mini"?: [the miniquests'], "qp"?: {"<name>": its quest points}}` (the last three since 11/16/2026: the plugin reads the game's own quest table, as its quest list shows it: grouped free, members and miniquests, each with its points; a quest neither free nor mini is a members' quest) (the game's quest list, green, yellow and red; at most 400 names a list, 80 characters each), or `null` (switched off: taken off the page). Read on logging in, when the quest points or a diary tier change, and every 5 minutes.
 - `diaries` (11/15/2026): `{"<area>": [easy, medium, hard, elite, tasks done, tasks in all]}`, each tier 0 or 1, for the twelve areas by name (`Ardougne`, `Desert`, `Falador`, `Fremennik`, `Kandarin`, `Karamja`, `Kourend & Kebos`, `Lumbridge & Draynor`, `Morytania`, `Varrock`, `Western Provinces`, `Wilderness`; another name is left out), or `null`. Karamja's first three tiers count done at their varbit's 2, the rest at 1 (Dink's rule); the tasks from the game's own diary summary scripts (4072, 4073).
 - `combat` (11/15/2026): `{"points": combat achievement points, "tiers": [[tasks done, points the tier needs] × 6]}`, easy to grandmaster, or `null`.
+- `music` (12/03/2026, update 9, for the page's music badge): `[tracks unlocked, tracks the music cape needs]`, two whole numbers, unlocked no more than needed (the relay keeps it only then, needed at most 5000), or `null` (switched off: its own switch, "Music tracks", on by default). Counted as the game's music tab counts its "Unlocked: X / Y" (its proc 9290, from the music table `DBTableID.Music` and the unlock varps `MUSICMULTI_1`–`28`): Y the tracks the tab lists (not `hidden`), X those of them unlocked (`automatic_unlock`, or their `variable`'s bit set) that are out (`release_type` 1) and not restricted on this world (Sailing's, while `CONTENT_RESTRICT_SAILING_SERVERSIDE` is set), at most Y. Both without the holiday tracks (the table's `holiday` 1 to 3: Easter, Halloween and Christmas), which the cape doesn't need ("obtainable by players who have unlocked all non-holiday music tracks", the wiki's Music cape page, which lists the same 20; only its trim needs them). Museum Medley (`holiday` 4, the birthday's) counts: the Old School Museum unlocks it any time, and the wiki doesn't leave it out. Revision 242's table: 866 listed, 846 needed. Not sent when a listed track's unlock is in a varp past the 28 known (the game has added one: nothing rather than a wrong count). Read on logging in and again when an unlock varp changes.
 - `slayer` (11/15/2026): `{"task": the creature's name or null, "left", "of": the amount given, "area": where the master named or null, "points", "streak"}` (names 80 characters at most), read as RuneLite's slayer plugin reads it, or `null`. No task: `task` and `area` null, `left` and `of` 0, the points and the streak still there.
 - `clog` (11/16/2026): `{"count": slots filled, "max": slots in all, "new": [the names the game's chat said were added since the last update, 8 at most]}`, or `null`.
 - `counts` (11/16/2026): `{"kills": {"<boss>": n}, "clues": {"<tier>": n}}`, the kill counts and clue counts as the game's chat last said each ("Your Vorkath kill count is: 418", "You have completed 152 hard Treasure Trails"; Dink's patterns), kept by the plugin per account; at most 250 bosses, names 60 characters, counts to 10,000,000, the tiers beginner to master; never a Wilderness boss's (the relay drops one). `null`, switched off.
+- `pbs` (update 7, 11/22/2026; Jace: "yes, add it to update 7"): `{"<key>": seconds}`, the personal bests RuneLite's Chat Commands plugin keeps on the player's RuneLite profile (group `personalbest`: its key the boss's name lower-cased, a raid's by team size, "chambers of xeric 3 players", "theatre of blood solo", "tombs of amascut expert mode 1 player"... as `ChatCommandsPlugin.setPb` writes them; Dink's `KillCountService.getPb` reads them the same way), with "Send my personal bests" on (on to begin with), only in a snapshot whose bests changed since the last one went, none while RuneLite's Chat Commands plugin is off. Kept till the next (`gameFields`, game.ts): at most 400, keys 80 characters, lower-cased, each a number of seconds over 0 and under a day, to the hundredth; never a Wilderness boss's. `null`, switched off. The page (ghillie's outside.js, `window.OutsideGamePbs`; the profile's fights.js) shows each in the kill rows' best column as the game's best, not on file, where nothing on file is quicker; a raid's quickest across team sizes, each size in its panel.
 - `quiver`: `[item id, how many]` or `null`
 - `prayers`: the prayers on, by name (at most 64, 40 characters each)
 - `items`: `{"<item id>": [name, Grand Exchange price]}`, merged into the dictionary kept (below)
@@ -758,6 +826,10 @@ Too big for the game's fields, each sent over HTTP by the Outside plugin when th
 - A change goes to the channel's seated viewers, lookers and desks as `{"kept": {"what", "at"}}` (`"at": null`, taken away), and the page fetches it again. 24 uploads an hour in all, every kind together (`KEEP_AN_HOUR` × 2: the live view's motions and models share it). Forgotten with the game's state (a new key, the channel taken back). The Python relay doesn't keep them.
 
 - The goal (11/17/2026, update 3): the item they're after, `{"id", "name", "model"?, "nomodel"?: true, "got"?: {"at": ms, "counts"?: {"kills": {name: n}, "clues": {tier: n}}}}`, `POST /keep/<channel>/goal` (DELETE takes it off), sent when it's set from the plugin's item search (the side tab's Set my goal item, or `::outsidegoal`) and again when the game's collection log line names it ("got", with the plugin's counts then), only with "Goal item" on. Its model is the item's own as the game draws it (its recolours and retextures); kept in the CLIPS bucket, as the model; 2 MB at most. The page works out how dry they are from the wiki's drop rates (ghillie's media/outside/drop-rates.json). Since 11/19/2026 (Cranky: "I'd like to have more than 1 goal item") the rest of their goals with it, `"more": [{"id", "name", "got"?}, ...]` (19 at most, each item once, none with a model), in the order the plugin keeps them: the goal at the top is the one they chose to show as its 3D model (the side tab's ◉ beside it), the page lists the rest under it, each with its dryness. An older plugin sends no `"more"`, and an older page reads only the goal at the top. Since 11/21/2026 (round nine) the page builds the goal's model itself from the game's own files (the fight replay's readers, through outside.wiki's `/_cache`) when the goal at the top comes without one (an older plugin kept most goals without it), so `"nomodel": true` on the goal at the top says the player chose none turning (the side tab's No 3D model, update 6): the page then shows its picture and builds nothing. Only `true`, and never beside a `"model"` (refused). A key of its own rather than `"model": false`, which the relay refuses, goal and all (a relay from before keeps the goal and drops the key). A goal kept by an older plugin with No 3D model chosen carries no flag, so its page builds one until that player's plugin sends the goal again.
+- The collection log (update 7, 11/22/2026; Jace: "plan it for update 7", for players who don't use RuneProfile; round two the same day: sent as it's read): `POST /keep/<channel>/clog`, sent by the plugin with "Send my collection log" on (on to begin with since 11/23/2026; off to begin with before) as soon as it's read: a whole read when the player presses Outside in the log's header (the log's search pressed for them, as WikiSync's button does, so the game hands over every slot had), a minute apart at most; the chat's new slots three minutes apart at most, merged meanwhile (well under `KEEP_AN_HOUR` × 2, which every kind shares); never from the Wilderness, a PvP area or a PvP or Deadman world (held, and sent on leaving). Two forms (relay/src/keep.ts, `clogShape` and `clogMerge`):
+  - a whole read: `{"read": ms, "count", "max" (the game's counts then), "tabs": [{"name", "pages": [{"name", "items": [ids]}]}], "names": {"<id>": name}, "had": [[id, how many], ...]}`, the tabs and pages as the game's cache lays the log out (Bosses, Raids, Clues, Minigames, Other; each page's name as the game has it, "All Pets" among them), each item as the log has it (its replacements applied). It replaces what's kept. At most 4,000 slots, 8 tabs, 400 pages, 600 items a page, 256 KB (about 63 KB for today's log).
+  - slots to add, `{"add": [[id, how many], ...]}`: each slot the game's "New item added to your collection log" line names (its name matched to the log's own items, a name two items share left out), and a read that found fewer slots than the game's count (pages clicked through, no search), so it never takes slots off. Merged into what's kept (a slot already there keeps its count, `count` raised to the slots had); with nothing kept, kept as `{"had": [...]}` alone, with no pages.
+  `GET /keep/<channel>/clog?code=` gives `{"clog": {...}, "at"}` (`"at"`: when it was last taken). The page (ghillie's outside.js, `logGet`) uses it for the collection log tab, the drop rates, the pets, the megarares and the goals counted got where RuneProfile has nothing for the name, or where it's newer than RuneProfile's last update. `DELETE` takes it away (the plugin does, when the switch goes off); forgotten with the game's state. The plugin's side tab says what the page has and when, or to press Outside while the game's count (`COLLECTION_COUNT`) is past it (kept on the player's RuneLite profile as `clogSynced` and `clogAt`).
 - The encounter (11/15/2026): the last boss they fought, `{"name", "model"}` (the boss's name as the plugin's boss list has it, its model as a model's), `POST /keep/<channel>/encounter`, sent as a fight ends (20 s with no more of it), each boss at most once every 30 minutes, never from anywhere dangerous (following's rules) or a Wilderness boss, and only with "Character model" on. Kept in the CLIPS bucket, as the model.
 
 - The live view (11/15/2026, Jace: "a static set of gear/animation of their choosing while also having the ability for the viewer to show the 'live view'"): `POST /keep/<channel>/live?key=&gear=<mark>` the model in the gear they wear now (sent a few seconds after the gear changes, at most every 20 s), `POST /keep/<channel>/livemotion?key=&gear=&anim=<id|idle>` a motion recorded in the background the first time each animation is seen in that gear (and them standing, "idle"); `GET /keep/<channel>/live`, `/livemotions` (`{"gear", "anims": [{"anim", "at", "frames"}]}`), `/livemotion?anim=`. 24 live motions at most, the oldest let go first; a new gear lets the old gear's all go. In the CLIPS bucket (`keep/<channel>/live/…`). Changes go out as `{"kept": {"what": "live" | "livemotion", "gear", …}}`. Never from anywhere dangerous.
@@ -766,6 +838,17 @@ Too big for the game's fields, each sent over HTTP by the Outside plugin when th
   - `"fx"`: the effects on them at a still capture, at most 4, each a model (no frames) already in the player's space (raised by the spot animation's height). The client may merge them into the player's own model; the plugin keeps the player's own vertices apart (Kept.ownVertices).
   - `"frames": {"fx": {"m": {"<id>.<vertices>.<faces>": model, ...}, "f": [[{"k", "v"}, ...], ...]}}`: through a motion, each effect's model once under its key (8 at most), then each frame's effects there (4 at most), each its key and its vertices as a frame's are (16-bit, base64); one row a frame, an empty row for none.
   - `"ground"`: the tiles round them as the capture was made (with the plugin's "Ground under my model" on; never the live view's), a model of at most 6,000 faces in the player's model space (turned back by their orientation), its colours the game's lit HSL, a textured tile's corners lightnesses and its `t`/`uv`.
+
+## The chat's !outside (12/03/2026)
+
+Jace: RuneProfile's `!log nex` shows a player's kill count and what they've had from a boss, from the log they synced; "how do we do that for Outside?". A player types `!outside nex` in the game (`!outside missing nex` for what they haven't had yet, `!outside` alone for their whole log's count); each player who sees the line with Outside (and "Answer !outside in the chat" on, as it is to begin with) asks the relay for that page of the typer's collection log, as the plugin kept it (the clog above), and writes the answer over the line in their own chat, as RuneProfile's plugin does for `!log`: the page, how many of its slots they have, its kill counts and each item had as its icon. Its own command, not `!log`: RuneLite keeps one chat command a name (`ChatCommandManager`'s map), so a second plugin's `!log` would take RuneProfile's away from everyone who has both, and switching either off would take it from both (plugin: `LogCommand`; relay: `relay/src/log.ts`).
+
+- `GET /log/<channel>?page=<words>`: `{"page", "tab", "items": [[id, how many], ...], "kc": [[label, n], ...], "at"}`: every slot of the page in the log's order (0 for one not had), and its kill counts (4 at most, the page's own name's first: `[["Nex KC", 123]]`); `"at"`, when the log was last taken. The page is found in the player's own log: its whole name, then a short name players use (`cox`, `tob`, `dks`, `cg`, `jad`, `pets`… log.ts's `ALIASES`, only for a page the log has), then the start of a name, then a whole word in one (several: the shortest name); letter case, "the", apostrophes and accents never matter. Its kill counts are the snapshot's `counts.kills` (the game's chat lines, as the plugin last sent them) whose names are the page's, or the page's with more after it (a raid's challenge, hard and expert modes), or those the game names otherwise (`KC_MORE`: the Dagannoth Kings' three, TzTok-Jad for the Fight Caves, TzKal-Zuk for the Inferno, the Lunar Chest for the Moons of Peril…); a clue tier's page, that tier's `counts.clues`. Wilderness bosses' counts are never kept, so their pages have none.
+- `GET /log/<channel>`: `{"count", "max", "at"}`, the log's count as the game said it at the last read.
+- **The kill a drop came from** (12/03/2026, Jace: "yes, go on with number 1"; no other plugin has the fight itself). A page's answer also has `"got": {"<id>": {"fight": <id>, "at": <its start, ms>, "kc"?: n}, ...}`: each slot had whose filling a recorded fight on the page holds (its `slots`, below: the game's "New item added to your collection log" line in it, matched to the log's item by name, in any case), the first such fight shown to anyone. Never one kept to themselves nor an unlisted one: the answer goes into a public chat. The plugin writes " at 1,198 kc" after that item's icon (" (recorded)" with no count) and "Watch the kills: Outside.wiki/<channel>" at the end; `!outside missing` names none.
+- `GET /log/<channel>?replay=<words>` (`!outside replay [boss]`; "replay", since "last" and "fight" are pages' words: Last Man Standing, the Fight Caves): `{"replay": {"id", "name", "at", "ticks", "died", "kc"?, "slots": [[id, name], ...]}}`, the newest fight shown to anyone, or with words the newest whose label or foe they name (as a page is found: whole, a short name, the start, a word); `name` its label, else its foe; each slot it filled with its item (0: no item of that name in the log kept, or two). 404 `{"error": "No replays on this Outside page yet."}`, or `No replay of "<words>" on this Outside page.` The plugin's line: "Nex  2:41 at 1,198 kc, 3 days ago  New: [icons]  Watch it: Outside.wiki/<channel>" ("died at 1:12" for a death).
+- Refused, each with `{"error"}`, a line the plugin shows as it is in place of the typed one: 404 no page for the name, no collection log kept (or only the chat's slots, with no pages to look in: "press Outside at its top"), or no page by those words; 403 a friends-only page (its watch code is never asked: the answer goes into a public chat), or a page marked unproven (a name claimed by someone else and never proven would otherwise show their log under the player's own line).
+- The plugin asks the home relay (`Attach.HOME`) for the channel of the line's sender as the game shows it (`channelName`; ours for a private message we sent), keeps each answer 30 s by its address (a line seen twice asks once), asks 30 a minute at most whoever types it, and asks nothing while "Send to my Outside page" is off. Each item's icon is reserved once with RuneLite's `ChatIconManager` (18 × 16, as RuneProfile draws them), its picture set when the item's image is loaded. Every word from the relay is escaped (`Text.escapeJagex`), so no tag in it draws.
 
 ## Emotes (11/14/2026)
 
@@ -816,9 +899,21 @@ The owner is whoever holds the page's key (`?key=`) or a tending token handed in
 the page's chat from the page"), sent as `Authorization: Bearer <token>`: the link the plugin opens to the player's own
 page carries one, so a player with only the plugin can put fights up from their page.
 
-    GET    /fights/<channel>?code=<watch code>  {"fights": [Fight, …] newest first, "owner": bool, "public_default": bool,
-                                                "most": n, "days": n}: the ones shown to anyone; the owner's, all of them
-                                                (403 without a friends-only page's code, unless the owner)
+A trip (update 8, 11/23/2026): the Outside plugin records a boss's instance's kills each as its own recording, the next
+begun as the last ends, and writes the trip into each one's header (`"trip": <id>, "tripNo": n`) and, on the recording
+the trip ends with, `"tripEnd": <how>` into its end line (`left`, `died`, `logged out`...). An upload's meta carries it
+as `"trip": {"id", "no", "end"?}` (the id 8 to 22 of `A-Za-z0-9_-`, no 1 to 999; anything else refuses the upload, 400),
+and the Fight keeps it as given, so the page puts a trip's fights together as one card and plays them end to end. The
+walk out after a trip's kills goes up too (its `end` "left"), so the trip plays whole.
+
+    GET    /fights/<channel>?code=<watch code>  {"fights": [Fight, …] newest first, "history": [TimeEntry, …] oldest first,
+                                                "owner": bool, "public_default": bool, "most": n, "days": n, "kept": n}: the
+                                                ones shown to anyone and their times; the owner's, all of them (403
+                                                without a friends-only page's code, unless the owner)
+    GET    /fights/<channel>?with=<id>          the same, with that fight in it if it's unlisted (below), and its trip's
+                                                other unlisted ones: the fight page's own read, so anyone with its link
+                                                finds it
+    POST   /fights/<channel>?bestshow=…         410 {"error"}: the switch is gone (12/03/2026, below)
     POST   /fights/<channel>                    the owner's: multipart/form-data: meta (JSON), fight (the recording, gzipped),
                                                 and optionally moment (its scene moment) and moment_tick (below)
                                                 201 {"fight": Fight}; 400 a moment with no tick to be found, or one past the
@@ -826,13 +921,15 @@ page carries one, so a player with only the plugin can put fights up from their 
                                                 gzip, or its first line isn't Encounter Recorder's header, or the moment
                                                 isn't one; 429 over 60 an hour (with Retry-After: the seconds until one of
                                                 the hour's leaves it, also as "retry_after")
-    GET    /fights/<channel>/<id>.jsonl.gz      the recording (404 for one kept to themselves, unless the owner); a shown
-                                                one cached 5 minutes, any other never
-    POST   /fights/<channel>/<id>?public=1|0&featured=1|0&kept=1|0
-                                                the owner's, any of the three: shown to anyone or kept to themselves; the
-                                                page's featured fight or not (one at a time: a new one takes the old one's
-                                                place); kept for good or not (below). 200 {"id", "public", "featured":
-                                                bool, "kept": bool}; 400 none asked, or kept=0 with featured=1; 409 keeping
+    GET    /fights/<channel>/<id>.jsonl.gz      the recording (404 for one kept to themselves, unless the owner; an
+                                                unlisted one to anyone); a shown or unlisted one cached 5 minutes, any
+                                                other never
+    POST   /fights/<channel>/<id>?public=1|0|unlisted&featured=1|0&kept=1|0
+                                                the owner's, any of the three: shown to anyone, kept to themselves or
+                                                unlisted (below); the page's featured fight or not (one at a time: a new
+                                                one takes the old one's place); kept for good or not (below). 200 {"id",
+                                                "public", "unlisted": bool, "featured": bool, "kept": bool}; 400 none
+                                                asked, public not one of the three, or kept=0 with featured=1; 409 keeping
                                                 one past FIGHTS_KEPT ({"error", "kept", "most"}: let one go first)
     DELETE /fights/<channel>/<id>               the owner's: taken down (204), its moment with it
     POST   /fights/<channel>/<id>/moment?tick=<t>
@@ -842,15 +939,30 @@ page carries one, so a player with only the plugin can put fights up from their 
                                                 400 no tick or one past the fight's `ticks`; 403 not the owner; 404 no such
                                                 fight; 413 over 3 MB; 415 not a moment; 429 over 60 an hour
     GET    /fights/<channel>/<id>/moment.bin    the moment, to whoever may see the fight (as its recording: 404 for one
-                                                kept to themselves unless the owner; cached alike)
+                                                kept to themselves unless the owner, an unlisted one to anyone; cached
+                                                alike)
     DELETE /fights/<channel>/<id>/moment        the owner's: the moment taken away (204)
 
-meta: `{"foe", "label", "at": <the recording's startedMs>, "ticks", "died": bool, "taken", "dealt", "public"?: bool}`,
-each cleaned and bounded; without `public` a fight takes the relay's `FIGHTS_PUBLIC` ("0": kept to themselves). A Fight
+meta: `{"foe", "label", "at": <the recording's startedMs>, "ticks", "died": bool, "taken", "dealt", "public"?: bool or
+"unlisted", "slots"?: [name, ...], "kc"?: n}`, each cleaned and bounded (`slots`, 12/03/2026: the collection log slots
+the game said it added in the recording, "New item added to your collection log: <name>", at most 20 of 60 characters
+each, repeats once; `kc`, the kill count the game gave with the first of them, else its last count line, a whole number
+1 to 10,000,000; anything else left out; both for the chat's `!outside`, above); without `public` (or with anything else) a fight takes the relay's `FIGHTS_PUBLIC`
+("0": kept to themselves). A Fight
 is the same with its `id`, `size`, `public` and `up` (when it was put up, ms), and `moment: {"tick", "size", "at"}` once its
 owner has kept one, and `"kept": true` once it's kept for good. The list also says which fight the page features: `"featured": <id>` (null when there's none, or it's
 kept to themselves and the viewer isn't the owner), that entry marked `"featured": true`. At most `FIGHTS_MOST` (20) a page, the
 oldest going first, each kept `FIGHTS_DAYS` (30; 0 for good).
+
+**Unlisted (12/02/2026).** A third way besides shown to anyone and kept to themselves (`?public=unlisted`, or an upload's
+meta `"public": "unlisted"`): anyone with the fight's link may open it, but it's listed for no one but its owner. Its
+recording and its moment are served by its id to anyone (a friends-only page's code still asked for), cached as a shown
+one's; the list leaves it out for anyone but the owner, whose list carries it as `"public": false, "unlisted": true`,
+unless the request names it (`?with=<id>`: the fight page at `outside.wiki/<name>/fight/<id>`, and its `?embed=1` frame,
+read the list that way), and then that fight and its trip's (or visit run's) other unlisted ones are in it; never one
+kept to themselves. Featured, it's named only to its owner, `?with=` or not. Its times are in its owner's history only
+(`"hidden": true`, as one kept to themselves), and it's never among the Array's fights. `?public=1` or `?public=0` ends
+it. It's trimmed, kept for good and taken down as any other.
 
 **Kept for good (11/21/2026).** Once every encounter goes up by itself, the player keeps the few they want: a fight
 with `kept` is never trimmed by `FIGHTS_DAYS` and isn't counted against `FIGHTS_MOST`, at most `FIGHTS_KEPT` (12) a
@@ -858,6 +970,76 @@ page; keeping one more answers 409 with its reason (a lowered `FIGHTS_KEPT` lets
 refuses more). Featuring a fight keeps it (past the cap, featuring one not yet kept is refused alike); `kept=0` on the
 featured fight unfeatures it too (the answer says `"featured": false`), rather than being refused. A featured fight from
 before `kept` existed is spared by the trim all the same. Taking a kept fight down (`DELETE`) takes it down.
+
+**A fight that filled a collection log slot (12/03/2026).** One with `slots` is spared by the trim as a kept one is
+(never trimmed by `FIGHTS_DAYS`, not counted against `FIGHTS_MOST` nor `FIGHTS_KEPT`), so `!outside` can name the kill
+each slot came from for good. A slot is filled once an account, so it's a few fights a page at most. Taken down, it's
+gone as any other.
+
+**Kill times (11/22/2026).** `POST /fights/<channel>/<id>?times=1` (the owner's), body `{"times": [FightTime, …]}` (at
+most 8, 4 KB; `[]` for "read: the game gave none"), or `times` in an upload's meta: the game's own time lines the page
+read from the recording, each `{"boss": name | null, "time": "1:48", "t": tick, "pb"?: "1:12", "best"?: true, "team"?:
+"3 players"}`. 200 `{"id", "times"}`. The Fight carries them as `times`.
+
+**The times' history (11/22/2026).** A page's kill times outlive its recordings: each one set (either way above) is
+copied into a history of its own in the channel's storage, which the trim never touches. The list carries it as
+`"history"`, oldest first: each a TimeEntry, `{"key": <the boss's key, as the page's bossKey>, "boss": <the line's
+name, else the fight's label, else its foe>, "at": <its fight's start, ms>, "t", "time", "pb"?, "best"?, "team"?,
+"id"?}`. `id` is its fight's only while that fight is on the page (and shown to this viewer): a fight trimmed (its days
+up, or past the most) leaves its times without it, and the page shows those unlinked. Taken down (`DELETE`), a fight's
+times go with it; the page taken down, all of it. A time is shown as its fight is: one kept to themselves is in the
+owner's history only (marked `"hidden": true` there; an unlisted one's alike), and stays so once its fight's gone;
+`?public=` carries over to its times. At most 2,000 a page, the oldest going first, but never a boss's best nor a time whose fight is still up. Fights
+that had times before the history existed are copied in the first time the list is read.
+
+**Each boss's best kept (11/22/2026).** The fight holding a boss's quickest time on file (per boss key, and per team
+size when the time says one: a raid's) is never trimmed, isn't counted against `FIGHTS_MOST` nor `FIGHTS_KEPT`, and is
+marked `"best": true` in the list, worked out by the relay from the fights' own times each time the list is read (never
+stored; nothing the page sends sets it). Beaten, it's let go and rejoins the trim. Taken down, the next quickest still
+up holds it. A tie goes to the earlier fight.
+
+**A boss's best with the kept ones (11/22/2026 to 12/03/2026).** A switch, boss by boss, put its best's tile with the
+kept ones at the top of the encounters (`?bestshow=`, the owner's list's `"best_shown"`, a best marked `"with_kept"`).
+Gone (12/03/2026, Jace: "Yes you may remove the switch"): a best has its own place now, with its boss (below,
+"Encounters organized"). `POST /fights/<channel>?bestshow=…` answers 410 `{"error": "a boss's best is shown with its boss
+now: the switch is gone"}`, for a page from before; the lists carry neither `best_shown` nor `with_kept`, and the bosses
+it kept are let go the next time the owner's list is read.
+
+**Encounters organized (12/03/2026).** Jace: "now that we are keeping fights that showcase the players best time for
+each boss, as well as fights that include a collection log item, do you think we should organize a player's recorded
+encounters/kept moments on their pages and in the plugin?" A fight stays on a page for one of four reasons, each in the
+list as it is: `kept` (the player's own pick, `FIGHTS_KEPT` at most), `featured` (one), `best` (a boss's quickest time on
+file, worked out by the relay each read) and `slots` (it filled collection log slots, above). The last two grow with
+the account, by themselves (a best for each boss and team size; a fight for each slot a recording caught), so the
+encounters aren't one list in time order: each reason has its place, where it means something.
+
+What the page shows (ghillie's side, as built 12/03/2026: its tools/release-kit/prototypes/outside-splash/fights.js,
+"the views", and public/outside.js; nothing more is asked of the relay than the list as it is):
+
+- **The encounters a view at a time**, on a row over the tiles: *latest* (the featured one, the kept for good, then
+  every fight whose `up` is within the list's `days`, all of them when it's 0; newest first, a trip's kills one tile:
+  the page as it was), *best times* (each `best` fight, by boss, each kill its own tile), *new in the log* (each fight
+  with `slots`, newest first) and *all* (every fight on the list, newest first, trips one tile, with a box to narrow it
+  to one boss: the game's own name in a kill time, else the foe, or a raid's label where the foe is several rooms).
+  The row shows only when there's a best, a log slot, or a fight older than latest holds; a view only with something in
+  it, its count the tiles it shows.
+- **Marks on a tile** for why the page keeps it: "✼ best time" on a `best` one, and "new in the log: <the slots'
+  names>" under one with `slots`; a trip's tile for any of its kills.
+- **A boss's best with its boss** (entities slain): its panel's best time is a link that plays it from the kill's start
+  (the fight from the TimeEntry in `history` whose `id` is its fight's); where the best timed's recording is gone, "best
+  on the page" plays the quickest still up. The panel's switch for "with the kept ones" is gone (the relay refuses it,
+  410).
+- **A collection log slot's fight in the collection log**: an item had whose name (the log's names, any case, spaces
+  single, as log.ts's slotKey) is in a fight's `slots` (the first such fight by `at`, as `!outside` names it; only what
+  the viewer's list holds, so never one kept to themselves for anyone but the owner) is a link with ▸, its tooltip
+  naming the kill, opened large in place among the encounters. `GET /log/<channel>?page=` answers the same per page
+  (`got`), for a page that would rather ask.
+
+The plugin's Encounters tab (12/03/2026) does the same with what's on the player's computer: one view at a time, chosen
+from a dropdown with how many each holds: Recent (the newest 30 recordings, trips one card), Kept for good, Best times
+(by boss) and Collection log (the fights that filled slots); a recording's card says "best time on your page" and "new in
+your log: …" where the owner's list says so. The folder's size cap spares a best's and a log slot's recordings as it
+spares a kept one's, and one the page keeps with no recording here is a card of its own ("on your page only").
 
 **One upload with its moment (11/21/2026), for the plugin's automatic sends.** The upload may carry a `moment` part (a
 file part: the same file as the moment route's, any version 1 to 9: the looping moments are version 2) and its tick as a
@@ -1075,7 +1257,10 @@ with every character escaped) isn't read.
 
 **Everyone in the room hears:**
 - `{"aether": {"id", "name", "text", "from", "at"}}`: a line, its sender included. `id` goes up with each line; `from` is
-  `"outstation"` or `"visitor"`; `at` in ms. Never a device or a key.
+  `"outstation"` or `"visitor"`; `at` in ms. Never a device or a key. An outstation's line (one sent with its page's key:
+  its own socket's, or its owner's from a page) adds `"page"`, its channel (11/22/2026, Jace: the lime star "in the
+  aether and register"): Outside marks its name with the ✼ and links it to that page, as it marks a proven note in the
+  register. Lines kept from before have none; the page then works it out from the name.
 - `{"aether_here": n}`: how many are here, each visitor's device and each outstation counted once, however many sockets
   it has open. Sent to everyone as it changes, at most once every 2 s (a change in between waits its turn); whoever's
   just come hears it at once.
@@ -1113,6 +1298,9 @@ The Python relay's public side (the Funnel's port) lets visitors in and allows t
 socket and the keeper's routes, whatever key or token comes with them.
 
 ## The Array's events (11/08/2026)
+
+(12/02/2026: a read may be up to 5 seconds behind: the Worker holds the whole feed that long and answers every `since` from it
+with the Directory's own read, `relay/src/held.ts`.)
 
 What's happening across the open outstations, for outside.wiki's front page, which shows every outstation in the Array
 as a light and pops its icon with "+1" as one gets a kill, a level, a pet, a big drop, a collection log slot or a clue.
@@ -1225,6 +1413,22 @@ memory gone, so a test can see what its storage brings back. Only with the Worke
 Cloudflare: without it the route is 404) and relay.py's `--test-forget` (where it forgets nothing: the process's memory
 is the keeping). `tests/protocol_test.py`'s `Kept`, against either.
 
+## The Array's fights (11/26/2026)
+
+    GET <relay>/array/fights?limit=<1-60>[&boss=<key>]   (24 to begin with; boss: only that boss's fights, by the key
+                                                          "bosses" gives, the counts all the same; 11/26/2026)
+    {"fights": [{"channel", "name", "id", "foe", "label", "at", "up", "ticks", "died", "moment"?: {"tick"}, "time"?, "pb"?,
+                 "trip"?: {"id", "no", "end"?}}, ...]   newest first by "up" (when it went up)
+     "bosses": [{"boss", "key", "day", "week"}, ...]   the 12 busiest over the week (by label, else foe; bossKey)
+     "day", "week"                                      every boss's, in all
+     "days": 7, "since": <unix ms the counts are whole from>, "at": <now>}
+
+Only fights shown to anyone (public), on the open list's pages (GET /channels: handed out, no watch code, not an invite waiting). "name" is the name as the game shows it, else the channel. "time"/"pb": the last kill time its page read, and whether the game called it a personal best. A fight's moment: GET /fights/<channel>/<id>/moment.bin; its page: outside.wiki/<channel>/fight/<id> (?trip=1 for the whole trip). 404 while the relay's FIGHTS switch is off; cache-control: public, max-age=60. The relay keeps it as each channel's fights change; nothing is gathered at a read, except the first read ever.
+
+
+The keeper's moment (11/26/2026): `POST <relay>/admin/fights/<channel>/<id>/moment?tick=<t>` with the admin token, the
+file as the owner's upload takes it, only for a fight that has no moment (409 otherwise); ghillie's `tools/post_moments.py`
+(`Post missing moments.bat`) posts the ones made headlessly for fights whose plugin made none.
 ## Shooting stars (11/08/2026)
 
 The crashed shooting stars the Outside plugins have found, for outside.wiki's globe, with the outstation that found each
@@ -1551,3 +1755,60 @@ One line from the keeper that every friend's client shows in its chat, once (the
 - `GET /admin/notice`: `{"notice": {"text", "at"}}` or `{"notice": null}`.
 
 The client shows a notice once, by its `at`, so a reconnect or a restart doesn't show it again. Viewers never get it.
+
+## Supporters (12/03/2026)
+
+A thanks mark on a page, for someone who chose to help pay for Outside's running costs. The keeper sets it by hand, only when the supporter has named their page and asked for it. It unlocks nothing: no feature, limit, room or speed differs for a page that has it, and the plugin never hears of it. RuneLite's Plugin Hub prohibits new plugins with "significant functionality locked behind paid external services", and Jagex's Fan Content Policy is non-commercial (ghillie's `claude/outside-launch.md`, "Supporters").
+- `GET /proof/<channel>` carries it, while it lasts, as `{"proof", "supporter": {"since": "YYYY-MM-DD"}}`. Nothing else about it is ever shown: no amount, no tier, no provider.
+- `PUT /admin/supporters/<channel>` with `{"since"?, "until"?}`: set. `since` is a day (today, in UTC, if left out; not a day still to come); `until` is epoch ms, or `null` for no end. A pledge that ended gets an `until`, and the mark leaves the page by itself then. Anything else in the body is refused (400, with why). Only for a channel handed out (404 otherwise).
+- `DELETE /admin/supporters/<channel>`: taken off. Taking the name back (`DELETE /admin/channels/<channel>`), or its owner taking the page down, takes the mark with it.
+- `GET /admin/supporters`: `{"supporters": [{"channel", "since", "until", "ended"}]}`, by name, those past their `until` marked `ended`. `GET /admin/supporters/<channel>`: `{"supporter": {"since", "until"} | null}`, as stored.
+
+The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).
+
+## Field researchers (12/03/2026)
+
+A thanks mark on a page, for someone who helped build Outside: tested an update before the Hub had it, reported a bug that was fixed, gave an idea that shipped (Jace: "go with the field researcher teal mark"). The supporter's mark is for money; this one is for work, and is never bought. The keeper sets it by hand, with a line of what they did if he likes. It unlocks nothing, as the supporter's doesn't.
+- `GET /proof/<channel>` carries it as `{"proof", "researcher": {"since": "YYYY-MM-DD", "for"?: "a line"}}`. The page shows a teal ✼ in the card's corner, left of the supporter's and the seal, its tip the month it began and `for`.
+- `PUT /admin/researchers/<channel>` with `{"since"?, "for"?}`: set. `since` as the supporter's (today, in UTC, if left out; not a day still to come). `for`: one line of plain words, 120 characters at most, its spaces made single; no `|`, `<`, `>` or control characters; `null` or blank for none. It has no end: a mark is taken off by hand.
+- `DELETE /admin/researchers/<channel>`: taken off. Taking the name back, or its owner taking the page down, takes it with it.
+- `GET /admin/researchers`: `{"researchers": [{"channel", "since", "for"}]}`, by name. `GET /admin/researchers/<channel>`: `{"researcher": {"since", "for"} | null}`, as stored.
+
+The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).
+
+## Badges (12/03/2026)
+
+The player card's badges (ghillie's `prototypes/outside-splash/badges.js` draws them, each a ladder of the game's own
+items, and sets where each rung starts) are kept by
+the page's channel, so a badge once reached never drops: a fight let go, a goal changed, a drop at last or fewer kills
+leave it where it was (Jace: "persistent and only able to be upgraded"). Each is worked out from what the relay already
+has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badges.ts`, its header for each):
+- counted as it happens: `record` (each fight recorded), `fell` (each died in), `best` (each with a kill time the game
+  called a personal best), `notes` (each note in the register), `year` (the distinct years a year was posted in, its
+  `years` listing them);
+- from the game's posts: `max` (every skill's real level 99, 24 skills), `cup` (total experience, every skill's
+  together); `quest` (1: every quest done, none left in started or to do but miniquests), `diary` (1: every tier of all
+  12 areas), `ca` (the combat achievement tier reached, 1 easy to 6 grandmaster, as the game's points), `caves` (1 a
+  TzTok-Jad kill, 2 a TzKal-Zuk kill, from the kill counts), `clues` (every tier's clue counts together);
+- from the collection log kept (`keep:clog`): `log` (the slots filled, the game's count), `pets` (its All Pets page),
+  `champ` (1: the champion's cape had) and `quiver` (1: Dizana's quiver had, item 28947);
+- `quiver` from the kill counts too (1: a Sol Heredit kill, the Fortis Colosseum done); `music` (1: every music track
+  unlocked) from the plugin's `music` field, `[unlocked, needed]`, once it sends one (the plugin's update 9; until
+  then it's never reached);
+- `dry`: the driest the player has been for an item of their log they haven't had: the drops the OSRS Wiki's chance
+  per kill says their kill counts would bring on average, over every boss it drops from (`relay/src/drop-rates.ts`,
+  written by `relay/tools/drop_rates.py` from ghillie's `public/media/outside/drop-rates.json`); the highest, to a
+  tenth, with the items at it (`{"id", "name", "from": [bosses], "kills", "got"?}`, 6 at most, `got` once had). Only
+  from a log read whole; a chance of a half or more isn't counted. Bosses only (12/03/2026): a clue tier's rates are
+  skipped, and a driest kept from them before is worked out again once from the bosses alone.
+
+A page that had none kept yet starts from what it holds then (its fights, its register, the last skills, counts and
+log). `GET /proof/<channel>` carries them as `"badges": {<id>: {"n", "at", "items"?}}` (`at`: when `n` last rose),
+for a page open to anyone and not unproven (as the chat's `!outside`), and always to the page's own key; nothing when
+none's reached. Taking the name back takes them away.
+
+The units changed once (12/03/2026, `BADGES_V` 2, kept at `badges-v`): `log` from a share of the log to its slots and
+`cup` from skills at 200m to total experience. A record from before has those two taken away and worked out again from
+what's kept, and its `year` given `years` from when it was reached; the rest stay. The quest, diary, max and music badges
+stay once reached when the game takes them back (a new quest, diary, skill or track): the page dims them from what it
+reads now.

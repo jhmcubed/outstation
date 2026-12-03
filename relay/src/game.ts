@@ -36,9 +36,14 @@ export const DIARY_AREAS = ["Ardougne", "Desert", "Falador", "Fremennik", "Kanda
 const NAMES_MOST = 400;
 // (the collection log: its slots at most, and its newly added names with one update at most)
 export const CLOG_MOST = 5000, CLOG_NEW_MOST = 8;
+// (12/03/2026, update 9) the music tracks the cape needs, at most (the game's music tab listed 866 in revision 242, 846
+// of them not holiday tracks)
+export const MUSIC_MOST = 5000;
 // (11/16/2026: kill counts by boss, at most COUNTS_MOST, and clue counts by tier, each at most COUNT_TOP)
 export const COUNTS_MOST = 250, COUNT_TOP = 10_000_000;
 export const CLUE_TIERS = ["beginner", "easy", "medium", "hard", "elite", "master"];
+// (update 7, 11/22/2026: the personal bests RuneLite's Chat Commands plugin keeps, at most PBS_MOST, each under a day)
+export const PBS_MOST = 400, PB_TOP = 86_400;
 const names = (v: unknown): string[] | undefined =>
   Array.isArray(v) && v.length <= NAMES_MOST && v.every((x) => typeof x === "string") ? v.map((x) => oneLine(x, 80)) : undefined;
 
@@ -94,8 +99,9 @@ export function gameFields(g: unknown): Fields {
     }
     out.skills = skills;
   }
-  // (the seed box and the chugging barrel, 11/14/2026: each its slots, as the game keeps them, empty ones null)
-  for (const [k, most] of [["worn", 14], ["inv", 28], ["bag", 28], ["pouch", 8], ["seeds", 6], ["barrel", 5]] as const) {
+  // (the seed box and the chugging barrel, 11/14/2026: each its slots, as the game keeps them, empty ones null; the bolt
+  // pouch's four, 12/03/2026, the fourth its extra ammo)
+  for (const [k, most] of [["worn", 14], ["inv", 28], ["bag", 28], ["pouch", 8], ["bolts", 4], ["seeds", 6], ["barrel", 5]] as const) {
     if (g[k] === undefined) continue;
     // (the bag, the seed box and the barrel: null, not known yet: the game tells RuneLite once they're looked in)
     const s = g[k] === null && (k === "bag" || k === "seeds" || k === "barrel") ? null : slots(g[k], most);
@@ -160,6 +166,14 @@ export function gameFields(g: unknown): Fields {
     if (points !== undefined && Array.isArray(t) && t.length === 6 && t.every((x) => pair(x) !== undefined))
       out.combat = { points, tiers: (t as unknown[]).map((x) => pair(x) as [number, number]) };
   }
+  // (12/03/2026, update 9, for the page's music badge; the plugin's Progress.readMusic): [tracks unlocked, tracks the
+  // music cape needs], as the game's music tab counts them without the holiday tracks; unlocked no more than needed,
+  // needed at most MUSIC_MOST; null, switched off
+  if (g.music === null) out.music = null;
+  else {
+    const m = pair(g.music);
+    if (m && m[0] <= m[1] && m[1] <= MUSIC_MOST) out.music = m;
+  }
   if (g.slayer === null) out.slayer = null;
   else if (isObj(g.slayer)) {
     const s = g.slayer, left = whole(s.left), of = whole(s.of), points = whole(s.points), streak = whole(s.streak);
@@ -190,6 +204,18 @@ export function gameFields(g: unknown): Fields {
       if (CLUE_TIERS.includes(k) && n !== undefined) clues[k] = n;
     }
     out.counts = { kills, clues };
+  }
+  // (update 7, 11/22/2026: the personal bests RuneLite keeps, {its key: seconds}: the boss's name lower-cased, a raid's by
+  // team size ("chambers of xeric 3 players"); each a number of seconds over 0 and under a day, to the hundredth; never a
+  // Wilderness boss's; sent only when they've changed, so kept till the next; null, switched off)
+  if (g.pbs === null) out.pbs = null;
+  else if (isObj(g.pbs)) {
+    const pbs: Record<string, number> = {};
+    for (const [k, v] of Object.entries(g.pbs).slice(0, PBS_MOST)) {
+      const name = oneLine(k, 80).toLowerCase();
+      if (name && typeof v === "number" && Number.isFinite(v) && v > 0 && v < PB_TOP && !wildernessBoss(name)) pbs[name] = Math.round(v * 100) / 100;
+    }
+    out.pbs = pbs;
   }
   // (11/15/2026, the live view: the animation they're doing now, its id or -1, with the gear it's in; null, none)
   if (g.anim === null) out.anim = null;

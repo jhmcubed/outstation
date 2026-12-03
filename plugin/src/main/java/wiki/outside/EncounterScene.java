@@ -83,8 +83,47 @@ final class EncounterScene
 	static final int PICTURE_MOST = 600 * 1024;
 	/** client cycles between frames (2: 25 a second) */
 	static final int CYCLES = 2;
-	/** the buffer's size at most: past it the oldest frames go, or after the kill, no more are kept */
-	static final long BUFFER_MOST = 96L * 1024 * 1024;
+	/** (11/28/2026) the frames' share of the client's time at most: 1 in SHARE (a client cycle is 20 ms) */
+	static final long SHARE = 8, CYCLE_NANOS = 20_000_000L;
+	/** (11/28/2026) the furthest apart frames are taken for it: 25 cycles, two a second */
+	static final int GAP_MOST = 25;
+	/** (11/28/2026) graphics' poses kept at most before they're let go and taken again */
+	static final int GFX_POSES_MOST = 4096;
+
+	/** A graphic's model at one frame of its animation (11/28/2026): the same for every graphic of that id at that frame,
+	 *  so taken from the client once, not once a tile (Yama's fire is up to 1,028 graphics at once) */
+	static final class GfxPose
+	{
+		final int fc, vc, hash;
+		final float[] x, y, z;
+		final byte[] alpha;
+		/** the look it's drawn with (the shape key's faces, colours and textures), shared by every graphic with it */
+		final String look;
+
+		GfxPose(int fc, int vc, int hash, float[] x, float[] y, float[] z, byte[] alpha, String look)
+		{
+			this.fc = fc;
+			this.vc = vc;
+			this.hash = hash;
+			this.x = x;
+			this.y = y;
+			this.z = z;
+			this.alpha = alpha;
+			this.look = look;
+		}
+	}
+	/** the buffer's size at most: past it the oldest frames go, or after the kill, no more are kept (64 MB since
+	 *  11/23/2026, from 96: fixed, as the client's memory can't be read on the Hub; rsbfox on runelite/plugin-hub#21195,
+	 *  "all of java.lang.management is a Forbidden language feature") */
+	static final long BUFFER_MOST = 64L * 1024 * 1024;
+
+	/** the buffer's size at most in this client: BUFFER_MOST */
+	static long bufferMost()
+	{
+		return BUFFER_MOST;
+	}
+
+	private final long bufferMost = bufferMost();
 	/** tiles round the player a moving thing is kept within (the moment's reach, and a tile for its size) */
 	static final int NEAR = EncounterMoment.REACH + 2;
 
@@ -118,14 +157,48 @@ final class EncounterScene
 	static final class Sample
 	{
 		final Shape shape;
-		final short[] xyz;
+		private final short[] xyz;
 		final byte[] alpha;
+		/** (11/28/2026) a graphic's: its pose and where it stands, its corners worked out only as the moment's built */
+		private final GfxPose gfx;
+		private final float gx, gy, gh;
 
 		Sample(Shape shape, short[] xyz, byte[] alpha)
 		{
 			this.shape = shape;
 			this.xyz = xyz;
 			this.alpha = alpha;
+			gfx = null;
+			gx = gy = gh = 0;
+		}
+
+		Sample(Shape shape, GfxPose gfx, float x, float y, float h)
+		{
+			this.shape = shape;
+			this.xyz = null;
+			this.alpha = gfx.alpha;
+			this.gfx = gfx;
+			gx = x;
+			gy = y;
+			gh = h;
+		}
+
+		/** its corners (whole units, the moment's axes) */
+		short[] xyz()
+		{
+			if (gfx == null)
+			{
+				return xyz;
+			}
+			int vc = gfx.vc;
+			short[] out = new short[vc * 3];
+			for (int v = 0; v < vc; v++)
+			{
+				out[v * 3] = EncounterMoment.Builder.unit(gx + gfx.x[v]);
+				out[v * 3 + 1] = EncounterMoment.Builder.unit(-(gh + gfx.y[v]));
+				out[v * 3 + 2] = EncounterMoment.Builder.unit(-(gy + gfx.z[v]));
+			}
+			return out;
 		}
 	}
 
@@ -240,6 +313,12 @@ final class EncounterScene
 		int plane;
 		long clientNanos, stillNanos, bufferBytes;
 		int framesTaken;
+		/** (11/23/2026, for the log and the tests) about what the tracks would have held at 2 cycles a frame, what they
+		 *  held as built, and how many times further apart the frames were taken for it (1: as ever) */
+		long trackBytes, trackBytesBuilt;
+		int spacing = 1, trackMost = EncounterMoment.TRACK_MOST;
+		/** (11/26/2026) how many times it was made smaller for the client's memory (buildSmaller: 0, as ever) */
+		int smaller;
 	}
 
 	private final Client client;
@@ -261,6 +340,12 @@ final class EncounterScene
 	private int framesTaken;
 	private boolean anyFrame;
 	private int lastCycle;
+	/** (11/28/2026) the cycles until the next frame: CYCLES, or more after a frame that cost the client much (SHARE) */
+	private int gap = CYCLES;
+	/** (11/28/2026) a graphic's pose for its id and frame, taken from the client once (gfxPose), and the shape a graphic
+	 *  of that look shares its faces with (one mesh for all of Yama's fire, not one a tile) */
+	private final Map<Long, GfxPose> gfxPoses = new HashMap<>();
+	private final Map<String, Shape> gfxLooks = new HashMap<>();
 	private int tick;
 	private int killTick = -1, dropTick = -1, deathTick = -1, hitTick = -1;
 	private String killNpc;
@@ -277,6 +362,9 @@ final class EncounterScene
 	/** the map of the last death */
 	private int deathEpoch = -1;
 	private boolean full, warned;
+	/** (11/26/2026) the still scene kept as the fight goes on (keepStill), and the player's tile when it was read */
+	private Still stillKept;
+	private int stillKeptX, stillKeptY;
 
 	EncounterScene(Client client, Items items, boolean others)
 	{
@@ -294,6 +382,61 @@ final class EncounterScene
 		clock.add(new int[]{t, client.getGameCycle()});
 		trim();
 		sweep();
+		keepStill();
+	}
+
+	/** (11/26/2026) ticks between the still scenes kept as the fight goes on; sooner (but not two ticks running) once the
+	 *  player is this many tiles from where the last was read */
+	static final int STILL_EVERY = 5, STILL_MOVED = 4, STILL_SOONEST = 2;
+
+	/**
+	 * The still scene kept as the fight goes on (11/26/2026; Vaerric's and SendTherapy's Nex, both teleported out with
+	 * Nex alive: "the map it happened on was gone before its still scene was read"). A moment with no kill, loot, fall
+	 * or pet is "round this tick", round the last hit, and its still scene was read only as the recording ended; one that
+	 * ended on a teleport out, or anything that loads a map before the end, had none on the fight's map. So one is read
+	 * every few ticks while recording (about a millisecond of the client's thread each, as a kill's is: the moments'
+	 * stillMs), and the newest on a map is the moment's ground when nothing else read one there.
+	 */
+	private void keepStill()
+	{
+		try
+		{
+			Player me = client.getLocalPlayer();
+			LocalPoint at = me == null ? null : me.getLocalLocation();
+			if (at == null)
+			{
+				return;
+			}
+			int x = at.getSceneX(), y = at.getSceneY();
+			if (!stillDue(stillKept == null ? -1 : stillKept.tick, stillKept == null ? -1 : stillKept.epoch, tick, epoch,
+				Math.max(Math.abs(x - stillKeptX), Math.abs(y - stillKeptY))))
+			{
+				return;
+			}
+			Still s = takeStill();
+			if (s != null)
+			{
+				stillKept = s;
+				stillKeptX = x;
+				stillKeptY = y;
+			}
+		}
+		catch (RuntimeException e)
+		{
+			// (never the tick's undoing: the moment goes without it, as it did before)
+			if (!warned)
+			{
+				warned = true;
+				org.slf4j.LoggerFactory.getLogger(EncounterScene.class).warn("outside: the scene's ground couldn't be kept", e);
+			}
+		}
+	}
+
+	/** Whether the kept still scene is read again on tick {@code t}: none yet, or the last on another map, or
+	 *  STILL_EVERY ticks old, or {@code moved} tiles from where it was read and STILL_SOONEST old. */
+	static boolean stillDue(int lastTick, int lastMap, int t, int map, int moved)
+	{
+		return lastTick < 0 || lastMap != map || t - lastTick >= STILL_EVERY || moved >= STILL_MOVED && t - lastTick >= STILL_SOONEST;
 	}
 
 	/** A map's loading (11/21/2026; Encounters, as the client says LOADING): what's drawn after it is another map, which
@@ -312,6 +455,16 @@ final class EncounterScene
 			killNpc = npc;
 			stillKill = takeStill();
 		}
+	}
+
+	/** The last of several bosses killed (11/22/2026: a Dagannoth King's brothers, fought together): the moment is its
+	 *  kill, not the first one's; the still scene taken again, and its drop looked for anew. */
+	void lastKill(int t, String npc)
+	{
+		killTick = t;
+		killNpc = npc;
+		dropTick = -1;
+		stillKill = takeStill();
 	}
 
 	boolean killed()
@@ -492,7 +645,7 @@ final class EncounterScene
 	void cycle()
 	{
 		int c = client.getGameCycle();
-		if (anyFrame && c - lastCycle < CYCLES)
+		if (anyFrame && c - lastCycle < gap)
 		{
 			return;
 		}
@@ -524,8 +677,12 @@ final class EncounterScene
 				org.slf4j.LoggerFactory.getLogger(EncounterScene.class).warn("outside: a frame of the scene couldn't be taken", e);
 			}
 		}
-		clientNanos += System.nanoTime() - t0;
+		long took = System.nanoTime() - t0;
+		clientNanos += took;
 		framesTaken++;
+		// (11/28/2026: a frame never takes more than about 1/SHARE of the client's time: one that cost more puts the next
+		// further off, so a boss that fills the floor with graphics slows the moment's frames, never the game's)
+		gap = Math.max(CYCLES, (int) Math.min(GAP_MOST, (took * SHARE + CYCLE_NANOS - 1) / CYCLE_NANOS));
 	}
 
 	/**
@@ -548,10 +705,10 @@ final class EncounterScene
 				}
 			}
 		}
-		if (bytes > BUFFER_MOST)
+		if (bytes > bufferMost)
 		{
 			java.util.Iterator<Frame> it = frames.iterator();
-			while (it.hasNext() && bytes > BUFFER_MOST && frames.size() > 1)
+			while (it.hasNext() && bytes > bufferMost && frames.size() > 1)
 			{
 				Frame f = it.next();
 				if (!anchored(f.tick))
@@ -560,7 +717,7 @@ final class EncounterScene
 					it.remove();
 				}
 			}
-			if (bytes > BUFFER_MOST)
+			if (bytes > bufferMost)
 			{
 				// (the anchors' own stretches fill it: the newest stop coming instead)
 				full = true;
@@ -607,7 +764,7 @@ final class EncounterScene
 				it.remove();
 			}
 		}
-		if (bytes <= BUFFER_MOST)
+		if (bytes <= bufferMost)
 		{
 			full = false;
 		}
@@ -687,11 +844,13 @@ final class EncounterScene
 		for (GraphicsObject g : wv.getGraphicsObjects())
 		{
 			LocalPoint lp = g.getLocation();
-			if (g.finished() || lp == null || g.getLevel() != plane || !close(lp, mine, near))
+			// (not before its start: the client draws a graphic only from its start cycle; Yama's fire wave is 514
+			// tiles sent in one tick, each starting up to 735 cycles later, and every one was kept at once, 11/26/2026)
+			if (g.finished() || lp == null || g.getLevel() != plane || !close(lp, mine, near) || client.getGameCycle() < g.getStartCycle())
 			{
 				continue;
 			}
-			place(f, "g" + System.identityHashCode(g), EncounterMoment.KIND_GFX, g.getModel(), lp.getX(), lp.getY(), g.getZ(), 0);
+			placeGfx(f, "g" + System.identityHashCode(g), g, lp.getX(), lp.getY(), g.getZ());
 		}
 		// (the scene round the player: items on the ground, and objects that animate)
 		Scene scene = wv.getScene();
@@ -847,6 +1006,81 @@ final class EncounterScene
 		f.bytes += 48 + xyz.length * 2L + (alpha == null ? 0 : fc);
 	}
 
+	/**
+	 * A graphic placed (11/28/2026): as place, from its pose for its id and frame (taken from the client the first time
+	 * it's seen), its shape sharing the faces of every graphic of the same look. Yama's fire wave is two graphics on each
+	 * of 514 tiles: each one's model asked for every frame, 25 a second, and a mesh kept for each, took the client to 4
+	 * frames a second and filled the buffer.
+	 */
+	private void placeGfx(Frame f, String key, GraphicsObject g, float x, float y, float h)
+	{
+		GfxPose p = gfxPose(g);
+		if (p == null)
+		{
+			return;
+		}
+		String sk = key + "#" + p.fc + ":" + p.vc + ":" + p.hash;
+		Shape s = shapes.get(sk);
+		if (s == null)
+		{
+			Shape look = gfxLooks.get(p.look);
+			if (look == null)
+			{
+				Model m = g.getModel();
+				if (m == null || m.getFaceCount() != p.fc || m.getVerticesCount() != p.vc)
+				{
+					return;
+				}
+				look = shape(p.look, EncounterMoment.KIND_GFX, m, p.fc);
+				gfxLooks.put(p.look, look);
+			}
+			s = new Shape(sk, EncounterMoment.KIND_GFX, look.mesh);
+			s.texFaces = look.texFaces;
+			s.tp = look.tp;
+			s.tm = look.tm;
+			s.tn = look.tn;
+			s.bytes = 64;
+			bytes += s.bytes;
+			shapes.put(sk, s);
+		}
+		// (its corners only as the moment's built, off the client's thread: a frame holds where it stands, not 1,028 copies)
+		f.samples.add(new Sample(s, p, x, y, h));
+		f.bytes += 64;
+	}
+
+	/** A graphic's pose for its id and frame: kept from the first time it's seen (null: the client has no model for it) */
+	private GfxPose gfxPose(GraphicsObject g)
+	{
+		long k = ((long) g.getId() << 32) | (g.getAnimationFrame() & 0xffffffffL);
+		GfxPose p = gfxPoses.get(k);
+		if (p != null)
+		{
+			return p;
+		}
+		Model m = g.getModel();
+		if (m == null || m.getFaceCount() == 0 || m.getVerticesCount() == 0)
+		{
+			return null;
+		}
+		int fc = m.getFaceCount(), vc = m.getVerticesCount();
+		int[] c1 = m.getFaceColors1();
+		int hash = fc * 31 + vc;
+		for (int i = 0; i < fc; i += Math.max(1, fc / 16))
+		{
+			hash = hash * 31 + c1[i];
+		}
+		byte[] tr = m.getFaceTransparencies();
+		p = new GfxPose(fc, vc, hash, java.util.Arrays.copyOf(m.getVerticesX(), vc), java.util.Arrays.copyOf(m.getVerticesY(), vc),
+			java.util.Arrays.copyOf(m.getVerticesZ(), vc), tr == null ? null : java.util.Arrays.copyOf(tr, fc),
+			"G" + g.getId() + "#" + fc + ":" + vc + ":" + hash);
+		if (gfxPoses.size() >= GFX_POSES_MOST)
+		{
+			gfxPoses.clear();
+		}
+		gfxPoses.put(k, p);
+		return p;
+	}
+
 	private Shape shape(String key, int kind, Model m, int fc)
 	{
 		EncounterMoment.Mesh mesh = new EncounterMoment.Mesh();
@@ -917,7 +1151,10 @@ final class EncounterScene
 		noteBase(wv);
 		Scene scene = wv.getScene();
 		Tile[][][] tiles = scene.getTiles();
-		int[][][] heights = scene.getTileHeights();
+		// (the world view's heights, the plain scene's size as the tiles are: the Scene's own are the extended scene's, 40
+		// tiles further each way, so every painted tile took the height of the one 40 west and south of it, a ground
+		// floating under the real one in any moment off flat ground; 11/22/2026, ur_neat's Chambers of Xeric)
+		int[][][] heights = wv.getTileHeights();
 		int plane = wv.getPlane();
 		LocalPoint mine = me.getLocalLocation();
 		int cx = mine.getSceneX(), cy = mine.getSceneY(), r = EncounterMoment.REACH + 2;
@@ -933,52 +1170,53 @@ final class EncounterScene
 					{
 						continue;
 					}
-					SceneTilePaint paint = tile.getSceneTilePaint();
-					if (paint != null)
+					// (its floor at its render level's heights, and under a bridge the tile below it too, as RuneLite's GPU
+					// plugin draws them (SceneUploader's uploadZoneTile): a bridged tile is the level above moved down, its
+					// heights that level's, and the floor seen there is often the one below, which wasn't drawn at all; 11/25/2026,
+					// fastlars's Leviathan: the raised rock round the player a hole, the player's tile one of those)
+					floor(out, tile, x, y, heights);
+					objects(out, tile);
+					// (and the bridge's lower tile's objects: the client draws the tile it hangs under the bridge whole, its
+					// objects not in the scene's tiles at all; the Nylocas room's web, the Leviathan's plateau; as the
+					// recording writes them since 11/26/2026, Encounters' "below")
+					if (tile.getBridge() != null)
 					{
-						EncounterMoment.Mesh m = paint(paint, x, y, heights[z]);
-						if (m != null)
-						{
-							out.add(m);
-						}
-					}
-					SceneTileModel tm = tile.getSceneTileModel();
-					if (tm != null)
-					{
-						EncounterMoment.Mesh m = tileModel(tm, x, y);
-						if (m != null)
-						{
-							out.add(m);
-						}
-					}
-					WallObject w = tile.getWallObject();
-					if (w != null)
-					{
-						scenery(out, w.getRenderable1(), w.getX(), w.getY(), w.getZ(), 0);
-						scenery(out, w.getRenderable2(), w.getX(), w.getY(), w.getZ(), 0);
-					}
-					DecorativeObject d = tile.getDecorativeObject();
-					if (d != null)
-					{
-						scenery(out, d.getRenderable(), d.getX() + d.getXOffset(), d.getY() + d.getYOffset(), d.getZ(), 0);
-						scenery(out, d.getRenderable2(), d.getX() + d.getXOffset2(), d.getY() + d.getYOffset2(), d.getZ(), 0);
-					}
-					GroundObject g = tile.getGroundObject();
-					if (g != null)
-					{
-						scenery(out, g.getRenderable(), g.getX(), g.getY(), g.getZ(), 0);
-					}
-					for (GameObject o : tile.getGameObjects())
-					{
-						if (o != null && tile.getSceneLocation().equals(o.getSceneMinLocation()))
-						{
-							scenery(out, o.getRenderable(), o.getX(), o.getY(), o.getZ(), o.getModelOrientation());
-						}
+						floor(out, tile.getBridge(), x, y, heights);
+						objects(out, tile.getBridge());
 					}
 				}
 			}
 		}
 		return out.isEmpty() ? null : new Still(out, epoch, tick, plane, System.nanoTime() - t0);
+	}
+
+	/** A tile's still objects: its walls, wall decorations, ground object and the game objects whose corner it is. */
+	private void objects(List<EncounterMoment.Mesh> out, Tile tile)
+	{
+		WallObject w = tile.getWallObject();
+		if (w != null)
+		{
+			scenery(out, w.getRenderable1(), w.getX(), w.getY(), w.getZ(), 0);
+			scenery(out, w.getRenderable2(), w.getX(), w.getY(), w.getZ(), 0);
+		}
+		DecorativeObject d = tile.getDecorativeObject();
+		if (d != null)
+		{
+			scenery(out, d.getRenderable(), d.getX() + d.getXOffset(), d.getY() + d.getYOffset(), d.getZ(), 0);
+			scenery(out, d.getRenderable2(), d.getX() + d.getXOffset2(), d.getY() + d.getYOffset2(), d.getZ(), 0);
+		}
+		GroundObject g = tile.getGroundObject();
+		if (g != null)
+		{
+			scenery(out, g.getRenderable(), g.getX(), g.getY(), g.getZ(), 0);
+		}
+		for (GameObject o : tile.getGameObjects())
+		{
+			if (o != null && tile.getSceneLocation().equals(o.getSceneMinLocation()))
+			{
+				scenery(out, o.getRenderable(), o.getX(), o.getY(), o.getZ(), o.getModelOrientation());
+			}
+		}
 	}
 
 	/** A still object's model (an animated one is a frame's, not the still scene's), placed as the scene draws it. */
@@ -1050,6 +1288,30 @@ final class EncounterScene
 
 	/** A tile's paint: two faces over its four corners (north-east, north-west, south-east; south-west, south-east,
 	 *  north-west), each corner its own lit colour; none where the client draws none (12345678). */
+	/** A tile's floor, its paint or its model, at its render level's heights (the client's and the GPU plugin's way). */
+	private void floor(List<EncounterMoment.Mesh> out, Tile tile, int x, int y, int[][][] heights)
+	{
+		SceneTilePaint paint = tile.getSceneTilePaint();
+		if (paint != null)
+		{
+			int level = Math.max(0, Math.min(heights.length - 1, tile.getRenderLevel()));
+			EncounterMoment.Mesh m = paint(paint, x, y, heights[level]);
+			if (m != null)
+			{
+				out.add(m);
+			}
+		}
+		SceneTileModel tm = tile.getSceneTileModel();
+		if (tm != null)
+		{
+			EncounterMoment.Mesh m = tileModel(tm, x, y);
+			if (m != null)
+			{
+				out.add(m);
+			}
+		}
+	}
+
 	private EncounterMoment.Mesh paint(SceneTilePaint p, int x, int y, int[][] heights)
 	{
 		if (p.getNeColor() == 12345678 || x + 1 >= heights.length || y + 1 >= heights[x].length)
@@ -1285,13 +1547,18 @@ final class EncounterScene
 				kept.add(f);
 			}
 		}
-		// (the still scene: the anchor's own, else any taken on the same map, else the map now if it's still that one)
+		// (the still scene: the anchor's own, else any taken on the same map, else the map now if it's still that one, else
+		// the one kept as the fight went on, if it's that map's: a teleport out after the last hit, 11/26/2026)
 		Still own = t.lootTick >= 0 ? stillLoot : t.fallTick >= 0 && "the fall".equals(t.why) ? stillFall
 			: t.killTick >= 0 ? stillKill : "the pet".equals(t.why) ? stillPet : null;
 		Still st = pickStill(map, own, stillLoot, stillFall, stillKill, stillPet);
 		if (st == null && map == epoch)
 		{
 			st = takeStill();
+		}
+		if (st == null)
+		{
+			st = pickStill(map, null, stillKept);
 		}
 		if (st == null || st.epoch != map)
 		{
@@ -1435,64 +1702,200 @@ final class EncounterScene
 
 	/** The moment's file, made from what was taken (the moment thread). meta's fight, foes, label and at are the
 	 *  recorder's; the rest is worked out here. Returns the gzipped file, at most EncounterMoment.MOST. */
+	/**
+	 * (11/23/2026, SaluteCFlagg's Doom of Mokhaiotl delves: eight of ten went up with "it couldn't be made: Java heap
+	 * space") The most the moving models' tracks may hold while a moment's built, in bytes: TRACK_BUDGET, fixed. It was a
+	 * third of what the client's Java had free, read through java.lang.management, which the Hub forbids (rsbfox on
+	 * runelite/plugin-hub#21195), as it does Runtime's; so a budget that fits in a client's default memory beside the
+	 * game's own share and the frames kept: 32 MB, as the file's raw copy is about as big again while it's written
+	 * (checked at 768 MB with 300 MB held elsewhere and 20 to 60 large models: each made; 64 MB ran out at 30). An
+	 * ordinary fight's tracks are far under it (the Giant Mole's 12.8 MB, a local world crowd of 120 NPCs 10.5 MB).
+	 * A moment's tracks had been made whole, every model at 25 frames a second, and only then made smaller (fit): a
+	 * delve's models over a stretch came to hundreds of MB beside the frames kept, and with the game's own share of the
+	 * client's memory there wasn't that. Past the budget, the frames are taken further apart before the tracks are made,
+	 * then each model's dots made fewer (fit's own two steps, "thin" and "sparse", taken first), so it never holds more;
+	 * a moment that fits in what's free is made exactly as before (the tracks compress some fifty times over, so most
+	 * that were too big to hold were never too big for the file).
+	 */
+	static long trackBudget()
+	{
+		return TRACK_BUDGET;
+	}
+
+	/** the most a moment's tracks hold while it's built */
+	static final long TRACK_BUDGET = 32L << 20;
+	/** the furthest apart a moment's frames are taken for its tracks' sake: 8 times (a frame every 16 cycles, 3 a second) */
+	static final int SPACING_MOST = 8;
+
+	/** The frames a moment's stretch is made of, at {@code cyc} cycles apart: each the newest taken at or before its
+	 *  cycle; and each shape's runs of frames it's in, unbroken (one gone and back is a new run): {shape, first frame,
+	 *  poses}, in order. */
+	static final class Spaced
+	{
+		final int cyc, count;
+		final Frame[] at;
+		final List<Object[]> runs = new ArrayList<>();
+
+		Spaced(List<Frame> fr, int c0, int c1, int cyc)
+		{
+			this.cyc = cyc;
+			count = Math.max(1, Math.min(600 / (cyc / CYCLES), (c1 - c0) / cyc + 1));
+			at = new Frame[count];
+			for (int k = 0, q = 0; k < count; k++)
+			{
+				int want = c0 + k * cyc;
+				while (q + 1 < fr.size() && fr.get(q + 1).cycle <= want)
+				{
+					q++;
+				}
+				at[k] = fr.get(q);
+			}
+			Map<Shape, int[]> open = new IdentityHashMap<>();
+			Map<Shape, List<EncounterMoment.Pose>> poses = new IdentityHashMap<>();
+			for (int k = 0; k < count; k++)
+			{
+				Map<Shape, Sample> here = new IdentityHashMap<>();
+				for (Sample s : at[k].samples)
+				{
+					here.putIfAbsent(s.shape, s);
+				}
+				for (Map.Entry<Shape, Sample> en : here.entrySet())
+				{
+					Shape s = en.getKey();
+					if (!open.containsKey(s))
+					{
+						open.put(s, new int[]{k});
+						poses.put(s, new ArrayList<>());
+					}
+					poses.get(s).add(pose(en.getValue()));
+				}
+				for (Shape s : new ArrayList<>(open.keySet()))
+				{
+					if (!here.containsKey(s))
+					{
+						runs.add(new Object[]{s, open.remove(s)[0], poses.remove(s)});
+					}
+				}
+			}
+			for (Shape s : open.keySet())
+			{
+				runs.add(new Object[]{s, open.get(s)[0], poses.get(s)});
+			}
+			runs.sort((p, q) -> Integer.compare((Integer) p[1], (Integer) q[1]));
+		}
+
+		/** about what its tracks would hold (bytes): each run's dots (Builder.dotsAbout) times its frames, 6 bytes a dot
+		 *  a frame and a bit of each for whether it shows */
+		@SuppressWarnings("unchecked")
+		long trackBytes(EncounterMoment.Builder b)
+		{
+			long sum = 0;
+			for (Object[] r : runs)
+			{
+				Shape s = (Shape) r[0];
+				List<EncounterMoment.Pose> ps = (List<EncounterMoment.Pose>) r[2];
+				long n = b.dotsAbout(s.mesh, s.kind, ps);
+				sum += n * ps.size() * 6 + ((n + 7) >> 3) * ps.size();
+			}
+			return sum;
+		}
+	}
+
 	static byte[] build(Taken t, Map<String, Object> base, int seed) throws java.io.IOException
+	{
+		return buildSmaller(t, base, seed, null);
+	}
+
+	/**
+	 * (11/26/2026; Vaerric's two Fractured Archive raids went up with "it couldn't be made: Java heap space", the same
+	 * raids his teammate's client made moments of: a raid's chest at the end, its buffer full at 64 MB and its file some
+	 * 30 MB before it's packed) The tries a moment is made in, each smaller than the last, so a client short of memory
+	 * gets a smaller moment rather than none: as ever; the tracks an eighth of the budget and the still scene half its
+	 * dots; the anchor's frame alone (its models standing still) with a quarter of the dots. A try that runs out of memory
+	 * lets go of all it made, and the next begins.
+	 */
+	static final long[] TRY_BUDGET = {TRACK_BUDGET, TRACK_BUDGET / 8, TRACK_BUDGET / 8};
+	static final int[] TRY_POINTS = {EncounterMoment.POINTS, EncounterMoment.POINTS / 2, EncounterMoment.POINTS / 4};
+
+	/** The moment, made smaller each time the client's memory runs out (TRY_BUDGET); {@code outOfMemory}, for the
+	 *  tests, the tries that run out as if it had (null: none). Throws the last try's OutOfMemoryError. */
+	static byte[] buildSmaller(Taken t, Map<String, Object> base, int seed, java.util.function.IntPredicate outOfMemory)
+		throws java.io.IOException
+	{
+		OutOfMemoryError last = null;
+		for (int k = 0; k < TRY_BUDGET.length; k++)
+		{
+			try
+			{
+				if (outOfMemory != null && outOfMemory.test(k))
+				{
+					throw new OutOfMemoryError("Java heap space");
+				}
+				t.smaller = k;
+				return build(t, base, seed, TRY_BUDGET[k], TRY_POINTS[k], k == TRY_BUDGET.length - 1);
+			}
+			catch (OutOfMemoryError e)
+			{
+				last = e;
+				org.slf4j.LoggerFactory.getLogger(EncounterScene.class).info("outside: a moment ran out of memory ({}); made smaller", k);
+			}
+		}
+		throw last;
+	}
+
+	/** The moment, its tracks holding about {@code budget} bytes at most while it's built (trackBudget). */
+	static byte[] build(Taken t, Map<String, Object> base, int seed, long budget) throws java.io.IOException
+	{
+		return build(t, base, seed, budget, EncounterMoment.POINTS, false);
+	}
+
+	/** The same, its still scene {@code points} dots, and with {@code one} only the anchor's frame (no motion). */
+	static byte[] build(Taken t, Map<String, Object> base, int seed, long budget, int points, boolean one) throws java.io.IOException
 	{
 		List<Frame> fr = t.frames;
 		// the frames on the moment's clock: frame k at cycle c0 + 2k, each the newest taken at or before it
 		int c0 = cycleAt(t.clock, t.from, fr), c1 = cycleAt(t.clock, t.to + 1, fr) - 1;
 		c0 = Math.max(c0, fr.get(0).cycle);
 		c1 = Math.min(Math.max(c1, c0), fr.get(fr.size() - 1).cycle);
-		int count = Math.max(1, Math.min(600, (c1 - c0) / CYCLES + 1));
-		Frame[] at = new Frame[count];
-		for (int k = 0, q = 0; k < count; k++)
+		if (one)
 		{
-			int want = c0 + k * CYCLES;
-			while (q + 1 < fr.size() && fr.get(q + 1).cycle <= want)
-			{
-				q++;
-			}
-			at[k] = fr.get(q);
+			// (the anchor's frame alone: one frame, at the anchor's cycle)
+			c0 = c1 = Math.max(c0, Math.min(c1, cycleAt(t.clock, t.anchor, fr)));
 		}
-		int ka = frameOf(cycleAt(t.clock, t.anchor, fr), c0, count);
-		Frame anchor = at[ka];
+		Spaced sp = new Spaced(fr, c0, c1, CYCLES);
+		int ka = frameOf(cycleAt(t.clock, t.anchor, fr), c0, sp.count, sp.cyc);
+		Frame anchor = sp.at[ka];
 		// the origin: the camera's followed point at the anchor, on the ground under it
 		double ox = anchor.fx, oz = -anchor.fy, oy = -anchor.ground;
 		EncounterMoment.Builder b = new EncounterMoment.Builder(ox, oy, oz, id -> t.textures.get(id), seed);
-		b.still(t.still, EncounterMoment.POINTS);
-		// the tracks: each shape's run of frames it's in, unbroken (one gone and back is a new run)
-		Map<Shape, int[]> open = new IdentityHashMap<>();
-		Map<Shape, List<EncounterMoment.Pose>> poses = new IdentityHashMap<>();
-		List<Object[]> runs = new ArrayList<>();
-		for (int k = 0; k < count; k++)
+		b.still(t.still, points);
+		// (11/23/2026) the tracks no bigger than the budget: the frames taken further apart till they fit (trackBudget)
+		long held = sp.trackBytes(b);
+		t.trackBytes = held;
+		while (held > budget && sp.cyc < CYCLES * SPACING_MOST && sp.count > 1)
 		{
-			Map<Shape, Sample> here = new IdentityHashMap<>();
-			for (Sample s : at[k].samples)
+			sp = new Spaced(fr, c0, c1, sp.cyc * 2);
+			held = sp.trackBytes(b);
+		}
+		// (and past the farthest apart, each model's dots fewer, in proportion, as fit's "sparse": 200 a model at the least)
+		if (held > budget)
+		{
+			for (int k = 0; k < 6 && held > budget && b.trackMost > 200; k++)
 			{
-				here.putIfAbsent(s.shape, s);
-			}
-			for (Map.Entry<Shape, Sample> en : here.entrySet())
-			{
-				Shape s = en.getKey();
-				if (!open.containsKey(s))
-				{
-					open.put(s, new int[]{k});
-					poses.put(s, new ArrayList<>());
-				}
-				poses.get(s).add(pose(en.getValue()));
-			}
-			for (Shape s : new ArrayList<>(open.keySet()))
-			{
-				if (!here.containsKey(s))
-				{
-					runs.add(new Object[]{s, open.remove(s)[0], poses.remove(s)});
-				}
+				b.trackMost = (int) Math.max(200, Math.floor(b.trackMost * (double) budget / held * 0.95));
+				held = sp.trackBytes(b);
 			}
 		}
-		for (Shape s : open.keySet())
+		t.trackBytesBuilt = held;
+		t.trackMost = b.trackMost;
+		t.spacing = sp.cyc / CYCLES;
+		if (sp.cyc != CYCLES)
 		{
-			runs.add(new Object[]{s, open.get(s)[0], poses.get(s)});
+			ka = frameOf(cycleAt(t.clock, t.anchor, fr), c0, sp.count, sp.cyc);
 		}
-		runs.sort((p, q) -> Integer.compare((Integer) p[1], (Integer) q[1]));
+		final int count = sp.count, cyc = sp.cyc;
+		final Frame[] at = sp.at;
+		List<Object[]> runs = sp.runs;
 		for (Object[] r : runs)
 		{
 			Shape s = (Shape) r[0];
@@ -1501,8 +1904,8 @@ final class EncounterScene
 			EncounterMoment.Mesh m = s.mesh;
 			if (m.tex != null && m.uv == null && !ps.isEmpty())
 			{
-				EncounterMoment.Pose p0 = ps.get(0);
-				m.uv = EncounterMoment.uvs(p0.x, p0.y, p0.z, m.fa, m.fb, m.fc, m.tex, s.texFaces, s.tp, s.tm, s.tn);
+				float[][] p0 = ps.get(0).floats();
+				m.uv = EncounterMoment.uvs(p0[0], p0[1], p0[2], m.fa, m.fb, m.fc, m.tex, s.texFaces, s.tp, s.tm, s.tn);
 			}
 			b.track(m, s.kind, (Integer) r[1], ps);
 		}
@@ -1600,7 +2003,7 @@ final class EncounterScene
 		meta.put("frame", (double) ka);
 		Map<String, Object> frames = new LinkedHashMap<>();
 		frames.put("count", (double) count);
-		frames.put("cycles", (double) CYCLES);
+		frames.put("cycles", (double) cyc);
 		frames.put("tick0", Math.round(tickAt(t.clock, c0) * 1000) / 1000.0);
 		frames.put("cycle0", (double) c0);
 		meta.put("frames", frames);
@@ -1613,7 +2016,7 @@ final class EncounterScene
 		{
 			Map<String, Object> kill = new LinkedHashMap<>();
 			kill.put("tick", (double) t.killTick);
-			kill.put("frame", (double) frameOf(cycleAt(t.clock, t.killTick, fr), c0, count));
+			kill.put("frame", (double) frameOf(cycleAt(t.clock, t.killTick, fr), c0, count, cyc));
 			kill.put("npc", t.npc);
 			meta.put("kill", kill);
 		}
@@ -1625,7 +2028,7 @@ final class EncounterScene
 		{
 			Map<String, Object> fall = new LinkedHashMap<>();
 			fall.put("tick", (double) t.fallTick);
-			fall.put("frame", (double) frameOf(cycleAt(t.clock, t.fallTick, fr), c0, count));
+			fall.put("frame", (double) frameOf(cycleAt(t.clock, t.fallTick, fr), c0, count, cyc));
 			fall.put("npc", t.npc);
 			meta.put("fall", fall);
 		}
@@ -1637,7 +2040,7 @@ final class EncounterScene
 		{
 			Map<String, Object> drop = new LinkedHashMap<>();
 			drop.put("tick", (double) t.dropTick);
-			drop.put("frame", (double) frameOf(cycleAt(t.clock, t.dropTick, fr), c0, count));
+			drop.put("frame", (double) frameOf(cycleAt(t.clock, t.dropTick, fr), c0, count, cyc));
 			meta.put("drop", drop);
 		}
 		else
@@ -1649,7 +2052,7 @@ final class EncounterScene
 		byte[] picture = null;
 		if (t.lootTick >= 0 && w != null)
 		{
-			int lf = frameOf(cycleAt(t.clock, t.lootTick, fr), c0, count);
+			int lf = frameOf(cycleAt(t.clock, t.lootTick, fr), c0, count, cyc);
 			Map<String, Object> chest = new LinkedHashMap<>();
 			chest.put("tick", (double) t.lootTick);
 			chest.put("frame", (double) lf);
@@ -1664,7 +2067,7 @@ final class EncounterScene
 		// (a corpse destroyed has no window: nothing came; round four)
 		if (t.lootTick >= 0 && w != null && !"destroyed".equals(w.kind))
 		{
-			int lf = frameOf(cycleAt(t.clock, t.lootTick, fr), c0, count);
+			int lf = frameOf(cycleAt(t.clock, t.lootTick, fr), c0, count, cyc);
 			Map<String, Object> win = new LinkedHashMap<>();
 			win.put("kind", w.kind);
 			win.put("source", w.source);
@@ -1706,9 +2109,9 @@ final class EncounterScene
 		{
 			Map<String, Object> pet = new LinkedHashMap<>();
 			pet.put("tick", (double) t.petTick);
-			pet.put("frame", (double) frameOf(cycleAt(t.clock, t.petTick, fr), c0, count));
+			pet.put("frame", (double) frameOf(cycleAt(t.clock, t.petTick, fr), c0, count, cyc));
 			pet.put("seen", t.petSeenTick >= 0 ? (Object) (double) t.petSeenTick : null);
-			pet.put("seenFrame", t.petSeenTick >= 0 ? (Object) (double) frameOf(cycleAt(t.clock, t.petSeenTick, fr), c0, count) : null);
+			pet.put("seenFrame", t.petSeenTick >= 0 ? (Object) (double) frameOf(cycleAt(t.clock, t.petSeenTick, fr), c0, count, cyc) : null);
 			pet.put("kind", t.petKind);
 			pet.put("name", t.petName);
 			pet.put("npc", t.petNpc >= 0 ? (Object) (double) t.petNpc : null);
@@ -1752,6 +2155,11 @@ final class EncounterScene
 		cost.put("frames", (double) fr.size());
 		cost.put("framesTaken", (double) t.framesTaken);
 		cost.put("frameMs", t.framesTaken == 0 ? 0.0 : Math.round(t.clientNanos / 1e4 / t.framesTaken) / 100.0);
+		if (t.smaller > 0)
+		{
+			// (made smaller for the client's memory: buildSmaller's try, 11/26/2026)
+			cost.put("smaller", (double) t.smaller);
+		}
 		meta.put("taken", cost);
 		EncounterMoment.Moment m = b.moment(meta, count);
 		m.picture = picture;
@@ -1759,17 +2167,10 @@ final class EncounterScene
 		return EncounterMoment.fit(m, EncounterMoment.MOST, null);
 	}
 
+	// (11/23/2026: the frame's own corners, not a float copy of them: Pose reads them where they are)
 	private static EncounterMoment.Pose pose(Sample s)
 	{
-		int n = s.xyz.length / 3;
-		float[] x = new float[n], y = new float[n], z = new float[n];
-		for (int v = 0; v < n; v++)
-		{
-			x[v] = s.xyz[v * 3];
-			y[v] = s.xyz[v * 3 + 1];
-			z[v] = s.xyz[v * 3 + 2];
-		}
-		return new EncounterMoment.Pose(x, y, z, s.alpha);
+		return new EncounterMoment.Pose(s.xyz(), s.alpha);
 	}
 
 	/** The cycle a tick of the recording began on (from the ticks seen; else the first frame of that tick). */
@@ -1824,7 +2225,13 @@ final class EncounterScene
 
 	static int frameOf(int cycle, int c0, int count)
 	{
-		return Math.max(0, Math.min(count - 1, Math.round((cycle - c0) / (float) CYCLES)));
+		return frameOf(cycle, c0, count, CYCLES);
+	}
+
+	/** (11/23/2026) the same, its frames {@code cyc} cycles apart */
+	static int frameOf(int cycle, int c0, int count, int cyc)
+	{
+		return Math.max(0, Math.min(count - 1, Math.round((cycle - c0) / (float) cyc)));
 	}
 
 	/** The Ground Items plugin's colour for a value (its defaults' tiers). */

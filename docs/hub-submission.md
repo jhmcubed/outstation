@@ -15,11 +15,13 @@ for RuneLite's event bus: "Update 5", below). So before any commit= goes on the 
    after. It fails on update 4 as merged. GitHub runs it on every pull request here too (tests.yml, the plugin job).
 3. Tested in the game (11/19/2026, rsbfox on update 5: "Please don't submit code to the Hub without testing it
    in-game", with `-ea`, which turns on RuneLite's assertions, such as a game method called off the client thread:
-   off in release, so the same mistakes are errors for players). Jace runs the exact commit, `py run.py client` in a
-   checkout of jhmcubed/outside-plugin at it (run.py starts RuneLite with `-ea`), logs in, and tries each change from
-   a list Claude writes (what to press, what should happen, what the client log mustn't show); a cloud session can't
-   log in to the game, so this step is his.
-4. Only then the commit= on jhmcubed/plugin-hub's branch, once he says it works.
+   off in release, so the same mistakes are errors for players). Since 11/24/2026 (Jace: "run the test for me unless
+   it is necessary that i do it in the real game") Claude runs the list in the local world (ghillie's
+   `tools/local-world`: the exact commit in its RuneLite with `-ea`, the stages, `world.py`), and Jace only what needs
+   the real game (his account, the live servers, other players, what the local world can't stage), with the exact
+   commit, `py run.py client` in a checkout of jhmcubed/outside-plugin at it (run.py starts RuneLite with `-ea`), from a
+   list Claude writes (what to press, what should happen, what the client log mustn't show).
+4. Only then the commit= on jhmcubed/plugin-hub's branch, once he says to send it.
 
 Keep an update small: a fix alone goes on its own, and a new feature waits for the next update once one is in review
 (update 4 grew from size-s to size-m while it waited, and took 18 hours to merge).
@@ -243,6 +245,9 @@ Jace (11/21/2026): "include it in update 6 along with our other changes". Encoun
 ```
 warning=This plugin submits your gear, stats, quests, diaries, slayer task, what you're doing (as Discord shows it), your account hash and your IP address to a 3rd-party server when you press Update my page, and hourly; and each boss fight it records as it ends (with a moment of its scene), other players' names taken out, unless you switch that off. Your Outside page shows them publicly.
 ```
+
+(Not used, and never to be: the reviewer's warning from the first update stays for good, "covering you for current and
+future uses" ("The first update, merged", above); an update changes only `commit=`.)
 
 The order: nothing on the relay or the page changes for it (the routes are the relay's own since 11/20/2026); the relay's `FIGHTS` switch stays Jace's call, and until it's on the tab says encounters aren't taken yet and keeps them on the computer.
 
@@ -527,3 +532,789 @@ arrange.js, hero.js and theme.js for the first time; then this update.
 8. **The client closing mid-recording:** start one, close RuneLite's window: it closes as before (a second or so), and the next start lists that recording, ended "client closed".
 9. **Edit my page** (once the relay and outside.wiki have it): in the side tab, press **Edit my page** beside Open my page: the line under it says it's opened, and your browser opens your page with **arrange this file** under your name and a box for your theme song in the right margin (or the ✼ tab at the bottom right in a narrow window). Move a section (drag its bar, or its arrows), hide one with its eye, pull a panel at the top wider, press **done**: it says it's kept. Paste a YouTube, SoundCloud or Spotify link in the theme's box and press **set**. Then open your page in a private window (or another browser): it's arranged as you left it, the hidden section gone, your song in the margin to press, and no arrange button or link box. Press **as it was** in the first window: everything goes back for everyone. Twelve hours later the link stops working (the page says so); Edit my page again makes a new one. (Since round nine, 11/21/2026, Edit my page opens the page with the register's owner link, the same as the register's own button, now also called Edit my page: the encounters' moments and the register work from it too.)
 10. **A raid, whole** (round eight): enter the Fractured Archive: a recording starts in the Archive Guardian's room (the lime line, nothing pressed). Stay at the Nexus between bosses as long as you like (the shop): it goes on. If you die, it goes on through the spectating and the next rooms. It ends as you leave the chest room ("completed"), or a few seconds after the raid's failed ("failed"). On your page it's one encounter, its moment the chest's opening, else your last fall in the arena you fell in, with no other place in it.
+
+### Update 6: what to try in the game (11/22/2026)
+
+The cut: jhmcubed/outside-plugin at e6da89f (`hub_cut.py --check` matches; it was 9e24eaf before goal reordering and the delve levels lost came out, 11/22/2026). Its `gradle test`, `hub_check.py` and
+`start_check.py` passed on 11/22/2026 ("Plugin OutsidePlugin is now running", nothing of its own failing after). Jace's
+part, `py run.py client` in outside-plugin at that commit (RuneLite with `-ea`), logged in, `.runelite\logs\client.log`
+open: nothing naming `wiki.outside` failing, and no "must be called on client thread", all the way through.
+
+1. **It starts:** the side tab opens with its tabs; nothing in the log at login.
+2. **The key kept:** the Page tab shows "Your page's key"; Copy my station key copies it.
+3. **More than one goal:** Add a goal item, pick one; add a second; change which is shown; ✕ one. outside.wiki/sburb
+   follows within seconds (the shown one turning, the rest listed). "No 3D model": the page shows its picture only.
+4. **Encounters:** Record my encounters on; kill a boss: it ends on the kill, is in the Encounters tab, goes up by
+   itself, and is on the page with its moment within about a minute. In its row: keep for good, feature, take down
+   (the page follows). Record now and Stop by hand. If it comes easily, a raid or a delve: one encounter start to finish,
+   a death not splitting it. A chest's loot window in the moment as drawn.
+5. **Edit my page:** opens the page as its owner: arrange, the theme, even the columns, right-click on encounters.
+6. **The delve levels a death lost** (only if he's doing Doom): a death mid-delve, the board's count beside the boss
+   the levels done.
+
+Then: the warning with recorded fights (above) on the fork's file, the commit= there, and once merged the page's
+`ON_THE_HUB.goals` on and the revision log's entry for the plugin.
+
+## A fix: a corpse's loot (built 11/25/2026, not sent)
+
+Jace, of BigSneezi's Araxxor tiles: "not sure why dragonwarhammer is showing up as his loot, that is one of the
+weapons he is using". Read from his twenty recordings (the relay's), two faults in `Encounters.corpseLoot`, there since
+round three:
+
+- **The last fight's click.** The click on a corpse (`clickedTick`, `clickedKind`...) was kept from one recording to the
+  next, while each recording's tick count starts again at 0. So in the next fight, any change to the inventory up to six
+  ticks before the last click's tick (a potion drunk) passed `whole() - clickedTick > CORPSE_TAKE` (negative) and was
+  taken for the corpse's loot: everything the inventory had gained since the recording began (the warhammer and
+  defender switched in after his opening special attack, a lower dose), and "corpse" was then looted, so the real
+  loot a few ticks later went unkept. 7 of his 19 fights. Now: the click is cleared with a new encounter, and
+  `clickedWithin(n)` refuses a click from the future (the Gauntlet's chest and the loot line's place too).
+- **A dose drunk.** The first change after the click was taken whole, so a dose drunk or a pie eaten as the corpse was
+  clicked was the loot (a Prayer potion(3) alone, where the corpse gave Rune platelegs × 2). Now `lootGained`: each
+  change against the one before, less what the worn equipment lost over it and any item the change used up in another
+  form (the same name less its dose or "Half a"); the first change with something left is the loot.
+
+The page puts the recordings already up right from their own lines (ghillie's `replay/3d/moment.js`, `corpseCheck`), so
+this is for the recordings to come. Checks: `gradle test` (208, `EncountersTest.aCorpsesLootIsWhatCame` new),
+`hub_check.py` passed. Not yet: the cut, `start_check.py`, the local world's Araxxor (or a boss with a corpse) killed
+twice in a row with a potion drunk before the second harvest, and Jace's word. A fix on its own: it goes after update 7,
+alone or with update 8 as Jace says.
+
+## Fixes: the ground under bridges, graphics not started yet, a moment for every fight (built 11/26/2026, not sent)
+
+From Jace's list of what looked wrong on outside.wiki (ghillie's claude/outstation-log.md, "The encounter viewer's
+fixes from Jace's list" and "The encounter viewer, round two"). Three fixes; the page puts the recordings already up
+right where it can (the ground under bridges from the instance's templates; the rest is for the recordings to come).
+
+- **The ground under a bridge** (`Encounters`, the scene's scan; `objectBelow`). Where the tile on plane 1 is a bridge,
+  the client moves that column down a plane and hangs plane 0's own tile under it (`Tile.getBridge()`); the scan read
+  only `tiles[plane][x][y]`, so none of that tile's objects were recorded: the Theatre of Blood's Nylocas room lost its
+  web (the floor went black), the Leviathan's arena its cracked plateau and its edge walls. Now each is written with
+  `"below": true` and `pl` 0.
+- **A graphic before its start** (`EncounterScene`). A moment kept every graphic object, started or not; the client
+  draws one only from its start cycle. Yama's fire wave is 514 tile graphics sent in one tick, each starting up to 735
+  cycles later, and the whole wave was in his moment at once ("flames covering the entire arena").
+- **A moment for every fight** (`EncounterScene`, `EncounterShelf`). Five of the relay's fights had none: vaerric's two
+  Fractured Archive raids ("Java heap space": a raid chest's moment is 26-33 MB before it's packed), a Nex fight he and
+  SendTherapy both left by teleport with her alive ("the map it happened on was gone before its still scene was read"),
+  and don_danz's Phosani's Nightmare (no reason noted: the making never finished that session). Now: a still scene kept
+  while recording (every 5 ticks, or after 2 when you've moved 4 tiles; about 1 ms of the client thread) and used when
+  the map has gone; each try that runs out of memory starts a smaller one (tracks at an eighth of the budget and half
+  the still dots, then the anchor's frame alone at a quarter: `taken.smaller` says how many times); any Error on the
+  moment's thread caught and noted; the summary's follow-up always run so a failure never holds the send; and a
+  `momentDue` mark in index.json, so a moment RuneLite closed before says why on the next upload.
+
+Checks: `gradle test` 216, 0 failures (new: `EncounterMapsTest.aTeleportOutKeepsTheFightsGround` and
+`theKeptGroundIsReadEveryFewTicks`, `EncounterMemoryTest.aClientShortOfMemoryGetsASmallerMomentNotNone`,
+`EncounterQueueTest.aMomentNeverFinishedSaysWhyNextTime` and `aMomentsFailureNeverHoldsTheSend`). Not yet: the cut,
+`hub_check.py`, `start_check.py`, the local world, and Jace's word. To try in the game (the local world where it can):
+the Theatre of Blood's Nylocas room or the Leviathan recorded, its file's `obj` lines with `"below"` there; Yama's fire
+wave in a moment (only the band the game showed); teleport out of a boss with it alive (a "round this tick" moment on
+the boss's ground); stop a recording by hand and close RuneLite at once (the next upload gives the new reason); a raid
+chest (its moment still made, the frame time unchanged). README.hub.md's three new pictures (character.gif and replay.gif at
+50 fps, encounter-page.png) are pinned to outstation 4d3b3d7's plugin/assets for now; at the cut they can be pinned to
+the outside-plugin commit that carries them, as the others are.
+
+## Visits: the Corporeal Beast's teleport in and out as one trip (built 11/28/2026, for update 8; not cut yet)
+
+Jace: "the meta strategy for killing the Corporeal Beast is to teleport in, lower his defence, and then teleport out, and
+repeat this many times. As you can see from phas3r_im's page, he has many 15-20 second recordings doing just this
+strategy. How can we make it so these short trips don't spam someone's profile?", then "yes build the fix". Each dip was
+a recording of its own (phas3r_im: 15 of 11-38 ticks, each ended "left", Corp alive), and a page keeps its newest 20, so
+they pushed his older fights off it.
+
+- **The plugin** (`Encounters`): a recording at a boss's area outside an instance (`visitPlace`: the Corporeal Beast's
+  cave; not a raid, a delve or a run) that ends "left" keeps a trip open; the next at the same boss within ten minutes
+  (`VISIT_GAP_MS`, `visitJoins`) joins it, and so does the kill, which ends it as any trip ends. The first visit's header
+  was written before anyone knew, so its trip goes in its end line (`EncounterStrip` reads it there when the header has
+  none). The trip's id starts "visit" (`newVisitId`, 14 characters: the relay's 8 to 22 hold), so the page counts it in
+  visits. A visit's walk out isn't sent as a trip's tail. Nothing new is sent. Tests: `TripsTest` (three new); `gradle
+  test` 221, 0 failures.
+- **The relay** (`fights.ts`, `fightGroups`, deployed 11/28/2026): a trip, or a run of short visits (each under 100
+  ticks and survived, the next within ten minutes of its end, the run ended by the first that isn't one), counts once
+  against a page's 20 (`trimFights`), so dips never push a page's other fights off. Test: fights_test's "visits".
+- **The page** (ghillie's `replay/visits.js`, `fights.js`, `fight.js`): the same rule groups the recordings sent before
+  update 8 (no trip) into a trip of their own, so a run is one tile ("15 visits ✼ 2:56 ✼ left") played end to end on its
+  own page ("a trip ✼ 15 visits", each mark "visit n"). A fight kept for good stays its own tile, as in any trip.
+
+Cut into update 8 (11/28/2026, Jace: "yes start 1 and 2"): outside-plugin 41b2f8e, then the local world caught a fault
+of the first version: whether a recording was in an instance was asked as it ended, when the player had walked out, so
+every instance's walk out counted as a visit (mole d, vorkath a, b: the trip's end lost; c sent; e one recording). Now
+it's asked as it begins (`recInstance`); ca05744. The README's two animations as animated WebP (below): 6d74301.
+
+## Update 8 sent (11/30/2026): outside-plugin 650693ee9fd86fccd65ef049b19fb70c1bc8da5d
+
+Jace: "send it", on 650693e, after his own Mad Angel trips in the game (one trip tile, Kept for good with the
+page-only raid). The local world on it the same day: every stage PASS (14: the Mole a-d, Vorkath a-e, the raid, the
+Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plugin-hub 5d11c94, from the Hub's master
+9331ba7) names it; Jace opened runelite/plugin-hub#21592 (labels plugin change, size-l), watched every two hours. The relay that keeps trips and visits is already live (deployed
+11/26 and 11/28).
+
+**Merged 12/03/2026** (Jace: "update 8 is already merged as of an hour or two ago"), as sent: no outside-plugin commit
+follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
+outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
+
+## Update 9: the Encounters tab organized, `!outside`, the bolt pouch and the music cape's count (12/03/2026; outside-plugin 8080ad8, not sent)
+
+Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
+update 9 carries this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its own
+after the tab's, and (Jace, the same day) "yes include the bolt pouch too" and "yes add the music cape to update 9":
+
+- **The Encounters tab organized** (the `encounters` part, submitted since update 6): the tab's dropdown of views with
+  their counts, Recent (the newest 30, a trip one card), Kept for good (the featured first), Best times (by boss) and
+  Collection log; "best time on your page" and "new in your log: ..." on a card; the folder's size cap sparing a best's
+  and a log fight's recording as it spares a kept one's; a card for a fight the page keeps with no recording here, "on
+  your page only".
+- **`!outside`** (the `logcmd` part, in SUBMITTED since outstation 9f8f046): the chat command (`!outside`, `!outside
+  <page>`, `!outside missing <page>`, `!outside replay [boss]`, answered over the line in everyone's chat who has the
+  plugin, its switch "Answer !outside in the chat" on to begin with), and the recorder naming the slots a fight filled
+  and the kill count in its upload.
+- **The bolt pouch** (merged in from outstation's claude/bold-johnson-5cjgrr, a6cb7e4; 12/03/2026, Jace: "also add the
+  bolt pouch as a clickable item in the inventory", then "yes include the bolt pouch too"): in no cut part. The plugin
+  sends the pouch's four slots as `bolts` (docs/protocol.md), read from the game's varbits (`XBOWS_POUCH_SLOT1`–`4`,
+  `NUM1`–`4`) through the game's enum 336, as the pouch's own window does; under the "worn and carried" switch, as the
+  seed box and the barrel went (its description names it). The relay keeps it (deployed 12/03/2026). Hub review: a new
+  kind of data, so the pull request's text names it. Its page side (the pouch's window in the page's inventory) is on
+  outside-wiki's claude/bold-johnson-5cjgrr with that session's badges and supporter mark, not merged yet: until it
+  is, the relay keeps `bolts` and the page doesn't show them.
+- **The music cape's count** (12/03/2026: the badges session asked for it for the page's music badge; Jace: "yes add the
+  music cape to update 9"): in no cut part. The plugin sends `"music": [tracks unlocked, tracks the cape needs]`
+  (docs/protocol.md), its own switch "Music tracks" on to begin with (`Progress.readMusic`). Counted as the game's music
+  tab counts its "Unlocked: X / Y" (proc 9290 over the music table, `DBTableID.Music`, and `MUSICMULTI_1`–`28`), read
+  from the cache's scripts in the local world's revision 242, without the holiday tracks (the table's `holiday` 1 to 3,
+  the same 20 the wiki's Music cape page says the cape doesn't need; Museum Medley, `holiday` 4, counts). No script
+  run: the table read through RuneLite's DB API and the varps. The relay accepts and keeps it (`game.kept.music`; deployed
+  12/03/2026, 061c054f), and
+  the badge that reads it is that session's (outstation's claude/bold-johnson-5cjgrr, shipped 12/03/2026). Hub review: a
+  new kind of data, so the pull request's text names it.
+
+The relay for all four is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
+`?replay=`, the old best-with-kept switch answering 410), then the other session's deploys on top of it the same day,
+3be6a414 the bolt pouch (a6cb7e4), then 061c054f (`music` kept, a729aee). The cut is outside-plugin's
+`claude/serene-hypatia-c5iqt8` at **8080ad8** (23becf9, the tab and `!outside`; 82e45c5, the pouch; 9dc874c and 8080ad8,
+the music count and its fix), on update 8 as merged (650693e). The alts plan, numbered update 9
+before this, is now update 10 (below).
+
+**Before every update, done so far (12/03/2026):**
+
+1. The cut: `gradle test`, 190 tests, none failing; `hub_check.py` passed; `hub_cut.py --check` matches (the whole
+   plugin's 246, with the pouch and the music count). The relay's: `npm test`, `tsc`, and tests/protocol_test.py whole
+   (301).
+2. `start_check.py` on outside-plugin 23becf9, on 82e45c5, on 9dc874c and again on 8080ad8: passed ("Plugin OutsidePlugin is now running", nothing of its own failing).
+   In a cloud session Maven Central can answer Gradle 429: an init script in `~/.gradle/init.d/` for the run, `allprojects
+   { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }` (Google's mirror of
+   it), gets past it.
+3. The local world (ghillie's `tools/local-world`, RuneLite 1.13.7 with `-ea`; 23becf9, and 82e45c5 for the pouch):
+   - Every stage passes (14: the Mole a-d, Vorkath a-e, the raid, the Inferno, the Colosseum, corp, kbd).
+   - A Vorkath kill with "New item added to your collection log: Vorkath's head" sent after its count line: the line is
+     in the kill's recording, and the plugin's own strip (names, strip, summary, as EncounterShelf's upload does) makes
+     its meta `"slots":["Vorkath's head"],"kc":419`; the trip's walk out has neither.
+   - The tab: the dropdown lists Recent (15), Kept for good (0), Best times (0), Collection log (0) (offline, the page's
+     marks are none).
+   - `!outside` typed in the chat, online, as a name with no page: each line becomes "No Outside page for this name.
+     Make one in the Outside plugin's side tab." As "sburb" (the local world's own character of that name, its home
+     without a key, so only reads): `!outside` "Outside.wiki/sburb Collection log: 654/1,738"; `!outside nex` "Nex (1/8)
+     Nex KC: 236" with its item's icon; `!outside missing nex` the seven others' icons; `!outside replay` and `!outside
+     replay nex` "Nex 1:14, 3 hours ago Watch it: Outside.wiki/sburb"; `!outside replay zzz` "No replay of "zzz" on this
+     Outside page."
+   - The bolt pouch (82e45c5): its varbits set by RS Mod's `::varbit` (2473 58, 2469 1548, 2475 78, 2471 88, 2476 82,
+     2472 924), Show what's sent has `"bolts": [[21905, 1548], null, [21944, 88], [4740, 924]]`: dragon bolts, an empty
+     slot, ruby dragon bolts (e), and the bolt rack as the extra ammo.
+   - The music count (8080ad8): a new character's music tab said "Unlocked: 23 / 866", Show what's sent `"music": [23,
+     846]`. Adventure and Alone unlocked by `::varp 20` (bits 0 and 2) and Diango's Little Helpers, a Christmas track, by
+     `::varp 598` (bit 19): the tab 26 / 866, the plugin `[25, 846]`, the holiday track not counted. "Music tracks" off:
+     the window shows no `music` (it leaves every null out; the post itself, `Kit.wire`, sends `"music": null`). 9dc874c
+     before it sent `[846, 846]`: RuneLite gives the table's two-value `variable` a value at a time (tuple 0 the varp's
+     index, tuple 1 its bit), and read as a pair at 0 every track looked as if it had no varp, which the game counts
+     unlocked. 8080ad8 reads it as RuneLite gives it, and a test reads the table through a client answering that way.
+   - The client log: nothing of the plugin's failing.
+4. Jace in the real game (next).
+
+**When the game sends the collection log line for a drop** (12/03/2026, Jace: "the collection log is added when the item
+drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
+AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath kill had it there too.
+
+**What to try in the game (Jace, `Try the plugin.bat 8080ad8`):**
+
+1. The Encounters tab on your account: the four views and their counts match your page (Best times: the Mad Angel, Duke
+   Sucellus, the Fractured Archive as the page has them today).
+2. A boss you've a best for, beaten: the gold "best time on your page" moves to the new kill once the page's list is
+   read again (Refresh).
+3. A kill that adds a new slot to your collection log (the game's "Collection log - New addition notification" on):
+   its card says "new in your log: <item>" and it's under Collection log; `!outside <its boss>` says "at <n> kc" by that item with the kill's real
+   count; your page's tile says "new in the log: <item>" and the collection log's item on your page has its ▸.
+4. `!outside`, `!outside nex`, `!outside missing nex`, `!outside replay`, `!outside replay <boss>` and `!outside replay
+   zzz` in your chat: the lines as in the local world, from your page.
+5. Nothing else in the tab changed: record, keep, feature, take down, open on the page.
+6. Optional, with a friend who has the plugin: their `!outside` in a chat you share answers from their page, and a page
+   made friends only answers "This Outside page is friends only."
+7. The bolt pouch: put bolts in it (and extra ammo), press Update my page, then Show what's sent: `bolts` has them in
+   their slots. On your page the pouch shows in the inventory once outside-wiki's claude/bold-johnson-5cjgrr is live.
+8. The music tracks: Show what's sent has `"music": [<n>, <m>]`, the first your music tab's "Unlocked" less the holiday
+   tracks you have, the second its total less the 20 holiday tracks (846 in revision 242's table; more if tracks have
+   come since). Unlock a track (or have one unlocked by walking in), press Update my page, and the first goes up by one.
+   "Music tracks" off: Show what's sent has no `music` (the window leaves nulls out; the update sends `"music": null`,
+   which takes it off the page).
+9. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
+
+## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
+
+Jace, after his Mad Angel trip went up as one on 61df679: "would we be able to organize this section of the plugin a bit
+better? especially now with kills being grouped together as trips ... feel free to use your judgement". The
+Encounters tab's Recent encounters (`OutsidePanel.showFights`, `tripCard`, `part`):
+- **Kept for good (n)** first, folding (▾/▸), the featured one at its top, each its own card as before.
+- **Recent**, newest first: a trip of two or more one card, a lime edge down its left: the boss, "a trip · 28 Nov,
+  09:49", its kills (a visits' run: "N visits, the kill") · the whole time · how it ended (left, fell, going on); "on
+  your page ✓" (or "3 of 6 on your page") with **Open**, which opens the trip's page (`?trip=1`, the kills played end
+  to end; the hook `openTrip`); **shown to anyone** and **take down** for the whole trip (one question); **▸ each
+  kill** opens it to each recording's own card (keep, feature, take down, put up, delete) inside it. A single fight's
+  card as before. A kept fight that's a trip's is in both, as the page shows it.
+- The index (`EncounterShelf`) now keeps each recording's trip, its number and its end ("tripRead"); an entry from
+  before is read again once for them, and kept as it was if its file won't read (EncounterQueueTest's samples).
+Then (11/30/2026, Jace on c63d689: his kept Fractured Archive raid wasn't in Kept for good): the tab lists the newest 30
+recordings, and that raid was older; now what's kept for good or featured on the page is listed however old
+(`EncounterShelf.list`), the 30 counting only the rest. 1fca491: `hub_cut --check` matches, `hub_check` passed, `gradle
+test` 166 (222), `start_check` passed.
+Then (Jace on 1fca491: still one kept; Refresh "not doing anything"): the raid is the page's featured and kept fight
+(UV0R_qgP1joM_F9P72cpAw, 11/21), but no index entry named it (it went up before the index kept a fight's id, or its
+answer never came), so the side tab couldn't tie it to a file. `EncounterShelf.reconcile` now also takes the page's
+fights' start and length (`times`), and a page fight no entry names is given to the local recording (its parts joined,
+`chainSummary`) that began at that moment and ran those ticks, as the sender's look on the page already matches one
+(`EncounterQueue.sameFight`). Test: EncounterQueueTest's `aPageFightNoEntryNamesIsFoundByItsStartAndLength`. 90079d9:
+`hub_cut --check` matches, `hub_check` passed, `gradle test` 167 (223), `start_check` passed.
+Then (Jace: "it looks like my recordings and moments only go back to 11/29"): the folder's size cap ("Keep up to (MB)",
+200) had taken the raid's file, kept for good or not. Two changes (650693e): the cap never takes a recording kept for
+good or featured on the page, its earlier parts with it (`EncounterShelf.spared`); and a fight kept or featured on the
+page with no recording here is a row of its own in Kept for good, from the page's list (`reconcile`'s `pageOnly`,
+named `page:<id>`: its foe, start and length; "on your page only: its recording's no longer on this computer"; Open,
+keep, feature, shown and take down by its id; no ✕). The setting's description and both READMEs say so. Tests:
+EncounterQueueTest's `aKeptFightWithNoRecordingHereIsARowOfItsOwn` and `theFoldersCapSparesWhatsKeptOnThePage`.
+650693e: `hub_cut --check` matches, `hub_check` passed, `gradle test` 169 (225), `start_check` passed.
+Looked at in the local world's RuneLite (the KBD trips: the cards, a trip opened to its kills). Checks on c63d689:
+`hub_cut --check` matches, `hub_check` passed, `gradle test` 166 (the plugin's own 222), 0 failures, `start_check`
+passed.
+
+## Update 8 again (11/28/2026): outside-plugin 61df679584856273d189c38b974cf2146cd0dc8c
+
+Jace's real trip on 6d74301, at the Mad Angel: "each kill is still separated and not 'one trip'" (sburb's three that
+day: each its own trip, no 1, ended "killed"). Two faults, both reproduced in the local world first and fixed:
+- **A boss with no area of Discord's** (the Mad Angel, Brutus, the King Black Dragon, Scurrius, the Maggot King...:
+  placeless, its own place by its name): a trip began there (its start passes the place) but `tripGoesOn` asked
+  `bossArea()`, null at such a boss, so no kill went on. Now `stillTripPlace`: Discord's area, or for a placeless boss
+  the region the trip began in (`tripRegion`, an instance's template's). And in such a trip, leaving is out of that
+  region (a few ticks, as an area's), not the boss out of sight, which the respawn's wait is too. New stage
+  `::stage kbd` (the King Black Dragon's lair as an instance, two kills and out): on 6d74301 FAIL (two trips of one),
+  on the fix PASS (one trip of three, the walk out "left" at once). Test: TripsTest's
+  `aTripAtABossWithNoAreaGoesOnInTheSameRegion`.
+- **A trip's next recording lost** (one run in two of Vorkath e, older than today's work): its writer lists the
+  encounters folder to number its file, and a file going as it's read (index.json.part, the index saved beside it as
+  the last recording's moment is kept) threw `UncheckedIOException` out of the walk and killed the writer: RuneLite's
+  "Uncaught exception" in the client log, no file. Trips make it likely: the next begins at that very moment.
+  `EncounterFiles.files` reads the folder again (5 tries); the writer and the leftovers' tidying catch it too. Vorkath
+  e six times on the fix: six PASS, no uncaught exception.
+
+On 61df679 itself: `hub_cut --check` matches, `hub_check` passed, `gradle test` 166, 0 failures, `start_check` passed;
+the local world, every stage PASS (14: the Mole a-d, Vorkath a-e, the raid, the Inferno, the Colosseum, corp, kbd).
+Left: Jace's real trip again (the Mad Angel), then his word.
+
+## Update 8 made ready (11/28/2026): outside-plugin 6d74301dbb1431ab254091b636fd801529b893fd
+
+Update 8's line (claude/zen-davinci-gq5c8b's 25fab08: trips, the bridges, a moment for every fight, Yama's fix, the
+login update) with visits. On 6d74301 itself: `hub_cut --check` matches, `hub_check` passed, `gradle test` 165, 0
+failures, `start_check` passed (RuneLite started it, nothing of its own failing). The plugin's own: 221, 0 failures.
+
+**The local world** (ca05744, whose code 6d74301 is; RuneLite 1.13.7, `-ea`, offline, `stagecheck.py prepare`):
+`stagecheck.py run all`, every stage PASS (13): the Mole a-d, Vorkath a-e (trips, the walk out, a death mid-trip),
+the raid, the Inferno, the Colosseum, and the new **corp** (ghillie's tools/local-world `::stage corp`: the real cave,
+three visits, the first two teleported out with the Beast alive, the third the kill): three recordings, each begun with
+its fight, one trip "visit…" numbered 1-3 (the first's in its end line), the first two "left" and sent, the third
+"killed" with the trip's end "killed".
+
+**The README's animations** (Jace: "it made the gifs into links on the Outside hub page, maybe because they are too
+big?"): not their size. runelite.net's plugin page (runelite/runelite.net, src/modules/plugin-hub.js) turns any README
+image whose address ends in `.gif` into a link ("people like to use massive (50+ MiB) gifs, so turn these into links"),
+whatever its size or host; Encounter Recorder's moving pictures are animated WebP. So character.gif and replay.gif are
+character.webp and replay.webp in plugin/assets (lossless, every frame the GIFs' own pixel for pixel, 20 ms a frame;
+1.4 MB and 4.6 MB against 2.6 and 5.2), linked from outside-plugin ca05744. They show on the Hub's page from update 8.
+
+Left: Jace's one real trip (any instanced boss, two kills or more, then leave: one trip tile on his page, played
+through), then his word to send it.
+
+## A fix: Yama's fire wave (built 11/28/2026, not sent)
+
+A friend of Jace's: "4 fps at Yama; turned off plugin and it went back to normal. bro, everytime Yama sent the waves, the
+FPS legit went to single digit". Not fixed by update 7 (runelite/plugin-hub#21280, 2efd224): update 8's "a graphic
+before its start" (above) was only part of it.
+
+**Why.** While a fight records, the scene moment takes a frame every 2 cycles (25 a second): every moving thing within
+17 tiles, each one's model asked of the client and its corners copied. Yama's wave is graphics 3265 and 3266 on each of
+514 tiles in one tick, each starting 120 to 735 cycles later (salutecflagg's Yama on the relay, its ticks 109, 316 and
+372: 1,028 graphics at once for about 15 seconds). So about 25,000 posed models a second built for the plugin alone, a
+mesh kept for each graphic, and the frames' copies filling the 64 MB buffer. His real moment says so in its `taken`
+block: 35.5 s of the client thread over a 399-tick fight, the buffer at 66 MB, one frame kept.
+
+**The fix** (`EncounterScene`): a graphic's pose (its model at one frame of its animation, `GraphicsObject
+.getAnimationFrame()`) is taken from the client once for its id and frame and kept (4,096 at most); every graphic of a
+look shares one mesh; a frame holds only where each graphic stands, its corners worked out as the moment's built, off the
+client's thread (`Sample.xyz()`); no graphic before its start cycle (update 8's line, now in update 7's too); and a frame
+that cost more than an eighth of the time to the next puts the next further off (`SHARE`, at most 25 cycles apart), so no
+boss can do this again whatever it throws.
+
+**Measured in the local world** (ghillie's `tools/local-world`, its new `::stage yama`: the wave as salutecflagg's
+recording has it, twice, in Vorkath's instance, then the kill; the client's frame rate read once a second by the helper's
+new `do fps`; RuneLite 1.13.7 with `-ea`, the CPU renderer, 50 fps capped):
+
+| build | fps through a wave | the moment's `taken` | the moment |
+|---|---|---|---|
+| the Hub's now (f39ae7f: update 6 and the memory fix) | 50, then 16, 10, 8, 6, 5, 4, 3 ... 3 | 23.16 ms a frame, buffer 68,652 KB (full) | 1 frame, no drop |
+| update 7 with the fix (a8d3c15) | 50, dipping to 35-46 late in each wave | 0.46 ms a frame, buffer 5,141 KB | 15 frames, the wave and the drop |
+| the recorder off (the game alone) | 50, dipping to 40-48 late in each wave | - | - |
+
+The dips left are the client drawing some 500 animated fires itself. Checks: `gradle test` 216 here (148 on a8d3c15, 162 on
+update 8's 72eaecd), 0 failures (new: `EncounterGfxTest`, a graphic's late corners the same as place() made them);
+`hub_check.py` passed on both cuts; `start_check.py` passed on a8d3c15 itself; `hub_cut --check` matches outside-plugin
+25fab08 (update 8's line with a8d3c15 merged); the fix's client log nothing from wiki.outside failing, no assertion.
+
+Two builds on outside-plugin: **a8d3c15** (update 7, a25c70d, with only this fix) and update 8's line **25fab08**.
+Sent 11/28/2026 (Jace: "add it to update 7, push it to the PR"): the fork's `outside-update-7` 75473b4 names
+a8d3c153a838924b6d96cb7d38db96bcdabc8f31, so runelite/plugin-hub#21280 carries it. Still to try: Yama in the real game
+(his friend's fight, or his own) on `Try the plugin.bat a8d3c15`: the frame rate through a wave, and its moment on the
+page showing the fire band by band.
+
+## Update 8: trips (built 11/23/2026, not sent; after update 7)
+
+Jace: "let's swap update 8 for update 9. i want trips to come after update 7 ships", then "start building trips for
+update 8". Built from the plan under **Trips** in "Update 7 (planned, 11/22/2026)" below.
+
+- **The plugin** (`Encounters`): in a boss's area in an instance (`tripPlace`: Presence's kind boss, not a raid, a
+  minigame, a delve or a run), a recording that ends with a kill (killed or looted) while they stay there is followed at
+  once by the next (`stopAuto`, `tripGoesOn`), not waiting for the next fight; the respawn's wait and the re-gearing are
+  in it. Each carries `"trip"` (12 characters of base64url, random: `newTripId`) and `"tripNo"` in its header; the one
+  the trip ends with gets `"tripEnd"` (its reason) in its end line. A part past the length limit keeps its trip and
+  number. The walk out after two kills or more (`tripTail`) goes up as the trip's end; after one kill it stays on the
+  computer and the kill shows alone. Nothing new is sent from the game: the header's fields ride in the recording that
+  already goes up, and its meta (`EncounterStrip.meta`) carries `"trip": {"id", "no", "end"?}`.
+- **The relay** (`relay/src/fights.ts`, `readTrip`): keeps a fight's trip as its upload says it (the id 8 to 22 of
+  `A-Za-z0-9_-`, no 1 to 999, end 40 characters at most; anything else refuses the upload). **It has to be deployed
+  before update 8 goes to the Hub**, or the trips are dropped from the meta (the files keep them).
+- **The page** (ghillie's `fights.js`, `fight.js`, `replay/replay.js`, `profile.css`): a trip of two or more is one
+  tile in the place of its newest (its kills, the whole time, how it ended: left, fell, or "going on" within 3 hours;
+  the trip and each kill alone by number), opened in place or on its own page as the whole trip
+  (`/<name>/fight/<id>?trip=1`: each recording fetched and joined as the plugin joins a long recording's parts, a pink
+  mark on the replay's line at each kill). A kill kept for good or featured stays its own tile too. Not yet on
+  outside.wiki (it syncs with the ship).
+- **The listing** (11/23/2026, Jace asking how more people would find the plugin): the description names what only
+  Outside does ("Your own page at Outside.wiki: your character in 3D, your goal item and how dry you are, your boss
+  fights recorded and replayed, your collection log, gear, stats, quests and diaries"), and the tags the words players
+  search (3d, model, goal, dry, drop, pet, collection, clog, pb, trips, bank...; `discord` taken out: it read as a
+  Discord bot). In `runelite-plugin.properties`, so it goes with update 8. The Hub's page said 8 active installs that
+  day (runelite.net/plugin-hub/show/outside): the baseline to read it against.
+- **The README** (11/23/2026, Jace: "we should have pictures or video of the website and plugin", after RuneProfile's
+  Hub page): install and rank badges from RuneLite's own stats, a one-line pitch ("The hiscores show numbers; Outside
+  shows you."), and four pictures, each with a bold line: the page (sburb's own, his character at the angle he chose),
+  his Fractured Archive raid replayed in 3D, the team at its reward chest (tick 7769, his pick: the tick log's newest line "a player found something special: Ascension crossbows"), entities slain, and
+  his own side tab's three tabs (his screenshots; none from the local world, his call). The pictures are in the
+  plugin's `assets/` and linked by the commit that holds them (fada5e5; the Model tab Jace's newer shot), so they don't move. And two GIFs (11/23/2026, his asks): his character's captured motion (a red cape and staff, the page turning it slowly; 16 s, 5.5 MB) and Ocellus's last phase replayed in 3D (ticks 7418-7450 at his camera angle, matched from his screenshot at the void's opening and a step closer: yaw 4.7, pitch 0.7, zoom 390; 19 s, 4.1 MB), recorded from the sketch with the replay's tick log newest-first. All linked by c199762.
+- **Not in it** (from the plan): what dropped on the tile (the list carries no loot yet), an open area's kills in a row.
+
+Checked: gradle test (whole 207, the cut 151: `TripsTest`), hub_check both, hub_cut --check, start_check on the cut
+(outside-plugin 93fec4d, on update 7's 8f812ad); the relay's tests and tsc. In the local world (the cut with `-ea`):
+every stage passes, the expectations changed for trips (`stagecheck.py`: Vorkath's two kills one trip of three
+recordings, the second begun as the first ended, the walk out the trip's end and sent; Vorkath's and the instanced
+Mole's single kill followed by a walk out kept on the computer; the open lair, the raid, the Inferno and the Colosseum
+as before). The real trip's three recordings played through the page against a mocked relay: 88 ticks, both kills as
+chapters, the marks at 34, 73 and 88.
+
+**The test** (since 11/24/2026 in the local world first, Jace only for what needs the real game; the build 9d7ddda, c5ac0ad with Doom's burrow fix, since 11/27/2026 4c5740a with update 7's README, the bridges' floors and objects, the login update and claude/blissful-wright-9vee14's work, once the relay's deployed; 93fec4d with the listing's new description and tags (25fe3ac) and the README's pitch, badges and pictures (59f4adc, the pictures redone at Jace's word in 8c09303, the replay at tick 7765 in 66b1d6e, the Model tab in 67a840a, the GIFs and the chest at 7769 in abc797a; the memory fix reworked and the replay GIF at his angle in c5ac0ad) on top, start_check passed on it):
+1. An instanced boss with respawns (Vorkath, Zulrah, the Mole's instance, a DT2 boss): two kills or more, then leave.
+   The side tab lists each kill and the walk out as their own recordings; each goes up as it ends.
+2. Your page: one tile for the trip, saying the kills, the whole time and "left"; "the trip ->" plays them end to end
+   with a pink mark at each kill; each number opens that kill alone.
+3. A single kill and leave: the kill alone, as before (no trip tile, the walk out not sent).
+4. A death mid-trip: the tile says "fell".
+5. The client log: nothing from wiki.outside failing.
+
+**Update 8's checks in the local world (11/24/2026; Claude, at Jace's word "start testing update 8 in the local world").**
+outside-plugin 9d7ddda itself: `start_check` passed (RuneLite started it, nothing of its own failing). In the local
+world's RuneLite with `-ea`, offline, the plugin set up by `stagecheck.py prepare`:
+- 1 and 3: `stagecheck.py run all`, every stage PASS (11): Vorkath b two kills one trip of three, the walk out the trip's
+  end and sent; a and the instanced Mole's d one kill, the walk out kept on the computer; the open lair, the raid, the
+  Inferno and the Colosseum as before.
+- 4, a death mid-trip: a new stage, Vorkath **e** (a kill, then the player dies in the next fight and respawns home 4
+  ticks on, as the game does): PASS: one trip (EaIR19QxCd6s) of two, the second ended "died" with `tripEnd` "died",
+  the teleport home not making it "left".
+- 2, the page: the two trips' real recordings through the sketch against a stand-in relay (the list as the relay keeps
+  it from their headers): two tiles, "2 kills ✼ 0:53 ✼ left" and "1 kill ✼ 0:37 ✼ fell", each with "the trip" and a
+  number for each kill; the trip pages play end to end (88 ticks, marks at 34, 73 and 88 "left"; 61 ticks, 34 and 61
+  "fell"); no page errors.
+- Doom's burrow (the fix in this build): three delve levels, a slow descent, a quick one (a second after the window
+  opened) and the claim: every level's window recorded with its items (2, 4, 6), "claimed" at the end.
+- 5, the client log: nothing from wiki.outside failing, no assertion, no heap error (only RuneLite's own: no sound, no
+  internet).
+Left for the real game (Jace, after the relay's deployed, which goes after update 7 merges): one instanced boss, two
+kills and out, to see the recordings reach his page and its tile there.
+
+**An update a minute after logging in (11/25/2026, with update 8).** Jace: "could we update whenever someone logs in so
+information is fresh rather than late? that may be breaking a runelite plugin hub rule or guideline". The reviewer's
+terms were "an 'Update my page' action and an hourly sync"; what other Hub plugins do, read from their sources that
+day: Wise Old Man's updates once at login (and at logout past 10k xp), RuneProfile on a 60-minute timer and level-ups
+(at login only to make a new profile), WikiSync every 10 seconds while logged in (changes only). Built as the hourly
+sync starting at login: a login from the login screen (not a world hop) sets its count a minute short of due
+(`OutsidePlugin.loginTicks`, `LOGIN_SYNC_TICKS`), so its update comes a minute in (the game's state read by then,
+held while somewhere dangerous as any update is) and the hour counts from it. LoginSyncTest; the README, the main
+switch's description and warning, the bank's, and the side tab say so. Checked in the local world (the client's
+proxied connections logged on port 9, nothing let out; What I'm doing off): ee601c0's line with it, the relay asked
+at login and once more 60 s on; update 7 (12deb7a), at login only, nothing in the four minutes after. The whole plugin
+210 tests, the cut 154, hub_check, hub_cut --check matches. Update 8's build 9e7ff31. Update 8's pull request says it:
+"Also: the page updates a minute after login (the hourly sync starting at login), as Wise Old Man's plugin does."
+
+**claude/blissful-wright-9vee14 merged into update 8 (11/27/2026, Jace: "2").** That session's work, built on this
+branch: a corpse's loot as it came, a moment keeps no graphic before its start, a moment for every fight, the objects
+on the tile a bridge hangs under written in the recording ("below"), the README's recording section, its picture and
+the GIFs re-made at 50 fps, and the relay's newest encounters on the Array (deployed by it, eb0a55c, which carries the
+trips code, 295711d: the relay that keeps trips is most likely already live). Merged clean (outstation 5062555). With
+it, a moment draws those objects too (EncounterScene's `objects`, for a tile and its bridge's lower tile): at the
+Leviathan the plateau's rocks stand at the player's height, the floor this branch drew under them, and the player on
+them. The whole plugin 216 tests, the cut 160, hub_check, hub_cut --check matches. Update 8's build 9d712d2. The 50 fps
+GIFs on outside-plugin's main too (14721a5), linked from outstation 4d3b3d7; and in update 7 (Jace: "the whole point is so the hub and github page have the new higher fps gifs asap"): a25c70d2dcb44c1705d54abcbeef533ad16ac545, 12deb7a with main's README (the two GIF links), hub_check and start_check on it passed, the fork's 467bd7f names it; update 8's build 4c5740a.
+
+## Update 10 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026): alts under one page
+
+**The order since 11/23/2026** (Jace: "let's swap update 8 for update 9. i want trips to come after update 7 ships"): update 8 is **trips** (planned in "Update 7 (planned, 11/22/2026)" below, under **Trips**), update 9 was these alts (update 10 since 12/03/2026, when update 9 became the Encounters tab organized and `!outside`).
+
+Jace: "plan the alts linking for update 8" (after "people like might being able to have one profile that ties all of
+their characters together as a package"; done without Outside.wiki accounts). Trips moved to update 9 that day, and back to 8 on 11/23/2026 (above).
+
+- **Each character keeps its own key and page.** Updates never collide; nothing about how a character sends changes.
+- **Linking by a one-time code, never the main's key.** The main's key is the whole page's control, so it never leaves
+  the main's client (pasting it into an alt's, or a key derived from it, would put that control in a second place).
+  - The main's side tab, Page tab: **Add a character** asks the relay for a code (6 to 8 characters, 10 minutes, one use,
+    made with the main's key) and shows it with how long it lasts.
+  - The alt's side tab: **Link to my main**, a box for the code. The alt's plugin sends it with the alt's own key; the
+    relay checks both and records the link. Both side tabs say it's done, naming the other character.
+  - At most a handful of alts a main (say 10); an alt has one main; a main can't be someone's alt.
+- **Unlinking** from either side tab (Unlink this character / each alt's ✕ on the main), at once, no code.
+- **Shown or not:** each link is public (both pages show it) or private (only the owner, opened from Edit my page, sees
+  it), chosen on the main, private to begin with, so nobody's alts are shown by surprise.
+- **The relay:** `POST /link/<channel>?key=` (the main asks for a code), `POST /link/<alt>?key=&code=` (the alt claims it),
+  `DELETE /link/<channel>/<other>?key=` (either side), the links in the channel's record and on GET /game as
+  `alts: [...]` / `main: "<name>"` when public. Codes kept hashed, 10 minutes, one use; tried codes limited.
+- **The page:** outside.wiki/<main> gains a character switcher under the name (each character's own page, its own
+  readings, as tabs or a small row of their names and account-type badges); an alt's page says "an alt of <main>" with a
+  link, when public. Search by an alt's name lands on the alt's page as now.
+- **For the Hub:** no new game data; two buttons and a code box; the README says what linking shares (that the
+  characters are one person's, only when public). The warning stays as the reviewer wrote it.
+- **Checks:** relay tests for every route (codes expire, are single-use, can't be guessed fast, can't link a main as an
+  alt), the local world with two characters on one machine (two clients), the page at both widths.
+- **Jace's calls (11/22/2026):** private to begin with; a switcher row under the name. Whether an alt's page lists its
+  siblings wasn't answered: Claude's default, only while the link is public, the same row as the main's.
+
+## Update 7 (planned, 11/22/2026)
+
+**The order (11/22/2026, Jace: "yes, go with that order"):** update 7 is the collection log alone (small, one new kind
+of data behind its own switch, readable in one sitting), with the "moment couldn't be made" warning made a one-line
+note; update 8 is trips (the plugin's part: no gaps between an instance's kills, a trip id); meanwhile, on outside.wiki
+alone with no Hub update, kill times and personal bests from the game's own lines the recordings already keep. Then the
+year on areas only (on the log's diary), then a Discord post per PB. Update 7 goes to the Hub only once #21147 merges.
+
+Added to update 7 the same day (Jace: "yes, add it to update 7"): the personal bests RuneLite already keeps (ChatCommands'
+RSProfile group "personalbest", seconds by boss, written from the game's PB lines and the Adventure Log's boss times;
+read as Dink does), sent with the snapshot, so a page shows its best times without fresh kills, as "the game's best,
+not on file" until a recording matches it.
+
+Jace: "plan it for update 7". The collection log read by Outside itself, for players who don't use RuneProfile
+(SaluteCFlagg's page: "RuneProfile has no record of SaluteCFlagg ... the collection log's slots, drop rates and which
+pets are had stay dark"). The game gives a plugin the log only while it's open (as RuneProfile, WikiSync and
+TempleOSRS each find), so: a switch, Send my collection log, off to begin with; opening the log sends the slots had and
+their counts (checked first in the local world: whether one open is enough, without every page); new slots from the
+game's "New item added to your collection log" line; the side tab saying "open your collection log once" when the
+count the plugin already sends has passed what was synced. The relay keeps it; the page uses it where RuneProfile has
+nothing, or whichever is newer.
+
+**Trips** (11/22/2026, Jace: "People consider instances with bosses that respawn a 'trip' with multiple kills in
+succession over a period of 1-3 hours"; "yes plan trips for update 7"). Each kill stays its own recording (findable,
+its own time and PB, the length limit's 50-minute parts never cutting a fight, a crash losing one kill), and the kills
+of one instance visit are joined into a trip:
+- no gaps: in an instance, the next recording starts as the last one ends (the respawn wait and re-gearing kept), so
+  played end to end the trip is whole;
+- a trip id on each, the same for every kill of one instance visit, ended by leaving it or dying;
+- on the page, one card a trip (the boss, kills, the whole time, what dropped, how it ended), played straight through
+  with a mark at each kill to jump to; a kill still shared alone;
+- each kill uploaded as it ends, so a trip shows while it's going and a crash keeps what came before.
+Instances first; an open area's kills in a row maybe later (others come and go, and the 90 s quiet ends one).
+
+Moved into update 6 the same day (Jace: "include goal re-ordering in this update too", and of the levels a death
+lost, "why wait for update 7 when you can just drop it now"): the goals reordered in the side tab, each row dragged by
+its handle (`Goal.Kept.move`, a lime line where it'll go; the page lists the rest in that order under the one shown);
+and `Delves.java` and `delve_lost` taken out (the page counts every level: each "already rolled for the loot", a unique
+claimed before going deeper). The cut's `gradle test`, `hub_check.py` and `start_check.py` passed again after both.
+
+### Update 7: built (11/22/2026; round two the same day, not sent)
+
+The collection log, part `clog` (`Clog.java`, in `PARTS` and `SUBMITTED`): "Send my collection log", off to begin
+with. What the reference plugins do (RuneProfile's plugin at b3615fc, WikiSync at 1ff4ea0, TempleOSRS at the Hub's
+b8d1f89): the game hands a plugin the open log's slots by its script 4100 (args: item, how many), only the page shown
+until the log's search is pressed; all three press it themselves with `Client.menuAction` (RuneProfile and TempleOSRS
+as the log opens, WikiSync from a button), which `hub_check.py` forbids, so Outside asks the player to press Search
+once (the chat, once a session, as the log opens while the page is behind; the side tab's line under Update my page).
+The log's pages from the cache (enum 2102, params 683, 689, 690, replacements 3721, as WikiSync and TempleOSRS); the
+chat's "New item added to your collection log" matched by name to the log's own items. Held for the next update in
+both versions (never from anywhere dangerous). The relay's keep `clog` (docs/protocol.md, "Kept for the page"); the
+page's `logGet` in ghillie's outside.js. With it, the encounter moment's "nothing drawn near the middle" is one info
+line (`EncounterMoment.NoMoment`), not a warning with its stack.
+
+Checked: gradle test (whole 194, cut 138), hub_check (both), hub_cut --check, start_check (both), the relay's tests and
+tsc. In the local world (ghillie's tools/local-world, stage `clog`, the cut with `-ea`): the server's 4100 calls read
+and held, the real cache's layout (5 tabs, 125 pages, 1,944 page items, about 63 KB), a short read sent as additions,
+the chat's Twisted bow matched to 20997; the whole plugin against a local relay: Update my page sent the merged log,
+the relay kept it, the switch off took it down; the page drew it (a player with no RuneProfile). Jace: deploy the relay,
+then try it in the game (the list in the session's report).
+
+Round two (11/22/2026, Jace's answers): RuneLite's wiki forbids `Client.menuAction` "Except for the 1 exception", and its
+"Sensitive APIs" names it: "There is currently only 1 acceptable use case for this function - fetching collection log
+data: client.menuAction(-1, InterfaceID.Collection.SEARCH_TOGGLE, MenuAction.CC_OP, 1, -1, "Search", null)".
+`hub_check.py` now fails every other call and lists that one as sensitive (and takes a folder, so the cut is checked
+itself: before, it always checked this folder whatever it was given). So, as WikiSync's and TempleOSRS's: an **Outside**
+button in the log's header row (`ClogButton`, WikiSync's drawing, left of the other plugins' buttons), pressing it that
+call and the log's start (2240), only on the player's press. And the log is **sent as it's read** (Jace: people would
+think it broken), not held for the next update: a whole read at once (a minute apart at most), the chat's slots three
+minutes apart at most, merged (`Clog.Outbox`); held anywhere dangerous and sent on leaving, said in the chat. The chat says
+"your collection log is on your page: N slots"; the side tab's line says what the page has and when.
+
+And the personal bests (11/22/2026, Jace: "yes, add it to update 7"), part `pbs` (`Pbs.java`): "Send my personal bests",
+on, the bests RuneLite's Chat Commands plugin keeps (`personalbest` on the RuneLite profile, read as Dink's
+`KillCountService.getPb` reads them, none while that plugin's off) as the snapshot's `pbs` when they've changed; the
+relay's `gameFields` keeps them; the page's best column shows them as the game's best. The Hub's `warning=` stays as the
+reviewer wrote it ("covering you for current and future uses": "The first update, merged"): update 7 changes only `commit=`.
+
+### Update 7 made ready (11/23/2026, on the memory fix)
+
+Jace: "get update 7 ready". outside-plugin `claude/exciting-lovelace-q14wvd` at
+cf6c3399536f0611c1c88bf423fb7a84bc5a4674: the memory fix's 8b6d50c (the Hub's 6bed558 under it) with update 7's cut
+(charming-wozniak's 84227d0, 0399cde, 72cfb28, 4f82bc4) merged on, no conflict. What's in it: the collection log (the
+Outside button in the log's header, sent as it's read, "Send my collection log" off to begin with), the personal bests
+RuneLite keeps ("Send my personal bests", on: the page's best column has had a place for them, empty till now), a
+moment's ground at the world view's heights (ur_neat's Chambers of Xeric: the ground floated off flat ground), the side
+tab's "The aether and registers" (notes in any register carry the lime star) and the README's register line.
+hub_cut --check matches outstation's branch; gradle test 146; hub_check passed (the one menuAction listed as
+sensitive); start_check passed on cf6c339 itself. The relay that keeps `clog` and `pbs` is live (deployed 11/22/2026
+19:14 UTC, a9f07d6). Tried and sent 11/24/2026 ("Update 7's last checks", below): the fork's `outside-update-7`, dcc3236.
+
+**Jace's test** (`Try the plugin.bat cf6c339`, `-ea`):
+1. The side tab: Send my collection log and Send my personal bests (both on to begin with) are there; the Page tab says "The aether
+   and registers".
+2. Personal bests: RuneLite's Chat Commands plugin on; Update my page. On the page, the kills' best column shows his
+   bests as the game's.
+3. The collection log: Send my collection log on, open the log in the game: an Outside button left of the header's
+   other plugins' buttons. Press it: the chat says "your collection log is on your page: N slots", N about his count;
+   the page shows the log's slots.
+4. Send my collection log off: the page's log goes back to RuneProfile's (or dark).
+5. Any fight off flat ground (a raid room, a slope): its moment's ground sits under the models, not floating.
+6. The client log: nothing from wiki.outside failing, no assertion.
+
+Jace's test of cf6c339 (11/23/2026), so far: the collection log, Send my collection log on, Outside pressed: "your
+collection log is on your page: 649 slots", and the page has it whole (outside.wiki/sburb's keep: 5 tabs, 125 pages,
+649 slots, the game's count 648, its most 1,734). The line came twice, a minute apart: the press's read, then the page
+the log drew as its search closed (its slots read again, sent a minute on, the same line said). Now said only for a
+press's read (outstation 535a3cc's change, cut as outside-plugin b562a88: gradle test 146, hub_check, start_check). The
+personal bests: none reached the relay (outside.wiki/sburb's /game has no `pbs`); asked whether Update my page was
+pressed with Chat Commands on.
+Then: the bests showed after Update my page. Jace: "is it possible to have send my collection log enabled by default
+like the rest of the options so whenever someone opens their collection log they just see the button there": on to
+begin with (outstation's OutsideConfig, the README, protocol.md), cut as outside-plugin 8f812ad (gradle test 146,
+hub_check, start_check). It had been off only as the plan's choice for a new kind of data (the bank's and the model's
+are off), not a rule of the Hub's; nothing goes until Outside's pressed but the chat's new slots, as the count already
+sends their names. The build for the Hub: 8f812ad; since the memory fix's rework (below), 2efd224.
+
+**Update 7's last checks, in the local world (11/24/2026; Claude, at Jace's word above).** outside-plugin 2efd224 itself
+in the local world's RuneLite 1.13.7 with `-ea`, offline, the plugin set up by `stagecheck.py prepare`:
+- 5, a fight off flat ground: `stagecheck.py run cox:1 vorkath:a`. The raid: PASS ("completed"). Vorkath: one
+  recording, "killed" (the check's "expected 2" is update 8's trips). Both moments made (the raid's 1,058 KB in 619 ms,
+  Vorkath's 1,381 KB in 446 ms). Measured from the files (ghillie scratch `feet.py`: each player's and NPC's lowest
+  dots against the ground's dots under them): on Vorkath's island, whose ground spans about 860 units of height, Vorkath
+  within 2-8 units of the ground at three frames and the player within 15; in the raid's room the player within 14; the
+  same as 11/23's later local moments. The local world's moment of 11/23 06:41, before the fix, had models 200-440 units
+  off the ground: what ur_neat saw.
+- 6, the client log: nothing from wiki.outside failing, no assertion, no heap error (its only errors RuneLite's own
+  requests failing offline).
+- 1-4 (the side tab, the bests, the collection log): Jace's on 8f812ad (above); 2efd224 differs from it only in the
+  memory budgets (`EncounterScene`), their test and hub_check, so those hold.
+Araxxor (11/24/2026, Jace: "the araxxor boss arena has a floating floor", bigsneezi's two kills that day): his moments,
+made by the Hub's build (update 6 with the memory fix, recorder 0.3.0, revision 243), have a second floor 240 units
+under the arena's in most tiles, the models standing on the real one: the Scene heights update 7's world-view heights
+replace. Reproduced in the local world (a new stage, `::stage araxxor`: region 14489 as an instance, his tile): f39ae7f
+the same second floor; 2efd224 one floor, every tile at the arena's height. Moments already made keep it until they're
+kept again; new ones are right once update 7 is out.
+The Leviathan (11/25/2026, Jace: "happening at leviathan too", fastlars's moment): the Hub's build drew the same second
+floor there (about -248 under the real -160), gone in update 7 (12deb7a, `::stage leviathan` in the local world). Not
+fixed by it: the raised floor round the player had no ground in any moment the plugin made. Found (Jace: "do what you
+think is best"; the local world's new `world.py do tiles`): those tiles are bridges, the level above moved down with an
+invisible floor of its own and the floor seen there the lower tile under it, which the plugin never drew; and a tile's
+heights are its render level's, not its place in the tile array's (RuneLite's GPU plugin, SceneUploader.uploadZoneTile,
+read from the 1.13.7 jar). Fixed for update 8 (outstation's EncounterScene and the captured model's ground,
+OutsidePlugin.groundJson): each floor at its render level's heights, a bridge's lower floor drawn too. In the local
+world the Leviathan's moment now has the rock whole (about -110 round the player, -160 beyond), tile for tile as the
+browser's build of the same fight. The player stands about 100 above that rock in both, as the GPU plugin's own heights
+put them (the player at the bridge's level, the rock at the lower tile's).
+
+Sent 11/24/2026 (Jace: "send update 7"): the fork's `outside-update-7` (jhmcubed/plugin-hub dcc3236, from the Hub's
+master d244b66, the memory fix's merge) names 2efd2241b8953f3f4767ef7ad11207ff6e385134 (on outside-plugin's main); it
+built and passed its 146 tests against RuneLite 1.13.8 (revision 243, out that day), every game id it uses unchanged
+from 1.13.7. Jace opened it the same day: runelite/plugin-hub#21280 (labels plugin change, size-l), watched every two hours.
+The README's pictures with it (11/25/2026, Jace: "can you instead add the pictures to update 7? i want them to be on the
+pluginhub asap"): outside-plugin ac0bf97131197730d617d3c10fcd269a990c424b, 2efd224 with update 8's README (the badges,
+the pitch, the pictures and GIFs, linked by commit) and its two lines on Send my collection log put right (on to begin
+with since 8f812ad; outstation 7193ff4); the code unchanged. hub_check, gradle test 146 and start_check on ac0bf97
+itself passed; no game test (nothing the game runs changed). The fork's `outside-update-7` names it (652659f), so
+#21280 carries it. Merged into outside-plugin's working branch: update 8's build ee48909 (9d7ddda with the same README;
+hub_cut --check matches). Then the listing too (Jace: "yes add the listing to update 7 too"): 15c07cb7243a5a1be26a36ddb0f19a433caf8df2,
+ac0bf97 with update 8's description and tags less "trips" (hub_check, gradle test 146, start_check on it passed); the
+fork's 4cb53b7 names it. Merged into the working branch with update 8's own listing kept: update 8's build ee601c0
+(hub_cut --check matches). Then the README's Never sent line (11/25/2026, a friend of Jace's: "it says never sent but,
+bank and deathbank sharing starts enabled"): it also said chat, the exact location and world, and hitpoints and prayer
+were never sent, where an encounter on the page keeps the player's own public chat, the game's messages, every tile and
+the world, and each update sends the skills' boosted levels; rewritten (outstation c093ee2) to say what's true: never
+the screen, private, friends or clan chat (never recorded), or other players' names; the chat otherwise read only for the
+game's own messages; the tile and world only in an encounter; the bank and deathbank while their switches are on, as
+they are to begin with. 8ae70c9276519af6c1e3abc48ceebd1889df9be4: 15c07cb with that line (hub_check and start_check on
+it passed); the fork's 9fe2230 names it (Jace: "go, push it to the PR"). Update 8's build 1c6d7bb (hub_cut --check
+matches). Then the whole README checked against the code (Jace: "check the rest of the readme for anything else
+misleading"; outstation's README.hub.md): four more put right: the edit link's 12 hours (it said 2 in one place), the
+theme's ten SoundCloud links and the visitors' own controls (it said they had none), Players around you (it said "on
+your computer only"; an encounter on the page carries them unnamed), Ground under my model on to begin with. The rest
+held: the 60 an hour, the 12 kept for good, 10 goals, once a minute, a click's mark, the account hash kept only as a
+hash, Dink's Wilderness and other players dropped. 12deb7a6995ec895837562cc498527402a83dad3: 8ae70c9 with them
+(hub_check and start_check passed); the fork's b36f03e names it (Jace: "go, push it to the PR"); the same README on outside-plugin's main, the repository's front page, 11/27/2026 (3affa9c; Jace: "update the outside plugin github repo with the new readme"); update 8's build 49e0298 (hub_cut
+--check matches).
+
+**Merged 11/28/2026** (runelite/plugin-hub#21280, 10:48 UTC; the fork's `outside-update-7` at 75473b4, naming
+outside-plugin a8d3c153a838924b6d96cb7d38db96bcdabc8f31: 12deb7a with the 50 fps GIFs (a25c70d) and Yama's fix ("A fix:
+Yama's fire wave", below)). The Hub's page now has the README's pictures, the 50 fps GIFs and the new listing. Moments made
+before it keep Araxxor's and the Leviathan's second floor until they're kept again. Next: update 8 (outside-plugin 25fab08).
+
+### A fix: the moment's memory (11/23/2026; on update 6 as the Hub has it, before update 7)
+
+Jace: "figure out why only one of salutecflagg's doom encounters has a thumbnail", then "yes build the fix".
+SaluteCFlagg's ten Doom of Mokhaiotl delves on the relay: two with moments, eight with `moment_missing` "it couldn't
+be made: Java heap space" (twice "failed reallocation of scalar replaced objects"). The plugin's moment thread ran the
+client's Java out of memory: the stretch's frames (up to 96 MB kept), every frame's corners copied again into floats
+(twice as big), then every moving model's track made whole at 25 frames a second before `fit` made the file smaller; a
+delve's dozens of models over 34 ticks came to hundreds of MB, and the game keeps its own share of the client's memory.
+An `OutOfMemoryError` on the plugin's thread can starve the client's own thread too, so this is a fix, on its own.
+
+What changed (`EncounterMoment.java`, `EncounterScene.java`, `EncounterShelf.java`'s log line):
+- `Pose` reads a frame's corners where the frame keeps them (whole units in shorts) instead of a float copy: the same
+  numbers, so the same dots.
+- Before the tracks are made, `Builder.dotsAbout` works out each run's dots without drawing any chances, and the build
+  holds its tracks to `trackBudget()`: a third of what the client's Java has free (its most less what's in use, garbage
+  and all), 256 MB at most, 16 MB at least. Over it, the frames are taken further apart (`Spaced`, 2, 4, 8 times: fit's
+  own "thin" taken first), then each model's dots fewer in proportion (`Builder.trackMost`: fit's "sparse"). A moment
+  that fits in what's free is built as before.
+- The frame buffer's cap is `bufferMost()`: 96 MB, or an eighth of the client's most if that's less.
+- Memory read through `java.lang.management` (`hub_check.py` keeps `Runtime` for starting programs).
+- The log's moment line says what the tracks would have held, what they held, how far apart the frames were and the
+  dots a model.
+
+Checked: `EncounterMemoryTest` (a scene of 60 large moving models over a whole stretch built within a 32 MB budget, its
+frames taken further apart and its models sparser, a moment all the same; a light scene built at 2 cycles a frame as
+ever; the budget and the buffer's cap inside their bounds); gradle test (202); hub_check. A delve-sized scene built in a
+768 MB Java (ghillie's claude/outstation.md, "The moment's memory"): before, "Java heap space" with 20 models and a
+12 MB buffer, or 30 and 300 MB held elsewhere; after, made each time (1-4 s). With room to spare a moment's the same as
+the old build's (still dots, colours, frames and tracks; only `made` differs) when built the same way: the order of
+models arriving on the same frame follows Java's identity hashes (an IdentityHashMap, as before), so two builds of one
+scene can order them, and their random dots, differently; that was so before this fix too.
+
+Cut into outside-plugin on `claude/exciting-lovelace-q14wvd`: 8b6d50c, the Hub's own 6bed558 (update 6 as merged,
+runelite/plugin-hub's `plugins/outside` read 11/23/2026; the Mole's fix 50837e2, the boss audit and "only a fight with a
+result goes to the page by itself" are in it) with only this fix on top, without update 7. (It was first cut on
+50837e2, from this file's note that the fork stayed at daf45c6 until the Mole's fix was tried: that was out of date,
+the Hub had 6bed558.) Checked on 8b6d50c: gradle test (134), hub_check, start_check. Before the fork: Jace's test in the
+game (below), then commit= on the fork.
+
+**Jace's test** (`Try the plugin.bat 8b6d50c`: `py run.py client` in outside-plugin at the fix's commit, `-ea`):
+1. A Doom of Mokhaiotl delve (or any long fight with lots going on: a raid room, Zulrah) with Record my encounters on.
+   When it ends, the side tab's row for it shows a moment (no "couldn't be made"), and the client log has
+   `outside: ...'s moment: N KB, built in ... ms; ... the tracks about X KB, built at Y KB (frames Zx apart, D dots a
+   model at most)`, and no `OutOfMemoryError` or "Java heap space" anywhere.
+2. The client stays smooth while the moment's built (a second or a few after the fight ends): no freeze, no stutter
+   worse than before.
+
+Jace's test of 8b6d50c (11/23/2026, `-ea`, his client log): the Giant Mole in the open lair, recorded from his first
+hit to the kill, its moment made: `1484 KB, built in 410 ms; the client thread's share 168 ms over 1036 frames (162 us a
+frame) ... the tracks about 12841 KB, built at 12841 KB (frames 1x apart, 6000 dots a model at most)`, nothing thinned;
+the day before's Mole moments on 6bed558 took 254-359 ms at 153-182 us a frame, so no slower. Nothing from wiki.outside
+failing, no assertion, no heap error. The fork's `outside-memory-fix` (from the Hub's master, `plugins/outside` the
+only change): commit=8b6d50ca497f98a61fe5cc2cadcdfc7233d0a1fb, jhmcubed/plugin-hub ffa8784. Jace opened it 11/23/2026: runelite/plugin-hub#21195, "Update Outside: fix out-of-memory when making a long fight's thumbnail" (plugin change, size-m).
+
+**The reviewer's answer and the rework (11/23/2026).** rsbfox on #21195: "Sorry all of java.lang.management is a
+Forbidden language feature just not listed yet. You will need to do this is another way." The fix had read the client's
+heap through it (`heapMost`, `trackBudget`), as Runtime is forbidden too; there's no allowed way to ask how much memory
+is free. Reworked (outstation 221b655): fixed budgets, the tracks 32 MB and the frame buffer 64 MB (from 96), no memory
+read at all; `hub_check.py` now forbids java.lang.management (it finds the old code at both places). Measured with the
+same delve-sized scene in a 768 MB Java (scratchpad OomRun): with 300 MB held elsewhere (the game's share), 20, 30 and 60
+large models each made (1.1-1.3 MB moments, the frames 8x apart and the dots fewer); a 64 MB track budget ran out at 30
+models, as the file's raw copy is about as big again while it's written. At 350 MB held the frames alone filled what
+was left (a 1 MB budget ran out too): past what any budget mends, and the free-memory version couldn't have either. An
+ordinary fight's tracks are far under 32 MB (his Mole kill 12.8 MB), so they're made as before.
+- The fix alone, on what the Hub has: outside-plugin f39ae7f0a798f8a616f6a9e464bfdbe1462442f8 (8b6d50c with the rework, nothing of update 7): gradle
+  test 134, hub_check, start_check. **Jace's test before the fork** (`Try the plugin.bat f39ae7f`, `-ea`): any fight
+  with Record my encounters on; its moment made (no "couldn't be made"), the log's moment line saying `built at` and
+  no java.lang.management anywhere; nothing from wiki.outside failing. Then the fork's `outside-memory-fix` names
+  f39ae7f0a798f8a616f6a9e464bfdbe1462442f8 and #21195 is answered.
+- **Jace's test of f39ae7f passed** (11/23/2026, `-ea`, his client log; the build told apart from update 8's by its listeners,
+  none of the collection log's): the Giant Mole, its moment made (1,715 KB in 436 ms; the tracks 15 MB, under the 32 MB
+  budget, nothing thinned); nothing from wiki.outside failing, no assertion, no heap error. The fork's
+  `outside-memory-fix` names f39ae7f0a798f8a616f6a9e464bfdbe1462442f8 (jhmcubed/plugin-hub 41b03da), so #21195 has it.
+  (His first try ran update 8: Try the plugin.bat, double-clicked, took the newest branch; it asks which since.)
+  Jace replied on #21195 the same day (fixed budgets, no heap read); waiting on rsbfox's next look.
+  rsbfox: "Thanks. It has been added to the rejected page now." (java.lang.management on the wiki's list.) How the Hub
+  reviews (read off both pull requests 11/23/2026): update 6 (#21147, size-xl) had no human review at all, its checks
+  passed and runelite-github-app[bot] merged it itself within the hour; #21195 got a reviewer's comment and the
+  "waiting for author" label, and once flagged a person has to clear it, so it waits on a volunteer's time.
+- **Merged 11/24/2026, 19:08 UTC.** Nothing moved for 31 hours (45 other updates merged meanwhile, many opened after
+  it); Jace asked on it whether anything else was needed, as it fixes an out-of-memory error making clients unstable
+  on long fights (SaluteCFlagg's had been since update 6), and it merged soon after. The Hub has f39ae7f: update 6
+  with the fix. Update 7 (2efd224, which carries it) is next.
+- Update 7 with it: outside-plugin 2efd2241b8953f3f4767ef7ad11207ff6e385134 (8f812ad and f39ae7f merged): gradle test 146, hub_check, start_check.
+- Update 8 with it: outside-plugin c5ac0ad (with the README's replay GIF at Jace's angle): gradle test 151, hub_check,
+  start_check, hub_cut --check matches. Then 9d7ddda (11/24/2026): c5ac0ad with Doom's burrow fix (outstation 079da5a:
+  the burrow's offer read from DOM_LOOTPILE_DURING, 935, the pile between levels, its picture 8 cycles in and again a
+  second on if still open; SaluteCFlagg's delve had shown no window between levels): gradle test 151, hub_check, hub_cut
+  --check matches; start_check with update 8's other checks.
+3. Put it on your page: its tile turns as a moment on your profile.
+4. A short fight (a GWD boss, Vorkath): its moment as before (frames 1x apart, 6000 dots a model at most in the log).
+
+### Update 6 to the Hub (11/22/2026)
+
+Jace's test of e6da89f: it starts and its tabs work; the key kept and copied; more than one goal, the model's choice and
+"No 3D model"; goals reordered by dragging ("goal re-ordering works"); encounters kept for good, featured and taken
+down (a raid with a death in this exact build not tried: his call to send it as it is); Edit my page. The delve's
+levels are SaluteCFlagg's to try once it's out (the page counts every level now). The fork's branch
+`outside-update-6` (jhmcubed/plugin-hub 320de11, from the Hub's master): `plugins/outside` commit= daf45c63ca48 (e6da89f with the description and tags naming the encounters, and itemdef lines carrying GE and HA prices for the viewer's ground item names), the
+warning as the reviewer last wrote it; Jace opens the pull request. His client logs from the test (11/21 and 11/22, `-ea`):
+nothing failing in wiki.outside and no client-thread assertion; the only uncaught exceptions are the loot tracker's, the
+agility plugin's and Dude Where's My Stuff's. After it merges: the page's `ON_THE_HUB.goals` on
+and the revision log's entry for the plugin.
+
+The Mole (11/22/2026, Jace's test of daf45c6): in the lair, which isn't an instance, a recording began on entering, and
+his first kill (someone else hit first: no kill credit, no count line) never ended it; the second, with credit, did. Fixed
+in outside-plugin 50837e2 (outstation 61b0078): in a boss area that isn't an instance a recording starts with the fight
+(a hit either way, or the attack on its boss), the boss fought dying ends it with or without the count line, and 90 s
+with no hits ends a fight given up. Its checks pass; the fork stays at daf45c6 until he's tried 50837e2 in the game. (11/23/2026: it went to the Hub after all: `plugins/outside` is at 6bed558, which holds it.)
+
+The boss audit (outstation ab804a7, outside-plugin c89762c) and then the upload rule (11/22/2026, Jace: "upload by
+itself only when the fight had a result"; leaving "when the boss is alive" is "a failure"): `Encounters.sendsByItself`,
+outstation cb3b172, outside-plugin 8b4e3f7. A kill (with or without credit), a completion, a chest, a death, a failed run,
+leaving once fought, and anything from Record now go by themselves; the open area's quiet, an instance left before any
+fight, watched NPCs gone, the three-hour limit, logging out or hopping, the client closed and the plugin turned off stay
+on the computer for Put on my page. Checks on 8b4e3f7: gradle test (both), hub_check passed, start_check passed; the local
+world's twelve stages pass (ghillie's tools/local-world/stagecheck.py, the Mole's instance and Vorkath left before and
+after a fight new), and with uploads on the plugin queued exactly the kill and the fought-then-left one. The fork stays at
+daf45c6 until Jace has tried 8b4e3f7 in the game with `-ea`.
+
+Jace's test of 8b4e3f7 (11/22/2026, `-ea`, his client logs): the public lair's quiet fight stayed on his computer, its kill
+went up, the Mole's instance started on entering, an instance entered and left with no fight stayed, its kill went up
+(the relay's list: exactly the two kills). Nothing failing in wiki.outside, no assertion; the only uncaught exceptions
+the loot tracker's and Dude Where's My Stuff's. Then the Hub README's theme song made SoundCloud only (it still said
+YouTube, SoundCloud or Spotify; they went 11/21): outside-plugin 6bed558, its only difference from 8b4e3f7 the README;
+hub_cut --check, hub_check, gradle test and start_check passed on it. The fork's `outside-update-6`: commit=
+6bed5584623c (jhmcubed/plugin-hub 5332153). Jace opened it 11/22/2026: runelite/plugin-hub#21147, "Update Outside: encounters, more than one goal, Edit my page". **Merged 11/22/2026**, within the hour, size-xl and all. The page's `ON_THE_HUB.goals` on and the revision log's entry 37 (outside-wiki#164). After it merges: the page's `ON_THE_HUB.goals` on, the revision log's plugin entry, the update 6 image for Discord.

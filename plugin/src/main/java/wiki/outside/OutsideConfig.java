@@ -71,7 +71,7 @@ public interface OutsideConfig extends Config
 			+ " unless your page is friends only (the Outside side tab). Off: nothing more is sent, and your gear, stats and progress come off your page.",
 		// hub:end live
 		// hub:only description = "What's switched on below goes to the Outside relay (on Cloudflare) when you press Update my page in the"
-		// hub:only 	+ " Outside side tab, and hourly while you're logged in; what you're doing goes as it changes. Your Outside page"
+		// hub:only 	+ " Outside side tab, a minute after you log in and hourly while you're logged in; what you're doing goes as it changes. Your Outside page"
 		// hub:only 	+ " shows it to anyone, and while you play you show on outside.wiki's globe, unless your page is friends only"
 		// hub:only 	+ " (the side tab). Off: nothing more is sent, and your gear, stats and progress come off your page.",
 		// hub:cut live
@@ -81,7 +81,7 @@ public interface OutsideConfig extends Config
 		// hub:end live
 		// hub:only warning = "This submits your gear, stats, quests, diaries, slayer task, what you're doing (as Discord shows it)"
 		// hub:only 	+ " and your IP address to the Outside relay, a 3rd-party server not controlled or verified by the RuneLite"
-		// hub:only 	+ " developers, when you press Update my page, and hourly. Your Outside page shows them publicly.",
+		// hub:only 	+ " developers, when you press Update my page, a minute after you log in, and hourly. Your Outside page shows them publicly.",
 		position = 0,
 		section = pageSection
 	)
@@ -93,7 +93,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "items",
 		name = "Gear and inventory",
-		description = "Your equipment, inventory, looting bag (once you've looked in it), seed box, chugging barrel, rune pouch and quiver",
+		description = "Your equipment, inventory, looting bag (once you've looked in it), seed box, chugging barrel, rune pouch, bolt pouch and quiver",
 		position = 0,
 		section = shownSection
 	)
@@ -137,6 +137,21 @@ public interface OutsideConfig extends Config
 		section = shownSection
 	)
 	default boolean slayer()
+	{
+		return true;
+	}
+
+	// (12/03/2026, update 9: the music cape's count, for the page's music badge; Progress.readMusic. Position 3 with the
+	// slayer task: "Music tracks" sorts before it, so it comes after quests and diaries)
+	@ConfigItem(
+		keyName = "music",
+		name = "Music tracks",
+		description = "How many music tracks you've unlocked and how many the music cape needs (every track but the"
+			+ " holiday ones), as the game's music tab counts them",
+		position = 3,
+		section = shownSection
+	)
+	default boolean music()
 	{
 		return true;
 	}
@@ -433,7 +448,7 @@ public interface OutsideConfig extends Config
 			// hub:cut live
 			+ " page each time you use it, where anyone can see it",
 			// hub:end live
-			// hub:only + " page with your next update after you use it (Update my page, or the hourly one), where anyone can see it",
+			// hub:only + " page with your next update after you use it (Update my page, the one after you log in, or the hourly one), where anyone can see it",
 		warning = "On, your whole bank (every item and how many) goes to the Outside relay, a server not controlled"
 			// hub:cut live
 			+ " or verified by the RuneLite developers, each time you use your bank, and your Outside page shows it to"
@@ -534,6 +549,71 @@ public interface OutsideConfig extends Config
 	}
 	// hub:end goal
 
+	// hub:cut clog
+	// (update 7, 11/22/2026: the collection log read by Outside itself, for players who don't use RuneProfile)
+	@ConfigItem(
+		keyName = "clog",
+		name = "Send my collection log",
+		description = "On to begin with: open your collection log and press Outside in its top row, and the slots you"
+			+ " have and how many of each go to your Outside page straight away; each slot the game's chat says you've"
+			+ " added goes within three minutes. Your page uses it where RuneProfile has nothing, or where it's newer."
+			+ " Never from the Wilderness, a PvP area or a PvP world (it goes once you've left). Off takes it off your page",
+		warning = "On, your collection log's slots (each item you have in it and how many) go to the Outside relay, a server"
+			+ " not controlled or verified by the RuneLite developers, when you press Outside in your collection log and as"
+			+ " the game's chat names new ones, and your Outside page shows them to anyone who opens it. Switching it off"
+			+ " takes them off your page.",
+		position = 11,
+		section = shownSection
+	)
+	default boolean clog()
+	{
+		// (on to begin with since 11/23/2026, Jace: "so whenever someone opens their collection log they just see the
+		// button there rather than needing to enable it"; nothing goes until it's pressed but the chat's new slots, as
+		// the count already does)
+		return true;
+	}
+	// hub:end clog
+
+	// hub:cut pbs
+	// (update 7, 11/22/2026: the personal bests RuneLite's Chat Commands plugin already keeps; on to begin with, as the
+	// kill counts are, since they go only with an update, as the rest of the snapshot does)
+	@ConfigItem(
+		keyName = "pbs",
+		name = "Send my personal bests",
+		description = "On (to begin with): the personal best times RuneLite already keeps (its Chat Commands plugin's, from"
+			+ " the game's kill and personal best lines and your house's Adventure Log) go to your Outside page with your"
+			+ " updates when they've changed, each by its boss (and a raid's by team size). Never a Wilderness boss's."
+			+ " Nothing while the Chat Commands plugin is off. Off takes them off your page",
+		position = 12,
+		section = shownSection
+	)
+	default boolean pbs()
+	{
+		return true;
+	}
+	// hub:end pbs
+
+	// hub:cut logcmd
+	// (12/03/2026, Jace: RuneProfile's "!log nex" for Outside; its own command, since RuneLite keeps one a name: LogCommand)
+	@ConfigItem(
+		keyName = "logCommand",
+		name = "Answer !outside in the chat",
+		description = "On (to begin with): when anyone types !outside and a collection log page in the chat (!outside nex,"
+			+ " !outside cox; !outside missing nex for what they haven't had; !outside alone for their log's count), your"
+			+ " chat shows that page of the collection log on their Outside page in place of the line: how many of its slots"
+			+ " they have, their kill count and each item they've had. Only pages open to anyone and proven theirs answer",
+		warning = "On, when someone types !outside in your chat, their name and the page they asked for go to the Outside"
+			+ " relay, a server not controlled or verified by the RuneLite developers, to fetch the answer (as with any"
+			+ " website, it sees your IP address).",
+		position = 13,
+		section = shownSection
+	)
+	default boolean logCommand()
+	{
+		return true;
+	}
+	// hub:end logcmd
+
 	// hub:cut encounters
 	// (11/21/2026, ghillie's claude/outstation.md, "Encounters on Outside: the night's design": Encounter Recorder's
 	// recorder folded in, its files on this computer; round two, each one up by itself unless that's switched off)
@@ -554,12 +634,15 @@ public interface OutsideConfig extends Config
 		return true;
 	}
 
-	// (11/21/2026, ghillie's claude/outstation.md, "Encounters, round two": every encounter up by itself, Jace's ask)
+	// (11/21/2026, ghillie's claude/outstation.md, "Encounters, round two": every encounter up by itself, Jace's ask;
+	// 11/22/2026, only those with a result: Encounters.sendsByItself)
 	@ConfigItem(
 		keyName = "encounterSend",
 		name = "Put each encounter on my page",
-		description = "On (to begin with): each recording (one you started with Record now too, and one cut off by the client"
-			+ " closing, at the next start) goes to your Outside page by itself as it ends, with its scene moment (the scene"
+		description = "On (to begin with): each fight with a result (a kill, a completion, a chest, your death, a failed run, or"
+			+ " leaving mid-fight) and each recording you started with Record now goes to your Outside page by itself as it"
+			+ " ends; the rest (a fight given up in the open, an instance left before any fight, logging out or hopping) stay"
+			+ " on your computer for Put on my page. Each goes with its scene moment (the scene"
 			+ " your game drew round the kill, as coloured dots; for a chest's loot, its reward window as you saw it): stripped"
 			+ " first as Put on my page strips"
 			+ " one (other players' names, their chat, your exact experience), then sent to the Outside relay, a server not"
@@ -604,8 +687,8 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "encounterKeepMb",
 		name = "Keep up to (MB)",
-		description = "The newest encounters are kept on this computer within this many megabytes; past it, the oldest go"
-			+ " (one on your page stays there)",
+		description = "The newest encounters are kept on this computer within this many megabytes; past it, the oldest go, never one kept for good or featured"
+			+ " on your page (one deleted here stays on your page)",
 		position = 4,
 		section = encountersSection
 	)

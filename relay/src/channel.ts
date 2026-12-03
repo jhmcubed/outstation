@@ -28,18 +28,22 @@
 // itself is kept by record.ts's Records, never here.
 
 import { DurableObject } from "cloudflare:workers";
-import { aetherText, attachCode, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
+import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
-import { type Fight, FIGHT_ID, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, keptAsked, listed, momentKey, newFightId, readFight, readMoment, trimFights } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
          GAME_MESSAGE, GAME_POSTS_A_MINUTE, gamePresence, type Here, HERE_EVERY_MS, type Presence, PRESENCE_FRESH_MS,
          SNAP_CLEARS, SNAP_FIELDS, type StarReport, type Where, WHERE_EVERY_MS } from "./game";
 import { arrayEvents, snapshotEvents } from "./array";
-import { ANIM, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HOUR, LAYOUT_MOST, layoutShape, LIVE_MOST, MOTIONS_MOST, MOTION_NAME } from "./keep";
+import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HOUR, LAYOUT_MOST, layoutShape, LIVE_MOST, MOTIONS_MOST, MOTION_NAME } from "./keep";
+import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer, replayAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
+import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
+import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, skillFacts, yearPosted } from "./badges";
+import { DROP_RATES } from "./drop-rates";
 
 export interface Env {
   CHANNEL: DurableObjectNamespace<Channel>;
@@ -77,6 +81,7 @@ export interface Env {
   TEST_FORGET?: string; // (tests) "1": POST /test/forget puts the Directory to sleep (index.ts), to see what its storage brings back;
                         // GET/POST /test/listed/<channel> shows what it stores of a row on the open list, and how often it's asked
   LISTING_CHECK_SECONDS?: string; // (tests) how old a live row on the open list may be before it's asked for again (listed.ts's LISTING_CHECK_MS: 300)
+  HELD_SECONDS?: string; // (tests: "0") every public read of the Directory held this long instead of its own (held.ts's HOLD_MS)
 }
 
 const MAX_MESSAGE = 512 * 1024; // a frame is 10-70 KB; anything bigger is thrown away
@@ -89,6 +94,12 @@ const CHAT_PAGE = 50;
 // as asked (GET /register/<channel>?before=<id>, NOTES_PAGE at a time; the tests' NOTES_PAGE sets both); NOTE_BURST a
 // socket's notes in NOTE_WINDOW at most
 const NOTES_KEPT = 500, NOTES_SENT = 50, NOTES_PAGE = 50, NOTE_BURST = 3, NOTE_WINDOW = 60_000;
+// (a note signed as a page, 11/22/2026: the key given with it at most this long; the page's own say 8 to 400)
+const NOTE_KEY_MAX = 400;
+// (an unsigned note's name found no page's, 11/22/2026: not asked again for this long, for that socket and that name)
+const NOTE_FREE_MS = 5 * 60_000;
+// (the name a socket has with no name of its own, or with the page's own: never a page's, whatever's handed out)
+const NOBODY = "visitor";
 const SAY_MAX = 300, SAY_BURST = 20, SAY_WINDOW = 10_000;
 const NAME_MAX = 20;
 const TITLE_MAX = 100; // the broadcast's title (11/06/2026, Jace: "the option to title broadcast")
@@ -195,6 +206,11 @@ interface Att {
   name?: string;
   says?: number[];
   notes?: number[]; // (when its last notes went, 11/17/2026)
+  // (a watching socket's address, 11/22/2026: only to have a page's key checked under it when a note's signed as that
+  // page, so its wrong keys count against this address as any socket's would; never sent, gone with the socket)
+  ip?: string;
+  signer?: { kh: string; page: string }; // (the page a note was last signed as, and its name's and key's hash: once a socket)
+  free?: { form: string; at: number }; // (the name its last unsigned note went under, found no page's then: NOTE_FREE_MS)
   lastPing?: number;
   host?: string; // a desk's name in the chat
   talk?: boolean; // a desk that said &talk=1: the Outside plugin's chat in the game (11/16/2026)
@@ -269,6 +285,10 @@ interface Meta {
   // inviter typed the name, and the friend hasn't agreed to anything. The first right key, from anything (a socket,
   // Dink, clips, invites), takes it up. A new key from the keeper leaves it as it was; taking it back forgets it.
   pending?: boolean;
+  // the supporter mark (12/03/2026; support.ts): thanks set by the keeper, shown on the page, unlocking nothing
+  supporter?: Support;
+  // the field researcher's mark (12/03/2026; support.ts): thanks for helping build Outside, set by the keeper
+  researcher?: Research;
 }
 
 // One field report into a stream's summary (relay-py's fold, the same): what the stream's done so far, from Dink's numbers.
@@ -747,7 +767,7 @@ export class Channel extends DurableObject<Env> {
       // (to the page's own key, 11/17/2026: how many visitors' lines the register has after `seen`, the newest's id, for
       // the plugin's side tab, "3 new notes in your register")
       if (k && !this.meta.unproven && (await this.hash(k)) === this.meta.keyHash) {
-        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")) });
+        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")), ...this.supportField(), ...this.researchField(), ...(await this.badgesField(true)) });
       }
       if (k && this.meta.unproven) {
         // (to the key's own, what its proof last did, in words: the plugin's side tab says it)
@@ -755,9 +775,9 @@ export class Channel extends DurableObject<Env> {
         if ((this.meta.challengers || []).some((c) => c.keyHash === h)) {
           return json({ proof: "challenging", ...(this.cwit[h]?.last ? { why: this.cwit[h].last } : {}) });
         }
-        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")) });
+        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")), ...this.supportField(), ...this.researchField(), ...(await this.badgesField(true)) });
       }
-      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched" });
+      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched", ...this.supportField(), ...this.researchField(), ...(await this.badgesField(false)) });
     }
     if (role === "_status") {
       const live = this.live();
@@ -768,6 +788,9 @@ export class Channel extends DurableObject<Env> {
     }
     if (role === "_listing") return Response.json(this.listing()); // (the Directory, for a row it hasn't been told)
     if (role === "_revoke") return this.revoke();
+    if (role === "_support") return this.support(request);
+    if (role === "_research") return this.research(request);
+    if (role === "_badges") return this.badgesTold(request);
     if (role === "_notice") {
       // the keeper's notice, set or taken down: to every desk here now
       const line = pyjson(await request.json());
@@ -784,10 +807,12 @@ export class Channel extends DurableObject<Env> {
     if (role === "_game") return this.readGame(q);
     if (role === "_chat") return this.readChat(q);
     if (role === "_register") return this.readRegister(q);
+    if (role === "_log") return this.readLog(q);
     if (role === "_gamepost") return this.postGame(request, q, ip);
     if (role === "_clips") return this.clips(request, q, ip, false);
     if (role === "_clips_admin") return this.clips(request, q, ip, true);
     if (role === "_fights") return this.fights(request, q, ip);
+    if (role === "_fights_admin") return this.fights(request, q, ip, true);
     if (role === "_keep") return this.kept(request, q, ip);
     if (role === "_emotes") return this.emotes(request, q, ip);
     if (role === "_takedown") return this.takedown(request, q, ip);
@@ -811,7 +836,8 @@ export class Channel extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, ws] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(ws, [no ? "refused" : role]);
-    const a: Att = { role: (no ? "refused" : role) as Role, ...(prover && !no ? { prover } : {}), ...(tendUntil && !no ? { tendUntil } : {}) };
+    const a: Att = { role: (no ? "refused" : role) as Role, ...(prover && !no ? { prover } : {}), ...(tendUntil && !no ? { tendUntil } : {}),
+                     ...(role === "watch" && !no && ip ? { ip } : {}) };
     this.keep(ws, a);
     this.moved();
 
@@ -1121,6 +1147,7 @@ export class Channel extends DurableObject<Env> {
     this.takeStar(gameStar(m.game), fields);
     const was = this.shownName();
     const got = this.game.apply(fields); // (never "where", "activity" or "star": gameFields leaves them out)
+    if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat || fields.music) void this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries', combat achievements' and music tracks')
     if (this.shownName() !== was) this.tellListing(); // (the list's name, as the game shows it)
     if (fields.off === true) this.witnessOff(); // (after the message is taken: its last skills with it)
     if (!got) return;
@@ -1287,6 +1314,7 @@ export class Channel extends DurableObject<Env> {
     const before: Record<string, unknown> = {};
     if (snap) for (const f of ["skills", "quests", "diaries", "combat", "slayer", "clog", "counts"]) if (this.game.kept[f] != null) before[f] = JSON.parse(JSON.stringify(this.game.kept[f]));
     const got = this.game.apply(fields, now);
+    if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat || fields.music) await this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries', combat achievements' and music tracks')
     if (snap && fields.off !== true) {
       let news: ReturnType<typeof snapshotEvents> = [];
       try { news = snapshotEvents(before, this.game.kept as Record<string, unknown>); } catch { /* not one it can read */ }
@@ -1351,7 +1379,7 @@ export class Channel extends DurableObject<Env> {
     this.gameDirty = false;
     this.game = new GameState();
     this.ctx.storage.delete("game");
-    this.ctx.storage.delete(["keep:bank", "keep:model", "keep:encounter", "keep:goal", "keep:layout"]); // (the bank, the model, the encounter, the goal and the page's layout, keep.ts)
+    this.ctx.storage.delete(["keep:bank", "keep:model", "keep:encounter", "keep:goal", "keep:layout", "keep:clog"]); // (the bank, the model, the encounter, the goal, the page's layout and the collection log, keep.ts)
     this.ctx.waitUntil(this.env.CLIPS?.delete(this.keepKey("encounter")) ?? Promise.resolve());
     this.ctx.waitUntil(this.env.CLIPS?.delete(this.keepKey("goal")) ?? Promise.resolve());
     this.ctx.waitUntil(this.env.CLIPS?.delete(this.keepKey("model")) ?? Promise.resolve());
@@ -1390,6 +1418,31 @@ export class Channel extends DurableObject<Env> {
     return json({ notes: page.map(([, line]) => JSON.parse(line).note), more: older.length > page.length });
   }
 
+  /** GET /log/<channel>?page= (log.ts; 12/03/2026): one page of the collection log kept, with its kill counts and the
+   *  recorded fight each slot had came from, for the chat's !outside; with no page, the whole log's count; ?replay=, the
+   *  newest fight shown to anyone (of a boss, with words). Only a page open to anyone and not marked unproven answers
+   *  (a name claimed by someone else, never proven, would show their log under the player's own line); every refusal
+   *  is a line the plugin shows in place of the typed one. Only fights shown to anyone are named: never one kept to
+   *  themselves, nor an unlisted one (its link is for those its owner gave it to). */
+  async readLog(q: URLSearchParams): Promise<Response> {
+    if (this.meta.keyHash === null) return json({ error: LOG_NO_PAGE }, 404);
+    if (this.meta.code) return json({ error: LOG_FRIENDS }, 403);
+    if (this.meta.unproven) return json({ error: LOG_UNPROVEN }, 403);
+    const got = await this.ctx.storage.get<{ data?: unknown; at: number }>("keep:clog");
+    const clog = got?.data as { count?: unknown; max?: unknown } | undefined;
+    if (q.has("replay")) {
+      const r = replayAnswer(await this.fightList(), (q.get("replay") || "").slice(0, 60), (clog as { names?: Record<string, string> } | undefined)?.names);
+      return json(r, r.error ? 404 : 200);
+    }
+    const page = (q.get("page") || "").slice(0, 60);
+    if (!page.trim()) {
+      if (!clog || !Number.isInteger(clog.count)) return json({ error: LOG_NONE }, 404);
+      return json({ count: clog.count, max: Number.isInteger(clog.max) ? clog.max : null, at: got!.at });
+    }
+    const a = logAnswer(clog, this.game.kept.counts, page, await this.fightList());
+    return a.error ? json(a, 404) : json({ ...a, at: got!.at });
+  }
+
   /** The register's notes after the note `seen` (its id; none, all of them), and the newest's id. */
   notesSince(seen: string | null): { n: number; last: number } {
     const after = parseInt(seen || "", 10) || 0;
@@ -1413,7 +1466,8 @@ export class Channel extends DurableObject<Env> {
 
   // messages
 
-  // (not async: nothing here waits, and a frame needn't make a promise)
+  // (not async: nothing here waits, and a frame needn't make a promise; only a note signed as a page does, its key
+  // checked by that page's channel: fromViewer's promise then, 11/22/2026)
   webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
     const size = typeof msg === "string" ? msg.length : msg.byteLength;
     if (size > MAX_MESSAGE) return;
@@ -1424,7 +1478,7 @@ export class Channel extends DurableObject<Env> {
       const now = Date.now();
       if (this.meta.liveSince && now - (this.meta.liveSeen || 0) > 60_000) { this.meta.liveSeen = now; this.saveMeta(); }
     } else if (a.role === "watch") {
-      if (typeof msg === "string" && msg.length <= VIEWER_TEXT) this.fromViewer(ws, a, msg);
+      if (typeof msg === "string" && msg.length <= VIEWER_TEXT) return this.fromViewer(ws, a, msg);
     } else if (a.role === "desk") {
       if (typeof msg === "string") this.fromDesk(a.host || this.name, msg, ws);
     } else if (a.role === "tend") {
@@ -1687,15 +1741,107 @@ export class Channel extends DurableObject<Env> {
     this.broadcast(line);
   }
 
-  note(name: string, text: string, who: number, device: string) {
+  /** A note kept and told to everyone; `page`, the page it was signed as with that page's key (proven, 11/22/2026). */
+  note(name: string, text: string, who: number, device: string, page = "") {
     this.meta.noteId = (this.meta.noteId || 0) + 1;
     const id = this.meta.noteId;
-    const line = pyjson({ note: { id, name, text, who, at: Date.now() } });
+    const line = pyjson({ note: { id, name, text, who, at: Date.now(), ...(page ? { proven: true, page } : {}) } });
     this.notes.push([id, line, device]);
     this.notes = this.notes.slice(-NOTES_KEPT);
     this.saveMeta();
     this.saveNotes();
     this.broadcast(line);
+    void this.badgesBump("notes"); // (badges.ts: notes left, ever)
+  }
+
+  /** A note signed as a page (11/22/2026, Jace: "allow for inputting your key in the register just like you can in the
+   *  aether… with a way of showing it's actually you rather than someone impersonating you, but still allow for anyone
+   *  to type there"; docs/protocol.md "The register"): `as`, the page's name as its owner writes it, and `key`, its key,
+   *  checked by that page's own channel as the aether checks one (its wrong keys counted against the sender's address
+   *  there, WRONG_KEYS a minute). Once right, the socket keeps which page it proved (by the name's and key's hash), so
+   *  its next notes as that page aren't checked again. Kept marked proven, under the name as written. Wrong, or not a
+   *  page's name: the note goes nowhere and only that socket hears {"note_refused": {"code", "why"}}, the codes the
+   *  aether's (4001, 4003, 4029; 1013 to try again). A ban holds on to the page it signed as, too (fromViewer's ban). */
+  async noteAs(ws: WebSocket, text: string, as: unknown, key: unknown, tend?: unknown): Promise<void> {
+    const name = oneLine(as, NAME_MAX), form = channelForm(name), k = typeof key === "string" ? key : "";
+    let no: [number, string] | null = null, page = "";
+    if (!name || !form) no = [4002, "a page's name, to sign as it"];
+    else if (typeof tend === "string" && !k) {
+      // (its owner on their own page, opened from the plugin's Edit my page: the tending token it handed in with the key
+      // (POST /tend) stands for the key, here and only for this page's own name; 11/22/2026)
+      let mine = false;
+      try { mine = (await this.pageOf(form)) === this.name; } catch { no = [1013, "the relay couldn't check the name: try again"]; }
+      if (!no && !(mine && (await this.tendUntil(tend)))) no = [4003, "this link to tend the chat has run out: open it again from the plugin"];
+      if (!no) page = this.name;
+    }
+    else if (k.length < 8 || k.length > NOTE_KEY_MAX) no = [4001, "a transmit key needs at least 8 characters"];
+    const kh = no || page ? "" : await this.hash(form + "\n" + k);
+    let a = this.att(ws);
+    if (no || page) { /* refused, or the owner's token */ }
+    else if (a.signer && a.signer.kh === kh) page = a.signer.page;
+    else [no, page] = await this.signer(form, k, a.ip || "");
+    if (ws.readyState !== OPEN) return;
+    a = this.att(ws);
+    if (no) { this.send(ws, pyjson({ note_refused: { code: no[0], why: no[1] } })); return; }
+    if (kh && (!a.signer || a.signer.kh !== kh)) { a.signer = { kh, page }; this.keep(ws, a); }
+    // (banned while the key was being checked, or the page itself banned here)
+    if (this.isBlocked(a) || this.meta.blocked.includes("c:" + page)) return;
+    this.note(name, text, a.who || 0, a.device || "", page);
+  }
+
+  /** Whose page a name is (the Directory's, as the aether asks it) and whether `key` is its key, checked by its own
+   *  channel (here, when it's this one): why not (checkKey's reasons), and the page. */
+  async signer(form: string, key: string, ip: string): Promise<[[number, string] | null, string]> {
+    let page: string | null = null;
+    try {
+      page = await this.pageOf(form);
+    } catch {
+      return [[1013, "the relay couldn't check the key: try again"], ""];
+    }
+    if (!page) return [[4003, "no page by that name"], ""];
+    if (page === this.name) return [await this.checkKey(key, ip), page];
+    try {
+      const r = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(page)).fetch(new Request(
+        "https://channel/_key?key=" + encodeURIComponent(key), { headers: { "x-channel": page, "cf-connecting-ip": ip } }));
+      return [((await r.json()) as { no: [number, string] | null }).no, page];
+    } catch {
+      return [[1013, "the relay couldn't check the key: try again"], ""];
+    }
+  }
+
+  /** The page a name is, in a channel's form (case and spaces aside, and an old flat channel's too): the Directory's
+   *  /taken, as the aether asks it; null for none. Throws when the Directory can't be asked. */
+  async pageOf(form: string): Promise<string | null> {
+    if (!form) return null;
+    const t = (await (await this.dir().fetch("https://dir/taken?name=" + encodeURIComponent(form))).json()) as { taken: boolean; channel?: string | null };
+    return t.taken && t.channel ? t.channel : null;
+  }
+
+  /** An unsigned note (11/22/2026, Jace: "make the register work like the aether"; docs/protocol.md "The register"):
+   *  under a page's name, refused as the aether refuses that name to a visitor, 4009 "that name belongs to an
+   *  outstation", only to that socket ({"note_refused"}), nothing kept; with the page's key it goes signed (noteAs).
+   *  Any other name is anyone's, as before. The Directory's asked once a note (counted towards NOTE_BURST, as a signed
+   *  note's check is), and a name found no page's isn't asked again for that socket for NOTE_FREE_MS. */
+  async noteOpen(ws: WebSocket, text: string, name: string): Promise<void> {
+    const form = channelForm(name);
+    let a = this.att(ws);
+    if (form && !(a.free && a.free.form === form && Date.now() - a.free.at < NOTE_FREE_MS)) {
+      let page: string | null;
+      try {
+        page = await this.pageOf(form);
+      } catch {
+        this.send(ws, pyjson({ note_refused: { code: 1013, why: "the relay couldn't check the name: try again" } }));
+        return;
+      }
+      if (ws.readyState !== OPEN) return;
+      if (page) { this.send(ws, pyjson({ note_refused: { code: 4009, why: "that name belongs to an outstation" } })); return; }
+      a = this.att(ws);
+      a.free = { form, at: Date.now() };
+      this.keep(ws, a);
+    }
+    a = this.att(ws);
+    if (this.isBlocked(a)) return; // (banned while the name was being looked up)
+    this.note(name, text, a.who || 0, a.device || "");
   }
 
   unnote(id: number) {
@@ -1754,7 +1900,14 @@ export class Channel extends DurableObject<Env> {
       notes.push(now);
       a.notes = notes;
       this.keep(ws, a);
-      this.note(a.name || "visitor", text, a.who || 0, a.device || "");
+      // (signed as a page, with its key: proven, 11/22/2026. Counted above as any note is, so a socket asks for a key's
+      // check NOTE_BURST times a NOTE_WINDOW at most, right or wrong)
+      if ("as" in m || "key" in m || "tend" in m) return this.noteAs(ws, text, m.as, m.key, m.tend);
+      // (unsigned, under a page's name: refused, as the aether refuses it, 11/22/2026, Jace: "make the register work like
+      // the aether"; noteOpen)
+      const name = a.name || NOBODY;
+      if (name !== NOBODY) return this.noteOpen(ws, text, name);
+      this.note(name, text, a.who || 0, a.device || "");
       return;
     }
     if ("say" in m) {
@@ -1856,8 +2009,14 @@ export class Channel extends DurableObject<Env> {
         }
       }
       name = name || this.lastName(who) || "visitor";
-      // (the register's notes are kept for days: the device each came from holds the ban after their socket's gone)
-      for (const [, line, dev] of this.notes) if (dev && JSON.parse(line).note.who === who) tags.add("d:" + dev);
+      // (the register's notes are kept for days: the device each came from holds the ban after their socket's gone; and
+      // a note signed as a page, the page, so it can't sign here again from another device, 11/22/2026)
+      for (const [, line, dev] of this.notes) {
+        const n = JSON.parse(line).note;
+        if (n.who !== who) continue;
+        if (dev) tags.add("d:" + dev);
+        if (n.page) tags.add("c:" + n.page);
+      }
       this.meta.blocked = [...new Set([...this.meta.blocked, ...tags])];
       this.meta.bans = [...(this.meta.bans || []).filter((b) => b.who !== who), { who, name, tags: [...tags] }];
       this.saveMeta();
@@ -2333,16 +2492,41 @@ export class Channel extends DurableObject<Env> {
   fightsUploads: number[] = []; // (in memory: a sleep forgets, which only loosens it)
   momentsUploads: number[] = []; // (the same, for scene moments)
 
+  /** The list, trimmed (kept for good, the featured one, each boss's best and a fight that filled a collection log
+   *  slot stay: 11/21/2026 to 12/03/2026), each boss's best marked `best`. */
   async fightList(): Promise<Fight[]> {
-    const all = await this.ctx.storage.list<Fight>({ prefix: "fight:" });
+    await this.fightTimes(); // (begun before any trim takes a fight's times)
+    const all = [...(await this.ctx.storage.list<Fight>({ prefix: "fight:" })).values()];
     const { most, days } = fightNumbers(this.env);
-    // (kept for good and the featured one stay, 11/21/2026)
-    const { stay, gone } = trimFights([...all.values()], most, days, Date.now(), (await this.ctx.storage.get<string>("fightFeatured")) ?? null);
+    const { stay, gone } = trimFights(all, most, days, Date.now(), (await this.ctx.storage.get<string>("fightFeatured")) ?? null);
     if (gone.length) await this.dropFights(gone);
-    return stay;
+    return markBest(stay);
   }
 
-  async dropFights(gone: Fight[]) {
+  /** The times' history (fights.ts, "The times' history"): begun, the first time it's asked for, from the times the
+   *  fights on the page already had. */
+  async fightTimes(): Promise<TimeEntry[]> {
+    const had = await this.ctx.storage.get<TimeEntry[]>("fightTimes");
+    if (had) return had;
+    let h: TimeEntry[] = [];
+    for (const f of (await this.ctx.storage.list<Fight>({ prefix: "fight:" })).values()) if (f.times?.length) h = historyPut(h, f);
+    await this.ctx.storage.put("fightTimes", h);
+    return h;
+  }
+
+  /** A fight as it now stands, or fights gone from the page, told to the Directory for the Array's fights (fights.ts,
+   *  "The Array's fights"; 11/26/2026): it keeps only the ones shown to anyone and answers only with the open list's
+   *  pages, so a fight kept to themselves, or a friends-only page's, is never on the front page. One lost is one less
+   *  tile until that fight changes again. */
+  tellFeed(body: { fight: Fight } | { gone: string[]; taken_down: boolean }) {
+    if (!this.name) return;
+    this.ctx.waitUntil(this.tellDirectory("/fights-feed", JSON.stringify({ channel: this.name, ...body })).then(() => undefined, () => undefined));
+  }
+
+  /** Fights gone: trimmed (their times stay in the history, without their ids) or taken down (their times go too). */
+  async dropFights(gone: Fight[], takenDown = false) {
+    this.tellFeed({ gone: gone.map((f) => f.id), taken_down: takenDown }); // (trimmed: still counted on the front page)
+    await this.ctx.storage.put("fightTimes", historyGone(await this.fightTimes(), gone.map((f) => f.id), takenDown));
     await this.ctx.storage.delete(gone.map((f) => "fight:" + f.id));
     // (their scene moments with them, and the page's featured fight if it was one: 11/21/2026)
     await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id)]));
@@ -2365,9 +2549,17 @@ export class Channel extends DurableObject<Env> {
 
   /** /fights/<channel>[/<id>] (index.ts, which has checked the switch): the list, an upload, a file, shown or kept, taken
    *  down. fights.ts has the routes. */
-  async fights(request: Request, q: URLSearchParams, ip: string): Promise<Response> {
+  async fights(request: Request, q: URLSearchParams, ip: string, keeper = false): Promise<Response> {
     if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
-    const owner = await this.fightOwner(request, q, ip);
+    // (the keeper's, index.ts's /admin/fights: only a moment for a fight that has none, 11/26/2026; or, with replace=1,
+    // one made again over a moment an older plugin made wrong, 11/28/2026)
+    if (keeper) {
+      if (request.method !== "POST" || q.get("moment") !== "1") return json({ error: "only a moment" }, 405);
+      const f = FIGHT_ID.test(q.get("id") || "") ? await this.ctx.storage.get<Fight>("fight:" + q.get("id")) : undefined;
+      if (!f) return json({ error: "no such fight" }, 404);
+      if (f.moment && q.get("replace") !== "1") return json({ error: "this fight has its moment" }, 409);
+    }
+    const owner = keeper ? true : await this.fightOwner(request, q, ip);
     if (Array.isArray(owner)) return json({ error: owner[1] }, owner[0]);
     const id = q.get("id") || "";
     // (the fight's scene moment, 11/21/2026: index.ts's /moment and /moment.bin)
@@ -2377,17 +2569,22 @@ export class Channel extends DurableObject<Env> {
       const list = await this.fightList();
       if (q.get("file") === "1") {
         const f = FIGHT_ID.test(id) ? list.find((x) => x.id === id) : undefined;
-        if (!f || (!f.public && !owner)) return json({ error: "no such fight" }, 404);
+        // (an unlisted one to anyone who has its link, as a shown one: fights.ts, "Unlisted")
+        if (!f || !openedBy(f, !!owner)) return json({ error: "no such fight" }, 404);
         if (moment && !f.moment) return json({ error: "no moment kept of this fight" }, 404);
         const r = await serveFile(this.env.CLIPS, moment ? momentKey(this.name, f.id) : fightKey(this.name, f.id), request);
-        // (a fight kept to themselves, or on a friends-only page, never kept by a cache along the way; a shown one five
-        // minutes, so one hidden again or taken down stops being served soon after)
+        // (a fight kept to themselves, or on a friends-only page, never kept by a cache along the way; a shown or unlisted
+        // one five minutes, so one hidden again or taken down stops being served soon after)
         const h = new Headers(r.headers);
-        h.set("cache-control", !f.public || this.meta.code ? "private, no-store" : "public, max-age=300");
+        h.set("cache-control", !openedBy(f, false) || this.meta.code ? "private, no-store" : "public, max-age=300");
         return new Response(r.body, { status: r.status, headers: h });
       }
-      // (the featured one marked, and named only to whoever can see it)
-      return json({ ...listed(list, !!owner, await this.ctx.storage.get<string>("fightFeatured")), owner, ...fightNumbers(this.env) });
+      // (the featured one marked, and named only to whoever can see it; an unlisted one only to whoever names it, ?with=;
+      // the times' history as this viewer may see it)
+      const shown = listed(list, !!owner, await this.ctx.storage.get<string>("fightFeatured"), q.get("with"));
+      // (the gone switch's keys let go: fights.ts, "A boss's best with the kept ones")
+      if (owner && (await this.ctx.storage.get("fightBestShown")) !== undefined) await this.ctx.storage.delete("fightBestShown");
+      return json({ ...shown, history: historyShown(await this.fightTimes(), !!owner, shown.fights), owner, ...fightNumbers(this.env) });
     }
     if (!owner) return json({ error: "only the page's own" }, 403);
     if (request.method === "DELETE") {
@@ -2398,7 +2595,8 @@ export class Channel extends DurableObject<Env> {
         await this.env.CLIPS?.delete(momentKey(this.name, id));
         delete f.moment;
         await this.ctx.storage.put("fight:" + id, f);
-      } else await this.dropFights([f]);
+        this.tellFeed({ fight: f });
+      } else await this.dropFights([f], true);
       return new Response(null, { status: 204, headers: { "access-control-allow-origin": "*" } });
     }
     if (request.method !== "POST") return new Response(null, { status: 405 });
@@ -2418,13 +2616,29 @@ export class Channel extends DurableObject<Env> {
         await this.env.CLIPS.put(momentKey(this.name, id), got.file, { httpMetadata: { contentType: "application/octet-stream" } });
         f.moment = { tick: got.tick, size: got.file.length, at: now };
         await this.ctx.storage.put("fight:" + id, f);
+        this.tellFeed({ fight: f });
         return json({ id, moment: f.moment }, 201);
       }
-      // shown or kept to themselves, featured or not, kept for good or not (any of them in one request; 11/21/2026: kept,
-      // fights.ts's "Kept for good": featuring keeps it, letting the featured one go unfeatures it)
+      // its kill times, as its page read them from the file (fights.ts, "Kill times", 11/22/2026)
+      if (q.get("times") === "1") {
+        const times = await readTimesBody(request);
+        if (timesRefused(times)) return json({ error: times[1] }, times[0]);
+        // (badges.ts: a personal best read in it now that wasn't before, counted once)
+        const newBest = !(f.times || []).some((t) => t.best) && times.some((t) => t.best);
+        f.times = times;
+        await this.ctx.storage.put("fight:" + id, f);
+        if (newBest) await this.badgesBump("best");
+        this.tellFeed({ fight: f });
+        await this.ctx.storage.put("fightTimes", historyPut(await this.fightTimes(), f, times));
+        return json({ id, times });
+      }
+      // shown, kept to themselves or unlisted, featured or not, kept for good or not (any of them in one request;
+      // 11/21/2026: kept, fights.ts's "Kept for good": featuring keeps it, letting the featured one go unfeatures it;
+      // 12/02/2026: public=unlisted, fights.ts's "Unlisted")
       const pub = q.get("public"), feat = q.get("featured"), keepQ = q.get("kept");
       const ok = (v: string | null) => v === null || v === "1" || v === "0";
-      if ((pub === null && feat === null && keepQ === null) || !ok(pub) || !ok(feat) || !ok(keepQ)) return json({ error: "public=1|0, featured=1|0 or kept=1|0" }, 400);
+      const shownTo = shownAsked(pub);
+      if ((pub === null && feat === null && keepQ === null) || (pub !== null && !shownTo) || !ok(feat) || !ok(keepQ)) return json({ error: "public=1|0|unlisted, featured=1|0 or kept=1|0" }, 400);
       const keep = keptAsked(keepQ, feat);
       if (Array.isArray(keep)) return json({ error: keep[1] }, keep[0]);
       if (keep === true && !f.kept) {
@@ -2434,14 +2648,19 @@ export class Channel extends DurableObject<Env> {
           return json({ error: most ? `${most} fights kept for good at most: let one go first` : "fights aren't kept for good here", kept: already, most }, 409);
         }
       }
-      if (pub !== null) f.public = pub === "1";
+      if (shownTo) setShown(f, shownTo);
       if (keep === true) f.kept = true;
       else if (keep === false) delete f.kept;
       await this.ctx.storage.put("fight:" + id, f);
+      // (its times in the history shown or kept to themselves with it; and on the front page or off it)
+      if (pub !== null) await this.ctx.storage.put("fightTimes", historyPublic(await this.fightTimes(), id, f.public));
+      if (pub !== null) this.tellFeed({ fight: f });
       if (feat === "1") await this.ctx.storage.put("fightFeatured", id);
       else if ((feat === "0" || keep === false) && (await this.ctx.storage.get<string>("fightFeatured")) === id) await this.ctx.storage.delete("fightFeatured");
-      return json({ id, public: f.public, featured: (await this.ctx.storage.get<string>("fightFeatured")) === id, kept: !!f.kept });
+      return json({ id, public: f.public, unlisted: !!f.unlisted, featured: (await this.ctx.storage.get<string>("fightFeatured")) === id, kept: !!f.kept });
     }
+    // (the switch for a boss's best with the kept ones, gone: fights.ts, "A boss's best with the kept ones")
+    if (q.has("bestshow")) return json({ error: BEST_SHOW_GONE }, 410);
     if (!this.env.CLIPS) return json({ error: "this relay doesn't keep fights" }, 503);
     const now = Date.now(), most = FIGHTS_AN_HOUR;
     this.fightsUploads = this.fightsUploads.filter((t) => now - t < 3_600_000);
@@ -2456,7 +2675,8 @@ export class Channel extends DurableObject<Env> {
     const got = await readFight(request);
     if (Array.isArray(got)) return json({ error: got[1] }, got[0]);
     this.fightsUploads.push(now);
-    const fight: Fight = { id: newFightId(), ...got.meta, public: got.public ?? fightNumbers(this.env).public_default, up: now };
+    const fight: Fight = { id: newFightId(), ...got.meta, public: got.public === true || (got.public === null && fightNumbers(this.env).public_default), up: now };
+    if (got.public === "unlisted") fight.unlisted = true;
     await this.env.CLIPS.put(fightKey(this.name, fight.id), got.file, { httpMetadata: { contentType: "application/gzip" } });
     // (its moment in the same upload, 11/21/2026: the plugin's automatic sends; not counted against MOMENTS_AN_HOUR, it
     // came with its fight)
@@ -2465,7 +2685,12 @@ export class Channel extends DurableObject<Env> {
       fight.moment = { tick: got.moment.tick, size: got.moment.file.length, at: now };
     }
     await this.ctx.storage.put("fight:" + fight.id, fight);
-    await this.fightList(); // (the oldest past the most go)
+    // (badges.ts: a fight recorded, ever; one died in; one with a personal best)
+    await this.badgesBump("record", ...(fight.died ? ["fell" as BadgeId] : []), ...(fight.times?.some((t) => t.best) ? ["best" as BadgeId] : []));
+    // (its kill times, if its meta carried them, into the times' history)
+    if (fight.times?.length) await this.ctx.storage.put("fightTimes", historyPut(await this.fightTimes(), fight));
+    // (the oldest past the most go; then the new one told to the Array's fights, if it's still here)
+    if ((await this.fightList()).some((x) => x.id === fight.id)) this.tellFeed({ fight });
     return json({ fight }, 201);
   }
 
@@ -2605,7 +2830,7 @@ export class Channel extends DurableObject<Env> {
     if (what === "motions" || what === "motion") return this.motions(request, q, ip, what);
     if (what === "live" || what === "livemotion" || what === "livemotions") return this.liveKeep(request, q, ip, what);
     if (what === "layout" && request.method !== "GET") return this.layoutWrite(request, q, ip);
-    if (!(what in KEEP_MOST)) return json({ error: "kept: bank, deathbank or model" }, 404);
+    if (!(what in KEEP_MOST)) return json({ error: "kept: bank, deathbank, clog or model" }, 404);
     if (request.method === "GET") {
       if (this.meta.code && (q.get("code") || "") !== this.meta.code) return json({ error: "wrong watch code" }, 403);
       const got = await this.ctx.storage.get<{ data?: unknown; at: number; r2?: boolean }>("keep:" + what);
@@ -2643,7 +2868,10 @@ export class Channel extends DurableObject<Env> {
       await this.ctx.storage.put("keep:" + what, { at: now, r2: true });
     } else {
       if (raw.length > 1900 * 1024) return json({ error: "too big for this relay" }, 413);
-      await this.ctx.storage.put("keep:" + what, { data: shaped, at: now });
+      // (the collection log's added slots go into what's kept: update 7, keep.ts's clogMerge)
+      const data = what === "clog" ? clogMerge((await this.ctx.storage.get<{ data?: unknown }>("keep:clog"))?.data, shaped as Record<string, unknown>) : shaped;
+      await this.ctx.storage.put("keep:" + what, { data, at: now });
+      if (what === "clog") await this.badgesFromClog(data); // (badges.ts: the log's share, its pets, the driest)
     }
     this.tellClip({ kept: { what, at: now } });
     return json({ what, at: now });
@@ -2689,7 +2917,7 @@ export class Channel extends DurableObject<Env> {
 
   /** POST or DELETE /keep/<channel>/layout (keep.ts's layout; 11/21/2026, update 6): the page's arrangement and its theme
    *  song, written by its owner only: an editing token or a tending one (Authorization: Bearer), or the key (?key=).
-   *  A POST carries the parts it changes ({"arrange"?, "hero"?, "theme"?}, null taking one away), merged into what's
+   *  A POST carries the parts it changes ({"arrange"?, "hero"?, "theme"?, "badges"?}, null taking one away), merged into what's
    *  kept; DELETE takes the whole layout away (the page as every page has it). LAYOUT_AN_HOUR writes an hour. */
   async layoutWrite(request: Request, q: URLSearchParams, ip: string): Promise<Response> {
     if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
@@ -2924,7 +3152,7 @@ export class Channel extends DurableObject<Env> {
     const clips = await this.ctx.storage.list<Clip>({ prefix: "clip:" });
     if (clips.size) await this.dropClips([...clips.values()]);
     const fights = await this.ctx.storage.list<Fight>({ prefix: "fight:" });
-    if (fights.size) await this.dropFights([...fights.values()]);
+    if (fights.size) await this.dropFights([...fights.values()], true);
     await this.ctx.storage.deleteAll();
     this.meta = { keyHash: null, code: "", cap: 0, chatId: 0, pollId: 0, nextWho: 0, seq: 0,
                   hostNames: [], blocked: [], soundInfo: null, state: "open" };
@@ -2965,12 +3193,178 @@ export class Channel extends DurableObject<Env> {
     return json({ code: code !== "" });
   }
 
+  // the supporter mark (12/03/2026; support.ts): the keeper's, through index.ts's /admin/supporters. GET: the mark as
+  // stored; PUT {since?, until?}: set; DELETE: gone. Only for a channel handed out.
+  async support(request: Request): Promise<Response> {
+    if (request.method === "GET") return json({ supporter: this.meta.supporter || null });
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    if (request.method === "DELETE") {
+      delete this.meta.supporter;
+      this.saveMeta();
+      return json({ supporter: null });
+    }
+    if (request.method !== "PUT") return new Response(null, { status: 405 });
+    let body: unknown = null;
+    try { body = await request.json(); } catch { /* (supportShape says so) */ }
+    const got = supportShape(body, Date.now());
+    if ("error" in got) return json(got, 400);
+    this.meta.supporter = got;
+    this.saveMeta();
+    return json({ supporter: got });
+  }
+
+  /** The supporter mark as /proof shows it ({supporter: {since}}), or nothing. */
+  supportField(): { supporter?: { since: string } } {
+    const shown = supportShown(this.meta.supporter, Date.now());
+    return shown ? { supporter: shown } : {};
+  }
+
+  // the field researcher's mark (12/03/2026; support.ts): the keeper's, through index.ts's /admin/researchers. GET: the
+  // mark as stored; PUT {since?, for?}: set; DELETE: gone. Only for a channel handed out.
+  async research(request: Request): Promise<Response> {
+    if (request.method === "GET") return json({ researcher: this.meta.researcher || null });
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    if (request.method === "DELETE") {
+      delete this.meta.researcher;
+      this.saveMeta();
+      return json({ researcher: null });
+    }
+    if (request.method !== "PUT") return new Response(null, { status: 405 });
+    let body: unknown = null;
+    try { body = await request.json(); } catch { /* (researchShape says so) */ }
+    const got = researchShape(body, Date.now());
+    if ("error" in got) return json(got, 400);
+    this.meta.researcher = got;
+    this.saveMeta();
+    return json({ researcher: got });
+  }
+
+  /** The field researcher's mark as /proof shows it ({researcher: {since, for?}}), or nothing. */
+  researchField(): { researcher?: { since: string; for?: string } } {
+    const shown = researchShown(this.meta.researcher);
+    return shown ? { researcher: shown } : {};
+  }
+
+  // ---- badges (badges.ts, 12/03/2026): kept here so they're only ever raised ----
+  badgeRec: BadgeRecord | null = null;
+  badgeClog: { data: unknown } | null = null; // (the kept log, as last read or written: read for the driest)
+
+  /** The badges kept, read from storage once; and whether it was made just now. A page that had none yet starts from
+   *  what's here now (its fights, its register, the game's skills and counts, its log), so what it reached before
+   *  badges were kept counts too: a caller whose news is already in that (a fight stored, a note counted) adds nothing
+   *  more when it was made just now. */
+  async badgesRecord(): Promise<[BadgeRecord, boolean]> {
+    if (this.badgeRec) return [this.badgeRec, false];
+    const kept = await this.ctx.storage.get<BadgeRecord>("badges");
+    if (kept) {
+      this.badgeRec = kept;
+      // (a driest kept from clue tiers, before it was bosses only: worked out again, once)
+      if (retireClues(kept)) {
+        const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
+        if (dry) raise(kept, { dry }, Date.now());
+        await this.ctx.storage.put("badges", kept);
+      }
+      // (a record from before the ladders, 12/03/2026: the log's share and the 200m skills taken away and worked out again
+      // in their new units, the log's slots and total experience; and the new badges from what's kept now, once)
+      if (((await this.ctx.storage.get<number>("badges-v")) || 1) < BADGES_V) {
+        retireUnits(kept);
+        raise(kept, this.badgesNow(await this.badgesClog()), Date.now());
+        await this.ctx.storage.put({ badges: kept, "badges-v": BADGES_V });
+      }
+      return [kept, false];
+    }
+    const rec: BadgeRecord = {}, fights = await this.fightList(), clog = await this.badgesClog();
+    const facts: Facts = {
+      record: fights.length, fell: fights.filter((f) => f.died).length, best: fights.filter((f) => (f.times || []).some((t) => t.best)).length,
+      notes: this.meta.noteId || this.notes.length, ...this.badgesNow(clog),
+    };
+    const dry = dryFact(this.game.kept.counts, clog, DROP_RATES);
+    if (dry) facts.dry = dry;
+    raise(rec, facts, Date.now());
+    this.badgeRec = rec;
+    await this.ctx.storage.put({ badges: rec, "badges-v": BADGES_V });
+    return [rec, true];
+  }
+  /** What the game's kept parts say now: the skills, the log, the quests, diaries, combat achievements and counts. */
+  badgesNow(clog: unknown): Facts {
+    const k = this.game.kept;
+    return { ...skillFacts(k.skills), ...clogFacts(clog), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music }) };
+  }
+  async badgesClog(): Promise<unknown> {
+    if (!this.badgeClog) this.badgeClog = { data: (await this.ctx.storage.get<{ data?: unknown }>("keep:clog"))?.data };
+    return this.badgeClog.data;
+  }
+  async badgesSave(): Promise<void> { if (this.badgeRec) await this.ctx.storage.put("badges", this.badgeRec); }
+
+  /** One more of each counting badge named (a fight recorded, died in, with a best; a note left). */
+  async badgesBump(...ids: BadgeId[]): Promise<void> {
+    try {
+      const [rec, made] = await this.badgesRecord();
+      if (made || !ids.length) return;
+      const now = Date.now();
+      for (const id of ids) bump(rec, id, now);
+      await this.badgesSave();
+    } catch { /* (never in the way of what it counts) */ }
+  }
+
+  /** The game's skills, counts, quests, diaries or combat achievements came: maxed, the experience, the caves, the
+   *  clues, every quest and diary, the tier, and the driest now. */
+  async badgesFromGame(): Promise<void> {
+    try {
+      const [rec] = await this.badgesRecord();
+      const k = this.game.kept;
+      const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music }) };
+      const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
+      if (dry) facts.dry = dry;
+      if (raise(rec, facts, Date.now())) await this.badgesSave();
+    } catch { /* (never in a post's way) */ }
+  }
+
+  /** The collection log came (as now kept): its share, its pets, the driest, and a dry item had at last marked. */
+  async badgesFromClog(data: unknown): Promise<void> {
+    try {
+      this.badgeClog = { data };
+      const [rec] = await this.badgesRecord();
+      const facts = clogFacts(data), dry = dryFact(this.game.kept.counts, data, DROP_RATES);
+      if (dry) facts.dry = dry;
+      const rose = raise(rec, facts, Date.now()), got = markGot(rec, hadSet(data));
+      if (rose || got) await this.badgesSave();
+    } catch { /* (never in a log's way) */ }
+  }
+
+  /** POST /_badges {"year": true}: index.ts, once a year's posted to the record (counted once in each year it is). */
+  async badgesTold(request: Request): Promise<Response> {
+    if (request.method !== "POST" || this.meta.keyHash === null) return new Response(null, { status: 405 });
+    const b = (await request.json().catch(() => null)) as { year?: unknown } | null;
+    const [rec] = await this.badgesRecord();
+    const now = Date.now();
+    if (b && b.year === true && yearPosted(rec, new Date(now).getUTCFullYear(), now)) await this.badgesSave();
+    return new Response(null, { status: 204 });
+  }
+
+  /** The badges as the page's proof carries them (badges.ts's badgesShown): to anyone for a page open to anyone and not
+   *  marked unproven (as the chat's !outside: a name claimed by someone else, never proven, would show their game under
+   *  the player's name); to the page's own key always. */
+  async badgesField(own: boolean): Promise<{ badges?: ReturnType<typeof badgesShown> }> {
+    if (!own && (this.meta.code || this.meta.unproven)) return {};
+    try {
+      const shown = badgesShown((await this.badgesRecord())[0]);
+      return Object.keys(shown).length ? { badges: shown } : {};
+    } catch { return {}; }
+  }
+
   async revoke(): Promise<Response> {
     this.meta.keyHash = null;
     delete this.meta.pending; // (handed out again later, it's pending only if an invite hands it out)
-    this.saveMeta();
+    delete this.meta.supporter; // (the name's gone: its thanks go with it; index.ts takes it off the keeper's list)
+    delete this.meta.researcher; // (and the field researcher's mark, likewise)
     delete this.meta.tends;
     delete this.meta.edits;
+    this.saveMeta(); // (after the deletes, 12/03/2026: they went in memory only, till the next save)
+    // (its badges too: the name handed out again starts with none; badges.ts)
+    this.badgeRec = null;
+    this.badgeClog = null;
+    await this.ctx.storage.delete(["badges", "badges-v"]);
     for (const role of ["transmit", "desk", "sound", "game", "tend"] as Role[]) {
       for (const ws of this.sockets(role)) this.close(ws, 4003, "this channel was taken back");
     }

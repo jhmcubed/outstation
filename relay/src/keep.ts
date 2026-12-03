@@ -17,6 +17,11 @@
 //     one at the top is the one they chose to show turning, and the only one with a model. And since 11/21/2026 (round
 //     nine) "nomodel": true on the one at the top when they chose none turning (the plugin's No 3D model): the page
 //     builds a goal's model from the game's own files when it comes without one, and this tells it not to
+//   - "clog" (update 7, 11/22/2026: the collection log read by Outside itself, for players who don't use RuneProfile):
+//     the log as the plugin read it when it was opened, {"read": ms, "count", "max" (the game's counts then), "tabs":
+//     [{"name", "pages": [{"name", "items": [ids]}]}] and "names": {id: name} (the log's pages, from the game's cache),
+//     "had": [[id, how many], ...]}; or slots to add to what's kept, {"add": [[id, how many], ...]} (the chat's "New item
+//     added to your collection log" lines, or a read that found fewer than the game's count), merged by clogMerge
 //   - "model" (Jace: "upload a captured model of their character onto their profile page just as RuneProfile does"):
 //     {"v": [x, y, z, ...] the vertices (whole numbers, the game's units, |n| <= 8192), "f": [a, b, c, ...] the faces
 //     (each three vertices' places), "c": [one colour each face: the game's packed HSL, 0-65535, or -1: drawn grey
@@ -38,6 +43,7 @@
 
 export const KEEP_MOST: Record<string, number> = { bank: 256 * 1024, deathbank: 64 * 1024, model: 4 * 1024 * 1024, motion: 4 * 1024 * 1024, encounter: 4 * 1024 * 1024,
   goal: 2 * 1024 * 1024,
+  clog: 256 * 1024,   // (update 7, 11/22/2026: about 90 KB for a log of 1,700 slots with its pages' names and items)
   layout: 8 * 1024,   // (the page's arrangement and its theme song, 11/21/2026: read here as the others are; written by layoutWrite)
   live: 4 * 1024 * 1024, livemotion: 4 * 1024 * 1024 };
 // (11/15/2026, Jace: "build the motion library"): a player's recorded motions, each under a name, MOTIONS_MOST of them
@@ -49,6 +55,9 @@ export const MOTION_FRAMES = 60;
 export const KEEP_AN_HOUR = 12;
 // (11/19/2026: a goal's "more", the rest of a player's goals beside the one shown; the plugin keeps 10 in all)
 export const GOALS_MORE = 19;
+// (update 7: the collection log's slots, tabs, pages and a page's items, each at most; the game has about 1,700 slots in
+// five tabs and 230 pages)
+export const CLOG_SLOTS = 4000, CLOG_TABS = 8, CLOG_PAGES = 400, CLOG_PAGE_ITEMS = 600;
 export const BANK_SLOTS = 1600, DEATHBANK_SLOTS = 200, MODEL_VERTICES = 20000, MODEL_FACES = 30000;
 // (11/15/2026, Jace: "can you build the effects (spot animations) and the ground into the model viewer/capturer?"): a
 // still model's effects ("fx": FX_MOST models), a motion's ("frames.fx": FX_MODELS models by key, and each frame's
@@ -97,6 +106,7 @@ export function keepShape(what: string, d: unknown): unknown | string {
     if (d.from !== undefined && d.from !== "death") return "from: \"death\" or none";
     return { where: d.where, locked: d.locked, items: items.map((s) => [s[0], s[1]]), names: n, ...(d.from ? { from: d.from } : {}) };
   }
+  if (what === "clog") return clogShape(d);
   if (what === "model") return modelShape(d, true);
   // (11/15/2026: the last boss they fought, "the encounter": its name and its model as the fight ended)
   if (what === "encounter") {
@@ -148,7 +158,69 @@ export function keepShape(what: string, d: unknown): unknown | string {
     if (!(m as Record<string, unknown>).frames) return "a motion has its frames";
     return m;
   }
-  return "kept: bank, deathbank or model";
+  return "kept: bank, deathbank, clog or model";
+}
+
+const clogPairs = (v: unknown): number[][] | string => {
+  if (!Array.isArray(v) || v.length > CLOG_SLOTS) return "at most " + CLOG_SLOTS + " slots";
+  const out: number[][] = [], seen = new Set<number>();
+  for (const s of v) {
+    if (!Array.isArray(s) || s.length !== 2 || !whole(s[0], 200_000) || s[0] < 1 || !whole(s[1]) || s[1] < 1) return "[item, how many] each";
+    if (!seen.has(s[0])) { seen.add(s[0]); out.push([s[0], s[1]]); }
+  }
+  return out;
+};
+
+/** The collection log, checked (keep.ts's header, "clog"): a whole read or slots to add, or a reason it isn't one. */
+function clogShape(d: Record<string, unknown>): Record<string, unknown> | string {
+  if (d.add !== undefined) {
+    if (d.had !== undefined) return "clog: a whole read (had) or slots to add (add), not both";
+    const add = clogPairs(d.add);
+    if (typeof add === "string") return "add: " + add;
+    if (!add.length) return "add: a slot at least";
+    return { add };
+  }
+  const had = clogPairs(d.had);
+  if (typeof had === "string") return "had: " + had;
+  if (!whole(d.read, Number.MAX_SAFE_INTEGER) || (d.read as number) < 1_262_304_000_000) return "read: when the log was read (ms)";
+  if (!whole(d.count, CLOG_SLOTS) || !whole(d.max, CLOG_SLOTS) || (d.count as number) > (d.max as number)) return "count, max: the game's counts";
+  if (!Array.isArray(d.tabs) || !d.tabs.length || d.tabs.length > CLOG_TABS) return "tabs: 1 to " + CLOG_TABS;
+  const tabs: unknown[] = [];
+  let pages = 0;
+  for (const t of d.tabs) {
+    if (!isObj(t) || !Array.isArray(t.pages)) return "tabs: {name, pages} each";
+    const name = plain(t.name, 40);
+    if (!name) return "tabs: a name each";
+    const ps: unknown[] = [];
+    for (const p of t.pages) {
+      if (++pages > CLOG_PAGES) return "tabs: " + CLOG_PAGES + " pages at most";
+      if (!isObj(p) || !ints(p.items, 1, 200_000, CLOG_PAGE_ITEMS)) return "pages: {name, items: [ids]} each";
+      const pn = plain(p.name, 60);
+      if (!pn) return "pages: a name each";
+      ps.push({ name: pn, items: (p.items as number[]).slice() });
+    }
+    tabs.push({ name, pages: ps });
+  }
+  if (!isObj(d.names)) return "names: {id: name}";
+  const names: Record<string, string> = {};
+  for (const [k, v] of Object.entries(d.names).slice(0, CLOG_SLOTS)) {
+    if (ID.test(k) && typeof v === "string") names[k] = plain(v, 60);
+  }
+  return { read: d.read, count: d.count, max: d.max, tabs, names, had };
+}
+
+/** What's kept once a clog's taken: a whole read replaces what was; slots to add go into what's kept (a slot already
+ *  there keeps its count; the count raised to the slots had), or start a log of slots alone, with no pages. */
+export function clogMerge(kept: unknown, shaped: Record<string, unknown>): Record<string, unknown> {
+  if (!shaped.add) return shaped;
+  const was = isObj(kept) && Array.isArray(kept.had) ? kept : { had: [] as number[][] };
+  const had = (was.had as number[][]).slice(0, CLOG_SLOTS), there = new Set(had.map((p) => p[0]));
+  for (const p of shaped.add as number[][]) {
+    if (!there.has(p[0]) && had.length < CLOG_SLOTS) { there.add(p[0]); had.push(p); }
+  }
+  const out: Record<string, unknown> = { ...was, had };
+  if (whole(out.count)) out.count = Math.min(CLOG_SLOTS, Math.max(out.count as number, had.length));
+  return out;
 }
 
 /** A goal's item and when it was got, checked (its model apart: only the goal at the top carries one), or a reason. */
@@ -282,9 +354,14 @@ function modelShape(d: Record<string, unknown>, top: boolean, part = false): unk
 //   "arrange": the readings' sections (the page's arrange.js): {"boxes": {"reading.0": [ids], "reading.1": [ids],
 //              "wide.0": [ids]}, "off": [ids kept from visitors]}
 //   "hero":    the top of the file's panels on twelve columns (hero.js): {"p": {key: {"x", "w"}}, "o": [keys, in the
-//              order they're packed], "off": [keys kept from visitors]}
-//   "theme":   the subject's theme (theme.js): {"link", "title"?, "by"?, "start"?} (SoundCloud only, round nine); the link read as theme.js reads it, a SoundCloud,
-//              YouTube or Spotify song's own address and nothing else, and kept in its plain form
+//              order they're packed], "off": [keys kept from visitors], "panel"?: {key: what's its own beyond its
+//              place: HERO_OWN}}
+//   "theme":   the subject's theme (theme.js): {"link", "title"?, "by"?, "start"?, "tracks"?, "more"?, "order"?, "repeat"?} (SoundCloud
+//              only, round nine); each link read as theme.js reads it, a SoundCloud song's or set's own address and nothing
+//              else, and kept in its plain form. A list (11/22/2026): the first song in the theme's own fields, up to nine
+//              more in "more" ({"link", "title"?, "by"?} each), "order" "shuffle" or not; a start and a set's tracks only
+//              for a song alone. "order" and "repeat" ("one" or "all", absent off; 11/22/2026) are only where each visit
+//              starts: every visitor can change both for their own visit
 // Only the sections and panels the page has today: a new one is added to these lists (at the end) as the page gains it.
 export const ARRANGE_READING = ["sec-skills", "sec-deeds", "sec-mega", "sec-pets", "sec-next", "sec-easy-ca", "sec-gains", "sec-movements",
   "sec-kills", "sec-rates", "sec-field", "sec-delve"];
@@ -294,9 +371,29 @@ export const ARRANGE_WIDE = ["sec-year", "sec-heat", "sec-case"];
 export const HERO_PANELS = ["who", "screen", "stage", "kit", "form", "goal", "where", "encounter", "clips", "bank", "reports", "talk"];
 // (the subject's box, the outstation and the encounters' stage stay where every file has them, always shown)
 export const HERO_FIXED = ["who", "screen", "stage"];
+// (what's a panel's own beyond its place, 11/22/2026, kept as the hero's "panel": the encounters' stage's parts that
+// start folded for visitors (Jace: "allow for it to be expanded or collapsed by default when a visitor views the page",
+// and "allow for separating the default expanded/collapsed state between the main 'featured' encounter viewer and the
+// smaller thumbnail encounters": "featured", the stage, and "tiles", the rows under its bar), and the globe's size
+// (Jace: "allow for vertical scaling of the where the subject stands section": "h", whole px, HERO_TALL); the same day
+// the goal's and the field reports' ("apply the same scaling logic to the subject's goal and field reports": the goal's
+// model's frame's height, the field reports' panel's, each "h" in the same bounds; the page keeps the goal to 120 to 560
+// and the field reports to 160 to 960). Added to as the page gains more)
+export const HERO_FOLDS = ["featured", "tiles"];
+export const HERO_TALL = [120, 960];
+export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"], goal: ["h"], reports: ["h"] };
 export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
+// the card's badges a layout may name (badges.ts's BADGE_IDS and BADGES_SHOWN, the same: test/badges_test.mts checks;
+// here too so this file still imports nothing)
+export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music"];
+export const BADGES_SHOWN = 8;
+// (the badges hung off the card's edges, 12/03/2026: this many at most, besides the row's)
+export const BADGES_HUNG = 8;
 // (a set's tracks kept with the theme, 50 at most: round nine; the layout's most raised from 8 KB for them)
 export const THEME_TRACKS = 50;
+// (a list of songs, 11/22/2026, Jace: "custom playlists straight from the media player by pasting individual song links":
+// ten at most, the first in the theme's own fields and the rest in "more")
+export const THEME_LIST = 10;
 // (written by the page as its owner arranges it, after "done" and as a song's set: its own count, apart from the plugin's
 // uploads, so arranging never uses up what "Update my page" needs)
 export const LAYOUT_AN_HOUR = 60;
@@ -337,8 +434,47 @@ const plain = (s: unknown, most: number) => typeof s === "string" ? s.replace(/[
 export function layoutShape(d: unknown): Record<string, unknown> | string {
   if (!isObj(d)) return "not a JSON object";
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme") return "layout: arrange, hero and theme only";
-  if (!Object.keys(d).length) return "layout: arrange, hero or theme";
+  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme" && k !== "badges") return "layout: arrange, hero, theme and badges only";
+  if (!Object.keys(d).length) return "layout: arrange, hero, theme or badges";
+  // (the card's badges, 12/03/2026, Jace: "allow for people to edit and choose which badges to display and in what
+  // order": {show: [ids]}, the ones shown, in their order, BADGES_SHOWN at most, each once; [] none; null, the page's
+  // own choice again (the furthest up their ladders first). A badge named but not reached yet isn't shown till it is.
+  // And since 12/03/2026 (Jace: "allow people to hang any badge they want from any edge of the card"), hang: [[id, edge,
+  // at, len]], BADGES_HUNG at most: the edge "t", "r", "b" or "l", where along it (0 to 1, from the top or the left)
+  // and how long its chain (0 to 1, the page's shortest to its longest); a badge in one place, the row or an edge. show
+  // null: the row the page's own choice, with badges hung)
+  if (d.badges !== undefined) {
+    const b = d.badges;
+    if (b === null) out.badges = null;
+    else {
+      if (!isObj(b) || !(Array.isArray(b.show) || b.show === null)) return "badges: {show: [ids] or null, hang?}";
+      for (const k of Object.keys(b)) if (k !== "show" && k !== "hang") return "badges: show and hang only";
+      if (b.show && b.show.length > BADGES_SHOWN) return `badges' show: ${BADGES_SHOWN} at most`;
+      const show: string[] = [];
+      for (const id of b.show || []) {
+        if (typeof id !== "string" || !BADGE_LAYOUT_IDS.includes(id)) return "badges' show: a badge the page doesn't have";
+        if (show.includes(id)) return "badges' show: each badge once";
+        show.push(id);
+      }
+      const hang: [string, string, number, number][] = [];
+      if (b.hang !== undefined) {
+        if (!Array.isArray(b.hang)) return "badges' hang: [[id, edge, at, len]]";
+        if (b.hang.length > BADGES_HUNG) return `badges' hang: ${BADGES_HUNG} at most`;
+        const unit = (x: unknown) => typeof x === "number" && x >= 0 && x <= 1;
+        for (const h of b.hang) {
+          if (!Array.isArray(h) || h.length !== 4) return "badges' hang: [[id, edge, at, len]]";
+          const [id, edge, at, len] = h;
+          if (typeof id !== "string" || !BADGE_LAYOUT_IDS.includes(id)) return "badges' hang: a badge the page doesn't have";
+          if (show.includes(id) || hang.some((x) => x[0] === id)) return "badges: each badge in one place";
+          if (edge !== "t" && edge !== "r" && edge !== "b" && edge !== "l") return "badges' hang: an edge, t, r, b or l";
+          if (!unit(at) || !unit(len)) return "badges' hang: at and len from 0 to 1";
+          hang.push([id, edge, Math.round(at * 1000) / 1000, Math.round(len * 1000) / 1000]);
+        }
+      }
+      const row = b.show === null ? null : show;
+      out.badges = hang.length ? { show: row, hang } : { show: row };
+    }
+  }
   if (d.arrange !== undefined) {
     const a = d.arrange;
     if (a === null) out.arrange = null;
@@ -371,7 +507,7 @@ export function layoutShape(d: unknown): Record<string, unknown> | string {
     if (h === null) out.hero = null;
     else {
       if (!isObj(h) || !isObj(h.p) || !Array.isArray(h.o) || !Array.isArray(h.off)) return "hero: {p, o, off}";
-      for (const k of Object.keys(h)) if (k !== "p" && k !== "o" && k !== "off") return "hero: p, o and off only";
+      for (const k of Object.keys(h)) if (k !== "p" && k !== "o" && k !== "off" && k !== "panel") return "hero: p, o, off and panel only";
       const p: Record<string, { x: number; w: number }> = {};
       for (const [k, s] of Object.entries(h.p)) {
         if (!HERO_PANELS.includes(k)) return "hero's p: a panel the page doesn't have";
@@ -392,7 +528,35 @@ export function layoutShape(d: unknown): Record<string, unknown> | string {
         if (HERO_FIXED.includes(k)) return "hero's off: the subject, the outstation and the encounters are always shown";
         if (!off.includes(k)) off.push(k);
       }
-      out.hero = { p, o, off };
+      // (kept only where a panel has something of its own, so a layout without is the shape it always was)
+      const panel: Record<string, Record<string, unknown>> = {};
+      if (h.panel !== undefined) {
+        if (!isObj(h.panel)) return "hero's panel: {key: its own}";
+        for (const [k, v] of Object.entries(h.panel)) {
+          const can = HERO_OWN[k];
+          if (!can) return "hero's panel: " + Object.keys(HERO_OWN).join(" or ") + " only";
+          if (!isObj(v)) return "hero's panel " + k + ": {" + can.join(", ") + "}";
+          const keep: Record<string, unknown> = {};
+          for (const [n, x] of Object.entries(v)) {
+            if (!can.includes(n)) return "hero's panel " + k + ": " + can.join(" and ") + " only";
+            if (n === "fold") {
+              if (!Array.isArray(x) || x.length > HERO_FOLDS.length) return "hero's panel " + k + "'s fold: its parts that fold";
+              const f: string[] = [];
+              for (const q of x) {
+                if (typeof q !== "string" || !HERO_FOLDS.includes(q)) return "hero's panel " + k + "'s fold: " + HERO_FOLDS.join(" or ");
+                if (!f.includes(q)) f.push(q);
+              }
+              if (f.length) keep.fold = f;
+            }
+            if (n === "h") {
+              if (!Number.isInteger(x) || (x as number) < HERO_TALL[0] || (x as number) > HERO_TALL[1]) return "hero's panel " + k + "'s h: whole px, " + HERO_TALL[0] + " to " + HERO_TALL[1];
+              keep.h = x;
+            }
+          }
+          if (Object.keys(keep).length) panel[k] = keep;
+        }
+      }
+      out.hero = Object.keys(panel).length ? { p, o, off, panel } : { p, o, off };
     }
   }
   if (d.theme !== undefined) {
@@ -403,7 +567,7 @@ export function layoutShape(d: unknown): Record<string, unknown> | string {
       // youtube songs can be found on there anyway", the page's own player driving SoundCloud's; and where it starts,
       // whole seconds, the page's "starts at")
       if (!isObj(t)) return "theme: {link, title?, by?, start?}";
-      for (const k of Object.keys(t)) if (k !== "link" && k !== "title" && k !== "by" && k !== "start" && k !== "tracks") return "theme: link, title, by, start and tracks only";
+      for (const k of Object.keys(t)) if (k !== "link" && k !== "title" && k !== "by" && k !== "start" && k !== "tracks" && k !== "more" && k !== "order" && k !== "repeat") return "theme: link, title, by, start, tracks, more, order and repeat only";
       const read = themeLink(t.link);
       if (!read || read.kind !== "soundcloud") return "theme's link: a song's or a set's own address on soundcloud";
       if (t.title !== undefined && typeof t.title !== "string") return "theme's title: words";
@@ -426,8 +590,35 @@ export function layoutShape(d: unknown): Record<string, unknown> | string {
           tracks.push({ title: tt, ...(tb ? { by: tb } : {}), ...(x.dur ? { dur: x.dur as number } : {}) });
         }
       }
+      // (a list, 11/22/2026: the songs after the first, each read exactly as the first is, each once; in order or
+      // shuffled for each visitor. A start and a set's tracklist stay a song alone's)
+      let more: Record<string, unknown>[] | null = null;
+      if (t.more !== undefined) {
+        if (!Array.isArray(t.more) || t.more.length > THEME_LIST - 1) return `theme's more: a list, ${THEME_LIST - 1} at most after the first`;
+        more = [];
+        const seen = new Set<string>([String(read.id)]);
+        for (const x of t.more) {
+          if (!isObj(x)) return "theme's more: {link, title?, by?} each";
+          for (const k of Object.keys(x)) if (k !== "link" && k !== "title" && k !== "by") return "theme's more: link, title and by only";
+          const r = themeLink(x.link);
+          if (!r || r.kind !== "soundcloud") return "theme's more: each a song's or a set's own address on soundcloud";
+          if (seen.has(String(r.id))) return "theme's more: each song once";
+          seen.add(String(r.id));
+          if ((x.title !== undefined && typeof x.title !== "string") || (x.by !== undefined && typeof x.by !== "string")) return "theme's more: words";
+          const mt = plain(x.title, 120), mb = plain(x.by, 60);
+          more.push({ ...r, ...(mt ? { title: mt } : {}), ...(mb ? { by: mb } : {}) });
+        }
+      }
+      if (t.order !== undefined && t.order !== "shuffle" && t.order !== "in order") return "theme's order: \"shuffle\" or \"in order\"";
+      // (where repeat starts for each visitor, 11/22/2026: one song, all of them (a list, or a set's tracks), or off when
+      // absent; a visitor's page can change it for their visit, never here)
+      if (t.repeat !== undefined && t.repeat !== "one" && t.repeat !== "all") return "theme's repeat: \"one\" or \"all\"";
+      const list = !!(more && more.length);
+      if (list && t.start) return "theme's start: for a song alone, not a list";
+      if (list && tracks && tracks.length) return "theme's tracks: for a set alone, not a list";
       const title = plain(t.title, 120), by = plain(t.by, 60), start = (t.start as number) || 0;
-      out.theme = { ...read, ...(title ? { title } : {}), ...(by ? { by } : {}), ...(start ? { start } : {}), ...(tracks && tracks.length ? { tracks } : {}) };
+      out.theme = { ...read, ...(title ? { title } : {}), ...(by ? { by } : {}), ...(start ? { start } : {}), ...(tracks && tracks.length ? { tracks } : {}),
+        ...(list ? { more } : {}), ...(list && t.order === "shuffle" ? { order: "shuffle" } : {}), ...(t.repeat ? { repeat: t.repeat as string } : {}) };
     }
   }
   return out;

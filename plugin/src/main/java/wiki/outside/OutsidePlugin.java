@@ -48,6 +48,7 @@ import net.runelite.api.Item;
 import net.runelite.api.GameObject;
 // hub:end globe
 import net.runelite.api.ItemContainer;
+import net.runelite.api.MenuAction;
 // hub:cut globe,year,model
 import net.runelite.api.NPC;
 // hub:end globe,year,model
@@ -135,7 +136,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * Outside: the player's own game on their Outside page, each part behind its own switch: what they wear and carry
- * (with the looting bag, rune pouch, quiver, seed box and chugging barrel), their skills, item charges, their quests,
+ * (with the looting bag, rune pouch, bolt pouch, quiver, seed box and chugging barrel), their skills, item charges, their quests,
  * diaries, combat achievements and slayer task (Progress).
  * The snapshot (11/16/2026, the Plugin Hub's answer; docs/protocol.md, "The snapshot"): all of it posted once when
  * they press "Update my page" in the side tab, and hourly while they're logged in (AUTO_SYNC_MINUTES, as RuneProfile's),
@@ -203,11 +204,16 @@ public class OutsidePlugin extends Plugin
 	 *  while they're logged out */
 	static final int AUTO_SYNC_MINUTES = 60;
 	static final int SYNC_TICKS = AUTO_SYNC_MINUTES * 100;
+	/** an update a minute after logging in (11/25/2026, Jace: "could we update whenever someone logs in so information is
+	 *  fresh rather than late?"; as Wise Old Man's plugin updates at login): the hourly sync's count set this close to
+	 *  due, so its first comes then and the hour counts from it; a minute, so the game has handed over what's read
+	 *  (worn, carried, quests). Not after a world hop: only a login from the login screen. */
+	static final int LOGIN_SYNC_TICKS = 100;
 	/** "Update my page" once a minute at most */
 	static final long UPDATE_EVERY_MS = 60_000L;
 	/** what a snapshot carries (the rest of read()'s fields are the socket's) */
-	static final String[] SNAP_FIELDS = {"name", "type", "worn", "inv", "bag", "pouch", "seeds", "barrel", "quiver",
-		"charges", "skills", "quests", "diaries", "combat", "slayer", "delve", "delve_lost", "clog", "counts"};   // (delve: update 2; clog: the collection log's counter; counts: kill and clue counts, 11/16/2026; delve_lost: the delve levels lost to deaths, 11/19/2026)
+	static final String[] SNAP_FIELDS = {"name", "type", "worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel", "quiver",
+		"charges", "skills", "quests", "diaries", "combat", "music", "slayer", "delve", "clog", "counts"};   // (delve: update 2; clog: the collection log's counter; counts: kill and clue counts, 11/16/2026; delve_lost, the delve levels lost to deaths, 11/19 to 11/22/2026: taken out, the page counts every level)
 
 	@Inject
 	private Client client;
@@ -230,6 +236,29 @@ public class OutsidePlugin extends Plugin
 	private net.runelite.client.game.chatbox.ChatboxItemSearch goalSearch;
 	// hub:end goal
 
+	// hub:cut logcmd
+	// (the chat's !outside, 12/03/2026: LogCommand)
+	@Inject
+	private net.runelite.client.chat.ChatCommandManager chatCommands;
+
+	@Inject
+	private net.runelite.client.game.ChatIconManager chatIcons;
+
+	/** each item's chat icon (ChatIconManager's id), reserved the first time a line shows it; the client's thread */
+	private final Map<Integer, Integer> logIcons = new HashMap<>();
+	/** the relay's answers by address, each {when (ms), the answer}, kept LogCommand.FRESH_MS, the newest 64 */
+	private final Map<String, Object[]> logHeld = new LinkedHashMap<String, Object[]>(16, 0.75f, true)
+	{
+		@Override
+		protected boolean removeEldestEntry(Map.Entry<String, Object[]> eldest)
+		{
+			return size() > 64;
+		}
+	};
+	/** when each ask in the last minute went (LogCommand.ASKS_A_MINUTE at most) */
+	private final java.util.ArrayDeque<Long> logAsked = new java.util.ArrayDeque<>();
+	// hub:end logcmd
+
 	@Inject
 	private ChatMessageManager chat;
 
@@ -249,6 +278,8 @@ public class OutsidePlugin extends Plugin
 	 *  for a tick out of anywhere dangerous; when the last went (ms; 0 none this session); whether anything's been posted
 	 *  this session (so logging out says so); a scene just loaded, its area read on the next tick */
 	private int syncTicks;
+	/** whether the next login is from the login screen (not a world hop): the login's update comes a minute after it */
+	private boolean fromLoginScreen = true;
 	private volatile boolean syncDue;
 	private volatile long snapAt, updateAt;
 	/** a press of "Update my page" too soon, waiting for the minute (updateNow) */
@@ -289,6 +320,9 @@ public class OutsidePlugin extends Plugin
 	// (quests and diaries, read again when what they depend on changes, or every 5 minutes; the slayer task's names
 	// looked up again when its varps change; 11/15/2026)
 	private JsonObject questsSeen, diariesSeen, slayerSeen;
+	/** the music cape's count as last read, and what it was read at (Progress.musicKey) */
+	private JsonArray musicSeen;
+	private long musicKey;
 	private long progressSig = Long.MIN_VALUE;
 	private int progressAt = -1;
 	private String slayerKey;
@@ -357,10 +391,6 @@ public class OutsidePlugin extends Plugin
 	// hub:cut delve
 	/** (11/14/2026) the Doom of Mokhaiotl board's counts as last read (also kept on the profile), or null */
 	private JsonElement delveSeen;
-	/** (11/19/2026) the delve levels lost to deaths (Delves: this run's, and all lost, kept on the profile), and those
-	 *  lost as they stood when the board was last read (sent beside it), or null */
-	private final Delves delves = new Delves();
-	private JsonElement delveLostSeen;
 	// hub:end delve
 	// hub:cut bank
 	/** (11/14/2026) the bank changed on this tick (sent a few ticks after the last change), or -1 */
@@ -402,8 +432,6 @@ public class OutsidePlugin extends Plugin
 	/** the board beside the Doom of Mokhaiotl (the Delve Calculator plugin's: its scoreboard interface, each level's
 	 *  count in child 46 + 3 a level, 1 to 8, then the waves past 8) */
 	private static final int DELVE_BOARD = 920, DELVE_FIRST = 46, DELVE_STEP = 3;
-	/** the Doom's lair, its delves' regions (the Delve Calculator plugin's: its DELVE_REGION_IDS) */
-	private static final int[] DELVE_REGIONS = {5269, 13668, 14180};
 	// hub:end delve
 
 	@Inject
@@ -428,6 +456,9 @@ public class OutsidePlugin extends Plugin
 		panel = new OutsidePanel(panelHooks());
 		navButton = net.runelite.client.ui.NavigationButton.builder().tooltip("Outside").icon(tabIcon()).priority(8).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
+		// hub:cut logcmd
+		logCommandOn(config.logCommand());
+		// hub:end logcmd
 		// hub:cut encounters
 		shelf = new EncounterShelf(gson, this::getPluginDirectory);
 		encounters = new Encounters(client, clientThread, gson, encounterHost());
@@ -466,6 +497,9 @@ public class OutsidePlugin extends Plugin
 		{
 			panel.stop();
 		}
+		// hub:cut logcmd
+		logCommandOn(false);
+		// hub:end logcmd
 		// hub:cut encounters
 		if (encounters != null)
 		{
@@ -537,6 +571,12 @@ public class OutsidePlugin extends Plugin
 			presence.unsent();
 			posted = false;
 		}
+		// hub:cut logcmd
+		if (e.getKey().equals("logCommand"))
+		{
+			logCommandOn(config.logCommand());
+		}
+		// hub:end logcmd
 		if (e.getKey().equals("presence") && !config.presence())
 		{
 			JsonObject none = new JsonObject();
@@ -588,6 +628,45 @@ public class OutsidePlugin extends Plugin
 			}
 		}
 		// hub:end goal
+		// hub:cut pbs
+		// (the personal bests: off, they come off the page; on, they go with the next update)
+		if (e.getKey().equals("pbs"))
+		{
+			pbsSent = null;
+			if (!config.pbs())
+			{
+				JsonObject none = new JsonObject();
+				none.add("pbs", JsonNull.INSTANCE);
+				post(none, null);
+			}
+		}
+		// hub:end pbs
+		// hub:cut clog
+		// (the collection log: off, it's taken down; on, it goes once they open the log)
+		if (e.getKey().equals("clog"))
+		{
+			if (!config.clog())
+			{
+				configManager.unsetRSProfileConfiguration(OutsideConfig.GROUP, CLOG_SYNCED);
+				configManager.unsetRSProfileConfiguration(OutsideConfig.GROUP, CLOG_AT);
+				clogOut.clear();
+				keep("clog", null);
+			}
+			clientThread.invokeLater(() ->
+			{
+				// (the button on the log if it's open: shown with the switch, hidden without)
+				if (config.clog() && clogOn())
+				{
+					ClogButton.add(client, this::clogPress);
+				}
+				else
+				{
+					ClogButton.hide(client);
+				}
+				clogLine();
+			});
+		}
+		// hub:end clog
 		// hub:cut encounters
 		if (e.getKey().equals("encounters") && panel != null)
 		{
@@ -640,15 +719,25 @@ public class OutsidePlugin extends Plugin
 			goalPanel();
 			// hub:end goal
 			readProof();   // (proven since the last logout? the side tab says so)
+			syncTicks = loginTicks(syncTicks, fromLoginScreen);
+			fromLoginScreen = false;
 			sceneDue = true;   // (a scene loaded: its area, as Discord reads it, on the next tick)
+			// hub:cut clog
+			clogLine();
+			// hub:end clog
 		}
 		if (e.getGameState() == GameState.LOGIN_SCREEN || e.getGameState() == GameState.HOPPING)
 		{
+			// hub:cut clog
+			clog.forget();   // (a read half done: another account, or another world's, may come next)
+			clogAsked = false;
+			// hub:end clog
 			// (logged out, or hopping: the area's read again where they land)
 			sceneDue = false;
 		}
 		if (e.getGameState() == GameState.LOGIN_SCREEN)
 		{
+			fromLoginScreen = true;   // (the next login's update a minute in: loginTicks)
 			notesSaid = false;   // (the register's new notes, said again at the next login)
 			// (logged out: the snapshot's and what they're doing's, said once if anything went this session)
 			if (posted)
@@ -678,9 +767,7 @@ public class OutsidePlugin extends Plugin
 			seedsSeen = barrelSeen = null;
 			charges.clear();
 			// hub:cut delve
-			delveSeen = delveLostSeen = null;
-			delves.left();
-			delves.load(null);
+			delveSeen = null;
 			// hub:end delve
 			// hub:cut live
 			liveGear = gearSeen = null;
@@ -751,13 +838,6 @@ public class OutsidePlugin extends Plugin
 			characterChanged();
 		}
 		ticks++;
-		// hub:cut delve
-		// (a delve's run over once they're away from the boss: claimed and gone, or left in the chest, nothing lost)
-		if (delves.running() && !atDelve())
-		{
-			delves.left();
-		}
-		// hub:end delve
 		// hub:cut bank
 		// (the bank: sent three ticks after it last changed, so a whole deposit goes once)
 		if (bankChanged >= 0 && ticks - bankChanged >= 3)
@@ -800,6 +880,10 @@ public class OutsidePlugin extends Plugin
 		boolean pvpArea = pvpArea(x, y, region, client.getVarbitValue(VarbitID.PVP_AREA_CLIENT) == 1);
 		// (the snapshot and what they're doing, 11/16/2026: never from anywhere dangerous, whatever else is switched on)
 		snapTick(held(pvpWorld(), wild, pvpArea), at, me);
+		// hub:cut clog
+		// (the collection log, sent as it's read, held anywhere the snapshot is: where it waits, said plainly)
+		clogTick(pvpWorld() ? "you've left this world" : wild ? "you've left the Wilderness" : pvpArea ? "you've left the PvP area" : null);
+		// hub:end clog
 		// hub:cut globe,year,model
 		boolean safe = globeSafe(riskyWorld, wild, pvpArea);
 		long ms = System.currentTimeMillis();
@@ -907,6 +991,13 @@ public class OutsidePlugin extends Plugin
 	// ---- the snapshot, and what they're doing as Discord shows it (11/16/2026, the Plugin Hub's answer;
 	// docs/protocol.md, "The snapshot")
 
+	/** The hourly sync's count as a login leaves it: from the login screen, a minute short of due (its update a minute
+	 *  in, the hour counted from that); after a world hop, as it was. */
+	static int loginTicks(int ticks, boolean fromLoginScreen)
+	{
+		return fromLoginScreen ? Math.max(ticks, SYNC_TICKS - LOGIN_SYNC_TICKS) : ticks;
+	}
+
 	/** Each tick logged in: the area read where a scene just loaded (as Discord reads it), the hour counted, a snapshot
 	 *  asked for sent once they're somewhere safe, and what they're doing sent as it changes (cleared at once somewhere
 	 *  dangerous). */
@@ -970,6 +1061,12 @@ public class OutsidePlugin extends Plugin
 			if (ok)
 			{
 				snapAt = System.currentTimeMillis();
+				// hub:cut pbs
+				if (body.has("pbs"))
+				{
+					pbsSent = body.get("pbs").toString();
+				}
+				// hub:end pbs
 				// (the slots named with it: gone with it, so the next update names only newer ones)
 				synchronized (clogNew)
 				{
@@ -1006,6 +1103,14 @@ public class OutsidePlugin extends Plugin
 			items.add(String.valueOf(id), np);
 		}
 		body.add("items", items);
+		// hub:cut pbs
+		// (the personal bests RuneLite keeps, only when they've changed since the last update took them: Pbs)
+		JsonObject pbs = pbsNow();
+		if (pbs != null && !pbs.toString().equals(pbsSent))
+		{
+			body.add("pbs", pbs);
+		}
+		// hub:end pbs
 		body.addProperty("off", false);
 		body.addProperty("paused", false);
 		if (config.presence())
@@ -1061,6 +1166,269 @@ public class OutsidePlugin extends Plugin
 		o.add("new", names);
 		return o;
 	}
+
+	// hub:cut pbs
+	/** the personal bests as the last update took them (their JSON), null: none sent this session */
+	private String pbsSent;
+
+	/** The personal bests RuneLite keeps for this account (Pbs), or null: switched off, none kept, or RuneLite's Chat
+	 *  Commands plugin off (as Dink reads them). */
+	private JsonObject pbsNow()
+	{
+		String profile = configManager.getRSProfileKey();
+		if (!config.pbs() || profile == null || "false".equals(configManager.getConfiguration(Pbs.RUNELITE, Pbs.CHAT_COMMANDS)))
+		{
+			return null;
+		}
+		return Pbs.read(configManager.getRSProfileConfigurationKeys(Pbs.GROUP, profile, ""),
+			k -> configManager.getRSProfileConfiguration(Pbs.GROUP, k, Double.class));
+	}
+	// hub:end pbs
+
+	// hub:cut clog
+	/* The collection log read by Outside itself (update 7, 11/22/2026; Clog), with "Send my collection log" on: the
+	   slots the open log hands over (every slot had once its search is pressed, else the page shown) and the slots the
+	   chat names after, sent as they're read (round two, Jace: "send it the moment it's read"; Clog.Outbox says how
+	   often), never from anywhere dangerous. The search is pressed by the Outside button in the log's header
+	   (ClogButton), as WikiSync's and TempleOSRS's buttons press it, and only when the player presses ours; opened while
+	   the page is behind, the chat points at the button, once a session. */
+	private final Clog clog = new Clog();
+	private final Clog.Outbox clogOut = new Clog.Outbox();
+	/** where the log waits to go up from ("you've left the Wilderness"), null: nowhere dangerous */
+	private String clogWait;
+	/** the log's tabs and pages, and each name's item, from the cache once a session (the client's thread) */
+	private JsonObject clogLayout;
+	private Map<String, Integer> clogNames;
+	/** whether the chat's asked for the search this session */
+	private boolean clogAsked;
+	/** how many slots the page has, and when it last took any, kept on this RuneLite's profile for the account */
+	static final String CLOG_SYNCED = "clogSynced", CLOG_AT = "clogAt";
+
+	/** Whether the log's read now (the client's thread): switched on, a page to send to, the account's own log on a
+	 *  standard world (not another's from a house's adventure log, not a seasonal world's). */
+	private boolean clogOn()
+	{
+		return config.clog() && config.send() && key() != null
+			&& client.getVarbitValue(VarbitID.COLLECTION_POH_HOST_BOOK_OPEN) != 1
+			&& net.runelite.client.config.RuneScapeProfileType.getCurrent(client) == net.runelite.client.config.RuneScapeProfileType.STANDARD;
+	}
+
+	@Subscribe
+	public void onScriptPostFired(net.runelite.api.events.ScriptPostFired e)
+	{
+		if (e.getScriptId() != Clog.SETUP)
+		{
+			return;
+		}
+		if (client.getVarbitValue(VarbitID.COLLECTION_POH_HOST_BOOK_OPEN) == 1)
+		{
+			clog.forget();   // (another's log, from a house's adventure log: nothing of it kept, as RuneProfile's plugin does)
+			return;
+		}
+		if (!clogOn())
+		{
+			return;
+		}
+		// (after the log's own scripts and the other plugins' buttons: ours left of theirs)
+		clientThread.invokeLater(() -> ClogButton.add(client, this::clogPress));
+		if (!clogAsked && Clog.behind(client.getVarpValue(VarPlayerID.COLLECTION_COUNT), clogSynced()))
+		{
+			clogAsked = true;
+			say("press Outside at the top of your collection log to put it on your page");
+		}
+	}
+
+	/** The Outside button pressed (the client's thread): the log's search, as WikiSync's button presses it, call for
+	 *  call; the game then hands over every slot had. The one Client.menuAction the Hub allows (hub_check.py). */
+	private void clogPress()
+	{
+		if (!clogOn())
+		{
+			return;
+		}
+		clogPressed = true;
+		client.menuAction(-1, InterfaceID.Collection.SEARCH_TOGGLE, MenuAction.CC_OP, 1, -1, "Search", null);
+		client.runScript(Clog.INIT);
+	}
+
+	/** A press of Outside whose read hasn't been said in the chat yet (11/23/2026, Jace's test: the line came twice,
+	 *  once for the press's read and again a minute on for the page the log drew as its search closed) */
+	private volatile boolean clogPressed;
+
+	@Subscribe
+	public void onScriptPreFired(net.runelite.api.events.ScriptPreFired e)
+	{
+		// (cheap here, once a slot: the rest of clogOn is asked as the read's taken)
+		if (e.getScriptId() == Clog.TRANSMIT && e.getScriptEvent() != null && config.clog()
+			&& client.getVarbitValue(VarbitID.COLLECTION_POH_HOST_BOOK_OPEN) != 1)
+		{
+			Object[] args = e.getScriptEvent().getArguments();
+			if (args != null && args.length > 2 && args[1] instanceof Integer && args[2] instanceof Integer)
+			{
+				clog.took((Integer) args[1], (Integer) args[2], client.getTickCount());
+			}
+		}
+	}
+
+	@Subscribe
+	public void onVarbitChanged(net.runelite.api.events.VarbitChanged e)
+	{
+		if (e.getVarpId() == VarPlayerID.COLLECTION_COUNT)
+		{
+			clogLine();
+		}
+	}
+
+	/** Each tick (the client's thread): a read finished, and what waits sent when it may. `wait`: where it waits to
+	 *  leave ("you've left the Wilderness"), null nowhere dangerous. */
+	private void clogTick(String wait)
+	{
+		long now = System.currentTimeMillis();
+		Map<Integer, Integer> had = clog.due(client.getTickCount());
+		boolean took = had != null && clogOn();
+		if (took)
+		{
+			int count = client.getVarpValue(VarPlayerID.COLLECTION_COUNT), max = client.getVarpValue(VarPlayerID.COLLECTION_COUNT_MAX);
+			JsonObject body = Clog.body(had, count, max, clogLayout(), now);
+			clogOut.hold(body);
+			if (wait != null && body.has("had"))
+			{
+				say("your collection log goes up once " + wait);
+			}
+		}
+		if (!java.util.Objects.equals(wait, clogWait) || took)
+		{
+			clogWait = wait;
+			clogLine();
+		}
+		JsonObject due = clogOut.waiting() && clogOn() ? clogOut.due(now, wait != null) : null;
+		if (due != null)
+		{
+			sendKeep("clog", due);
+		}
+	}
+
+	/** A slot the game's chat names, sent with the next of the log's uploads (the client's thread). */
+	private void clogChat(String name)
+	{
+		Integer id = name == null || !clogOn() || clogLayout() == null ? null : clogNames.get(name);
+		if (id != null)
+		{
+			clogOut.hold(Clog.added(id));
+			clogLine();
+		}
+	}
+
+	/** The log's layout from the cache (the client's thread), or null when it can't be read. */
+	private JsonObject clogLayout()
+	{
+		if (clogLayout == null)
+		{
+			try
+			{
+				EnumComposition replaced = client.getEnum(Clog.REPLACED);
+				clogLayout = Clog.layout(new Clog.Cache()
+				{
+					@Override
+					public int[] ints(int id)
+					{
+						EnumComposition en = client.getEnum(id);
+						return en == null ? new int[0] : en.getIntVals();
+					}
+
+					@Override
+					public int structInt(int struct, int param)
+					{
+						return client.getStructComposition(struct).getIntValue(param);
+					}
+
+					@Override
+					public String structString(int struct, int param)
+					{
+						return client.getStructComposition(struct).getStringValue(param);
+					}
+
+					@Override
+					public int replaced(int item)
+					{
+						int r = replaced == null ? -1 : replaced.getIntValue(item);
+						return r > 0 ? r : item;
+					}
+
+					@Override
+					public String name(int item)
+					{
+						return itemManager.getItemComposition(item).getName();
+					}
+				});
+				clogNames = Clog.byName(clogLayout);
+			}
+			catch (RuntimeException ex)
+			{
+				log.debug("outside: the collection log's pages unreadable", ex);
+				clogLayout = null;
+			}
+		}
+		return clogLayout;
+	}
+
+	/** The side tab's line (the client's thread): waiting to go up, the game's count past what the page has, or what the
+	 *  page has and when it took it. */
+	private void clogLine()
+	{
+		if (panel == null)
+		{
+			return;
+		}
+		int count = client.getVarpValue(VarPlayerID.COLLECTION_COUNT), synced = clogSynced(), behind = count - synced;
+		Long at = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, CLOG_AT, Long.class);
+		if (!config.clog())
+		{
+			panel.clogLine(null, 0);
+		}
+		else if (clogOut.waiting())
+		{
+			panel.clogLine(clogWait != null ? "your collection log goes up once " + clogWait
+				: clogOut.whole() ? "your collection log goes up in a moment" : "your new collection log slots go up within three minutes", 0);
+		}
+		else if (Clog.behind(count, synced))
+		{
+			panel.clogLine(synced < 0 ? "open your collection log and press Outside at its top to put it on your page"
+				: "press Outside at the top of your collection log: " + behind + (behind == 1 ? " new slot isn't" : " new slots aren't") + " on your page yet", 0);
+		}
+		else
+		{
+			panel.clogLine(synced < 0 ? null : "your collection log is on your page: " + synced + (synced == 1 ? " slot" : " slots"), at == null ? 0 : at);
+		}
+	}
+
+	private int clogSynced()
+	{
+		Integer n = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, CLOG_SYNCED, Integer.class);
+		return n == null ? -1 : n;
+	}
+
+	/** The relay's answer for the log (any thread): taken, how many slots the page has now and when, said in the chat for
+	 *  a whole read; or to go again (no answer, too many at once, the relay's own trouble). */
+	private void clogSent(JsonObject body, int code)
+	{
+		boolean again = code < 0 || code == 429 || code >= 500;
+		clogOut.done(body, code == 200 || !again);
+		if (code == 200)
+		{
+			int n = Clog.synced(body, clogSynced());
+			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, CLOG_SYNCED, n);
+			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, CLOG_AT, System.currentTimeMillis());
+			// (said for a press's read; a page's slots read as it's drawn go up without a word)
+			if (body.has("had") && clogPressed)
+			{
+				clogPressed = false;
+				say("your collection log is on your page: " + n + (n == 1 ? " slot" : " slots"));
+			}
+		}
+		clientThread.invokeLater(this::clogLine);
+	}
+	// hub:end clog
 
 	/** "Show what's sent" (11/16/2026, update 2: as OSRS Map Companion's "Show what's sent"): exactly what "Update my
 	 *  page" would post now, read on the client's thread and shown in a window; nothing's sent. */
@@ -1239,6 +1607,9 @@ public class OutsidePlugin extends Plugin
 				m.put("bag", items(bag));
 			}
 			m.put("pouch", runePouch());
+			// (the bolt pouch, 12/03/2026, Jace: "add the bolt pouch as a clickable item in the inventory": its four slots as
+			// the game keeps them, always known, as the rune pouch's are)
+			m.put("bolts", boltPouch());
 			// (the seed box and the chugging barrel, 11/14/2026, Jace: "capture and show the contents inside of the seed
 			// box and chugging barrel too": each its slots as the game keeps them, known once the game has told RuneLite,
 			// as the looting bag is, and kept as they were till then)
@@ -1268,7 +1639,7 @@ public class OutsidePlugin extends Plugin
 		else
 		{
 			// (switched off: taken off the page, as quests and slayer are; the relay keeps each field as last sent)
-			for (String f : new String[]{"worn", "inv", "bag", "pouch", "seeds", "barrel"})
+			for (String f : new String[]{"worn", "inv", "bag", "pouch", "bolts", "seeds", "barrel"})
 			{
 				m.put(f, new JsonArray());
 			}
@@ -1323,14 +1694,11 @@ public class OutsidePlugin extends Plugin
 		if (config.delve() && delveSeen != null)
 		{
 			m.put("delve", delveSeen);
-			// (the levels lost to deaths as they stood when the board was read: Delves; none sent till it's read again)
-			m.put("delve_lost", delveLostSeen == null ? JsonNull.INSTANCE : delveLostSeen);
 		}
 		else
 		{
 			// (switched off: taken off the page, as quests and slayer are; the relay keeps each field as last sent)
 			m.put("delve", JsonNull.INSTANCE);
-			m.put("delve_lost", JsonNull.INSTANCE);
 		}
 		// hub:end delve
 		if (config.skills())
@@ -1402,6 +1770,24 @@ public class OutsidePlugin extends Plugin
 			m.put("combat", JsonNull.INSTANCE);
 			m.put("clog", JsonNull.INSTANCE);
 			m.put("counts", JsonNull.INSTANCE);
+		}
+		// (12/03/2026, update 9: the music cape's count, for the page's music badge; counted again when a track unlocks)
+		if (config.music())
+		{
+			long k = Progress.musicKey(client);
+			if (k != musicKey || musicSeen == null)
+			{
+				musicKey = k;
+				musicSeen = Progress.readMusic(client);
+			}
+			if (musicSeen != null)
+			{
+				m.put("music", musicSeen);
+			}
+		}
+		else
+		{
+			m.put("music", JsonNull.INSTANCE);
 		}
 		if (config.slayer())
 		{
@@ -1493,6 +1879,31 @@ public class OutsidePlugin extends Plugin
 			qs[i] = client.getVarbitValue(amounts[i]);
 		}
 		return Kit.items(ids, qs);
+	}
+
+	/** The bolt pouch's list (the game's enum 336: a slot's number, 1 to 87, to the bolt it holds; no name in RuneLite's
+	 *  EnumID). Read from the game's files 12/03/2026: the pouch's own window looks each slot up in it (client script
+	 *  4047, called by its onLoad, 4040), so 58 is dragon bolts, 78 ruby dragon bolts (e), 82 the bolt rack. */
+	static final int BOLT_POUCH_ENUM = 336;
+
+	/** The bolt pouch's four slots, in their places (as the game keeps them, in varbits, its window's script reads them
+	 *  so): the first three its bolts, the fourth the extra ammo (InterfaceID.XbowsPouch's BOLT_4 under EXTRA_AMMO). */
+	private JsonElement boltPouch()
+	{
+		int[] types = {VarbitID.XBOWS_POUCH_SLOT1, VarbitID.XBOWS_POUCH_SLOT2, VarbitID.XBOWS_POUCH_SLOT3,
+			VarbitID.XBOWS_POUCH_SLOT4};
+		int[] amounts = {VarbitID.XBOWS_POUCH_NUM1, VarbitID.XBOWS_POUCH_NUM2, VarbitID.XBOWS_POUCH_NUM3,
+			VarbitID.XBOWS_POUCH_NUM4};
+		EnumComposition bolts = client.getEnum(BOLT_POUCH_ENUM);
+		int[] ids = new int[4];
+		int[] qs = new int[4];
+		for (int i = 0; i < 4; i++)
+		{
+			int type = client.getVarbitValue(types[i]);
+			ids[i] = type > 0 && bolts != null ? bolts.getIntValue(type) : -1;
+			qs[i] = client.getVarbitValue(amounts[i]);
+		}
+		return Kit.slots(ids, qs, 4);
 	}
 
 	// hub:cut globe
@@ -1691,13 +2102,6 @@ public class OutsidePlugin extends Plugin
 				configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "counts", gson.toJson(counts.json()));
 			}
 		}
-		// hub:cut delve
-		// (a delve level done, counted in its run: Delves)
-		if ((e.getType() == ChatMessageType.GAMEMESSAGE || e.getType() == ChatMessageType.SPAM) && config.delve())
-		{
-			delves.done(Text.removeTags(e.getMessage()));
-		}
-		// hub:end delve
 		// hub:cut deathbank
 		if (e.getType() == ChatMessageType.GAMEMESSAGE || e.getType() == ChatMessageType.SPAM)
 		{
@@ -1710,6 +2114,12 @@ public class OutsidePlugin extends Plugin
 			goalLine(clogAdded(Text.removeTags(e.getMessage())));
 		}
 		// hub:end goal
+		// hub:cut clog
+		if (e.getType() == ChatMessageType.GAMEMESSAGE || e.getType() == ChatMessageType.SPAM)
+		{
+			clogChat(clogAdded(Text.removeTags(e.getMessage())));
+		}
+		// hub:end clog
 		// hub:cut reports
 		if (e.getType() == ChatMessageType.GAMEMESSAGE || e.getType() == ChatMessageType.SPAM)
 		{
@@ -1803,13 +2213,6 @@ public class OutsidePlugin extends Plugin
 		if (any)
 		{
 			delveSeen = counts;
-			// (the levels lost to deaths, as they stand now: the board just read counts them too)
-			JsonArray lost = new JsonArray();
-			for (int n : delves.lost)
-			{
-				lost.add(n);
-			}
-			delveLostSeen = lost;
 			saveKept();
 		}
 	}
@@ -2270,6 +2673,19 @@ public class OutsidePlugin extends Plugin
 		goalPanel(k);
 	}
 
+	/** One goal moved up or down the list (its row dragged; on the client's thread; 11/22/2026). */
+	private void goalMove(int id, int to)
+	{
+		Goal.Kept k = goals();
+		if (!k.move(id, to))
+		{
+			return;
+		}
+		goalsKeep(k);
+		sendGoalSoon();
+		goalPanel(k);
+	}
+
 	/** One goal taken off (its \u2715; on the client's thread). */
 	private void goalForget(int id)
 	{
@@ -2569,6 +2985,12 @@ public class OutsidePlugin extends Plugin
 			public void forgetGoal(int id)
 			{
 				clientThread.invokeLater(() -> goalForget(id));
+			}
+
+			@Override
+			public void moveGoal(int id, int to)
+			{
+				clientThread.invokeLater(() -> goalMove(id, to));
 			}
 
 			@Override
@@ -3092,7 +3514,13 @@ public class OutsidePlugin extends Plugin
 			@Override
 			public void openFight(String file)
 			{
-				openEncounter(file);
+				openEncounter(file, false);
+			}
+
+			@Override
+			public void openTrip(String file)
+			{
+				openEncounter(file, true);
 			}
 
 			@Override
@@ -3255,9 +3683,13 @@ public class OutsidePlugin extends Plugin
 	private void characterChanged()
 	{
 		progressAt = -1;
+		// hub:cut pbs
+		pbsSent = null;   // (another account's bests go whole with its first update)
+		// hub:end pbs
 		questsSeen = null;
 		slayerKey = null;
 		slayerSeen = null;
+		musicSeen = null;
 		Attach any = Attach.parse(stationKey(), gson), a = key();
 		// (a page under the name's old form: moved to the name as it is, once a session)
 		if (a != null && character != null && !a.getChannel().equalsIgnoreCase(character) && !movedThisSession)
@@ -3500,6 +3932,131 @@ public class OutsidePlugin extends Plugin
 
 	private static final String STALE = "You've gained experience since your page said ready: once you've stopped, press"
 		+ " Update my page again, then log out when this says ready.";
+
+	// hub:cut logcmd
+	/** The chat's !outside answered (LogCommand), or not: RuneLite's chat commands, one a name. */
+	private void logCommandOn(boolean on)
+	{
+		if (on)
+		{
+			chatCommands.registerCommand(LogCommand.COMMAND, this::logCommand);
+		}
+		else
+		{
+			chatCommands.unregisterCommand(LogCommand.COMMAND);
+		}
+	}
+
+	/** A line "!outside ..." in the chat, anyone's (ours too): the relay asked for that page of the log of whoever typed
+	 *  it, and the answer written over the line in this chat (the client's thread). Nothing when sending's off; a
+	 *  name that can't be a page's, an answer that doesn't come, or one past the minute's asks leaves the line as typed. */
+	private void logCommand(ChatMessage m, String message)
+	{
+		LogCommand.Ask ask = LogCommand.parse(message);
+		if (ask == null || !config.send() || !config.logCommand())
+		{
+			return;
+		}
+		Player me = client.getLocalPlayer();
+		String who = m.getType() == ChatMessageType.PRIVATECHATOUT ? (me == null ? null : me.getName())
+			: m.getName() == null ? null : Text.sanitize(m.getName());
+		String channel = channelName(who);
+		if (channel == null)
+		{
+			return;
+		}
+		String url = LogCommand.url(HOME_RELAY, channel, ask);
+		long now = System.currentTimeMillis();
+		synchronized (logHeld)
+		{
+			Object[] held = logHeld.get(url);
+			if (held != null && now - (Long) held[0] < LogCommand.FRESH_MS)
+			{
+				// (after the line's own event, as an answer that comes from the relay is, so nothing writes over it)
+				JsonObject o = (JsonObject) held[1];
+				clientThread.invokeLater(() -> logSay(m, o, ask, channel));
+				return;
+			}
+			while (!logAsked.isEmpty() && now - logAsked.peekFirst() > 60_000L)
+			{
+				logAsked.pollFirst();
+			}
+			if (logAsked.size() >= LogCommand.ASKS_A_MINUTE)
+			{
+				return;
+			}
+			logAsked.addLast(now);
+		}
+		http.newCall(new Request.Builder().url(url).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					// (a refusal is an answer too: its line, shown as it is)
+					String ct = res.header("content-type", "");
+					if (res.body() == null || ct == null || !ct.startsWith("application/json"))
+					{
+						return;
+					}
+					JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
+					if (o == null)
+					{
+						return;
+					}
+					synchronized (logHeld)
+					{
+						logHeld.put(url, new Object[]{System.currentTimeMillis(), o});
+					}
+					clientThread.invokeLater(() -> logSay(m, o, ask, channel));
+				}
+				catch (IOException | RuntimeException ignored)
+				{
+				}
+			}
+		});
+	}
+
+	/** The answer written over the line (the client's thread). */
+	private void logSay(ChatMessage m, JsonObject o, LogCommand.Ask ask, String channel)
+	{
+		String line = LogCommand.reply(o, ask, channel, this::logIcon, id -> itemManager.getItemComposition(id).getName(),
+			System.currentTimeMillis());
+		if (line == null || m.getMessageNode() == null)
+		{
+			return;
+		}
+		m.getMessageNode().setRuneLiteFormatMessage(line);
+		client.refreshChat();
+	}
+
+	/** An item's chat icon's index, as the game draws the item (18 by 16, as RuneProfile's !log has them): reserved the
+	 *  first time (the client's thread), its picture set at once and again once it's loaded. */
+	private int logIcon(int item)
+	{
+		Integer id = logIcons.get(item);
+		if (id == null)
+		{
+			int icon = chatIcons.reserveChatIcon();
+			logIcons.put(item, icon);
+			net.runelite.client.util.AsyncBufferedImage img = itemManager.getImage(item);
+			chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+			img.onLoaded(() ->
+			{
+				chatIcons.updateChatIcon(icon, net.runelite.client.util.ImageUtil.resizeImage(img, 18, 16));
+				client.refreshChat();
+			});
+			id = icon;
+		}
+		return chatIcons.chatIconIndex(id);
+	}
+	// hub:end logcmd
 
 	/** Whether their page is proven theirs, into the side tab (docs/protocol.md "Proving a name"). */
 	private void readProof()
@@ -3916,24 +4473,30 @@ public class OutsidePlugin extends Plugin
 					continue;
 				}
 				int bx = x * 128, by = y * 128;
-				SceneTilePaint p = t.getSceneTilePaint();
-				if (p != null)
+				// (the tile's floor at its render level's heights, and under a bridge the tile below it too, as the GPU
+				// plugin draws them; 11/25/2026, the moment's ground's fix for the Leviathan's rock)
+				for (Tile f = t; f != null; f = f == t ? t.getBridge() : null)
 				{
-					int tex = p.getTexture();
-					int[] sw = {bx, hs[plane][x][y], by}, se = {bx + 128, hs[plane][x + 1][y], by};
-					int[] ne = {bx + 128, hs[plane][x + 1][y + 1], by + 128}, nw = {bx, hs[plane][x][y + 1], by + 128};
-					tris.add(tri(ne, nw, se, p.getNeColor(), p.getNwColor(), p.getSeColor(), tex, bx, by, px, py, ph, cs, sn));
-					tris.add(tri(sw, se, nw, p.getSwColor(), p.getSeColor(), p.getNwColor(), tex, bx, by, px, py, ph, cs, sn));
-				}
-				SceneTileModel tm = t.getSceneTileModel();
-				if (tm != null && tm.getFaceX() != null)
-				{
-					int[] fa = tm.getFaceX(), fb = tm.getFaceY(), fc = tm.getFaceZ(), vx = tm.getVertexX(), vy = tm.getVertexY(), vz = tm.getVertexZ();
-					int[] ca = tm.getTriangleColorA(), cb = tm.getTriangleColorB(), cc = tm.getTriangleColorC(), tt = tm.getTriangleTextureId();
-					for (int i = 0; i < fa.length; i++)
+					int[][] h = hs[Math.max(0, Math.min(hs.length - 1, f.getRenderLevel()))];
+					SceneTilePaint p = f.getSceneTilePaint();
+					if (p != null)
 					{
-						int[] a = {vx[fa[i]], vy[fa[i]], vz[fa[i]]}, b = {vx[fb[i]], vy[fb[i]], vz[fb[i]]}, c = {vx[fc[i]], vy[fc[i]], vz[fc[i]]};
-						tris.add(tri(a, b, c, ca[i], cb[i], cc[i], tt == null ? -1 : tt[i], bx, by, px, py, ph, cs, sn));
+						int tex = p.getTexture();
+						int[] sw = {bx, h[x][y], by}, se = {bx + 128, h[x + 1][y], by};
+						int[] ne = {bx + 128, h[x + 1][y + 1], by + 128}, nw = {bx, h[x][y + 1], by + 128};
+						tris.add(tri(ne, nw, se, p.getNeColor(), p.getNwColor(), p.getSeColor(), tex, bx, by, px, py, ph, cs, sn));
+						tris.add(tri(sw, se, nw, p.getSwColor(), p.getSeColor(), p.getNwColor(), tex, bx, by, px, py, ph, cs, sn));
+					}
+					SceneTileModel tm = f.getSceneTileModel();
+					if (tm != null && tm.getFaceX() != null)
+					{
+						int[] fa = tm.getFaceX(), fb = tm.getFaceY(), fc = tm.getFaceZ(), vx = tm.getVertexX(), vy = tm.getVertexY(), vz = tm.getVertexZ();
+						int[] ca = tm.getTriangleColorA(), cb = tm.getTriangleColorB(), cc = tm.getTriangleColorC(), tt = tm.getTriangleTextureId();
+						for (int i = 0; i < fa.length; i++)
+						{
+							int[] a = {vx[fa[i]], vy[fa[i]], vz[fa[i]]}, b = {vx[fb[i]], vy[fb[i]], vz[fb[i]]}, c = {vx[fc[i]], vy[fc[i]], vz[fc[i]]};
+							tris.add(tri(a, b, c, ca[i], cb[i], cc[i], tt == null ? -1 : tt[i], bx, by, px, py, ph, cs, sn));
+						}
 					}
 				}
 			}
@@ -4254,36 +4817,10 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
-		// hub:cut delve
-		if (config.delve() && atDelve() && delves.died())
-		{
-			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "delveLost", delves.keep());
-		}
-		// hub:end delve
 		// hub:cut deathbank
 		deathbankDied();
 		// hub:end deathbank
 	}
-
-	// hub:cut delve
-	/** Whether they're in the Doom of Mokhaiotl's lair (DELVE_REGIONS, by the instance's own map). */
-	private boolean atDelve()
-	{
-		WorldPoint at = here();
-		if (at == null)
-		{
-			return false;
-		}
-		for (int r : DELVE_REGIONS)
-		{
-			if (at.getRegionID() == r)
-			{
-				return true;
-			}
-		}
-		return false;
-	}
-	// hub:end delve
 
 	// hub:cut deathbank
 	/** Their own death (11/16/2026): what they carried and wore as they fell, and where. */
@@ -4431,6 +4968,12 @@ public class OutsidePlugin extends Plugin
 		return true;
 	}
 
+	/** A kept kind as the chat names it. */
+	static String keptWord(String what)
+	{
+		return "clog".equals(what) ? "collection log" : what;
+	}
+
 	/** What's held goes, after an update's gone. */
 	private void sendHeldKeeps()
 	{
@@ -4482,6 +5025,12 @@ public class OutsidePlugin extends Plugin
 			public void onFailure(Call call, IOException ex)
 			{
 				log.debug("outside: keep {} failed", what, ex);
+				// hub:cut clog
+				if ("clog".equals(what) && body != null)
+				{
+					clogSent(body, -1);   // (no answer: it goes again)
+				}
+				// hub:end clog
 			}
 
 			@Override
@@ -4507,14 +5056,24 @@ public class OutsidePlugin extends Plugin
 				}
 				if (body != null && code == 200)
 				{
-					if (!"encounter".equals(what))
+					if (!"encounter".equals(what) && !"clog".equals(what))
 					{
 						sayAbout(what, "model".equals(what) ? "your still is on your page" : "motion".equals(what) ? "the motion \"" + name + "\" is on your page" : "your " + what + " is on your page");
 					}
 				}
-				else if (body != null && code != 200)
+				// hub:cut clog
+				if ("clog".equals(what) && body != null)
 				{
-					sayAbout(what, "your " + what + " didn't go up (the relay said " + code + why + ")");
+					clogSent(body, code);   // (said there; one refused for too many, or by the relay's own trouble, goes again)
+					if (code == 429 || code >= 500)
+					{
+						return;
+					}
+				}
+				// hub:end clog
+				if (body != null && code != 200)
+				{
+					sayAbout(what, "your " + keptWord(what) + " didn't go up (the relay said " + code + why + ")");
 				}
 			}
 		});
@@ -4545,9 +5104,6 @@ public class OutsidePlugin extends Plugin
 			// hub:cut delve
 			String d = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "delve");
 			delveSeen = d == null ? null : gson.fromJson(d, JsonArray.class);
-			delves.load(configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "delveLost"));
-			String dl = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "delveLostSeen");
-			delveLostSeen = dl == null ? null : gson.fromJson(dl, JsonArray.class);
 			// hub:end delve
 		}
 		catch (RuntimeException e)
@@ -4568,10 +5124,6 @@ public class OutsidePlugin extends Plugin
 		if (delveSeen != null)
 		{
 			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "delve", gson.toJson(delveSeen));
-		}
-		if (delveLostSeen != null)
-		{
-			configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "delveLostSeen", gson.toJson(delveLostSeen));
 		}
 		// hub:end delve
 	}
@@ -5567,14 +6119,15 @@ public class OutsidePlugin extends Plugin
 			}
 
 			@Override
-			public void ended(String packed, EncounterScene.Taken taken, String reason)
+			public void ended(String packed, EncounterScene.Taken taken, String reason, boolean byItself)
 			{
 				if (taken != null)
 				{
 					takenFor.put(packed, taken);
 				}
-				// (never from anywhere dangerous; with the switch on, every other end goes up by itself, "Record now"'s
-				// too (Jace, 11/21/2026: "in case someone wants to record something that isn't a fight"). Queued now,
+				// (never from anywhere dangerous; with the switch on, an end with a result goes up by itself, "Record now"'s
+				// however it ended (Jace, 11/21/2026: "in case someone wants to record something that isn't a fight"; and
+				// 11/22/2026, only a fight with a result: Encounters.sendsByItself; the rest stay for Put on my page). Queued now,
 				// in the index before it's even packed, so a client closed meanwhile still sends it next time; the sender
 				// waits for its file and its moment. A part split at the length limit isn't sent: the last part sends
 				// them all, joined; round three)
@@ -5586,7 +6139,7 @@ public class OutsidePlugin extends Plugin
 				{
 					shelf.expect(packed);
 				}
-				if (shelf != null && config.encounterSend() && !"the Wilderness or PvP".equals(reason))
+				if (shelf != null && config.encounterSend() && byItself)
 				{
 					shelf.queue(packed, OutsidePlugin.this::listEncounters);
 				}
@@ -5762,6 +6315,10 @@ public class OutsidePlugin extends Plugin
 					int most = o.has("kept") && o.get("kept").isJsonPrimitive() ? o.get("kept").getAsInt() : 12;
 					String featured = o.has("featured") && o.get("featured").isJsonPrimitive() ? o.get("featured").getAsString() : null;
 					Map<String, boolean[]> fights = new HashMap<>();
+					Map<String, double[]> times = new HashMap<>();
+					Map<String, String> foes = new HashMap<>();
+					// (12/03/2026: what the page keeps by itself, a boss's best and the log slots a fight filled)
+					Map<String, List<String>> slots = new HashMap<>();
 					int kept = 0;
 					for (JsonElement f : o.getAsJsonArray("fights"))
 					{
@@ -5771,11 +6328,32 @@ public class OutsidePlugin extends Plugin
 							String id = fo.get("id").getAsString();
 							boolean k = fo.has("kept") && fo.get("kept").getAsBoolean();
 							kept += k ? 1 : 0;
-							fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured)});
+							boolean best = fo.has("best") && fo.get("best").isJsonPrimitive() && fo.get("best").getAsBoolean();
+							fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured), best});
+							if (fo.has("slots") && fo.get("slots").isJsonArray())
+							{
+								List<String> filled = new ArrayList<>();
+								for (JsonElement n : fo.getAsJsonArray("slots"))
+								{
+									if (n.isJsonPrimitive() && filled.size() < 20)
+									{
+										filled.add(n.getAsString());
+									}
+								}
+								slots.put(id, filled);
+							}
+							if (fo.has("at") && fo.has("ticks") && fo.get("at").isJsonPrimitive() && fo.get("ticks").isJsonPrimitive())
+							{
+								times.put(id, new double[]{fo.get("at").getAsDouble(), fo.get("ticks").getAsDouble()});
+							}
+							if (fo.has("foe") && fo.get("foe").isJsonPrimitive())
+							{
+								foes.put(id, fo.get("foe").getAsString());
+							}
 						}
 					}
 					panel.fightsState(true, first, kept, most);
-					shelf.reconcile(a.getChannel(), fights, OutsidePlugin.this::listEncounters);
+					shelf.reconcile(a.getChannel(), fights, times, foes, slots, OutsidePlugin.this::listEncounters);
 				}
 				catch (IOException | RuntimeException ex)
 				{
@@ -6222,7 +6800,7 @@ public class OutsidePlugin extends Plugin
 
 	/** "Open": its page on Outside.wiki; one kept to themselves opens with a tending token in the fragment (as Read and
 	 *  tend my register's), which only the page's own browser then holds. */
-	private void openEncounter(String file)
+	private void openEncounter(String file, boolean trip)
 	{
 		Attach a = key();
 		if (a == null || shelf == null)
@@ -6237,7 +6815,9 @@ public class OutsidePlugin extends Plugin
 			{
 				return;
 			}
-			String page = a.fightPage(id, friendsOnly ? watchCode(false) : null);
+			String one = a.fightPage(id, friendsOnly ? watchCode(false) : null);
+			// (a trip's: the page plays the whole trip; update 8, 11/28/2026)
+			String page = trip ? one + (one.contains("?") ? "&" : "?") + "trip=1" : one;
 			if (shown)
 			{
 				net.runelite.client.util.LinkBrowser.browse(page);

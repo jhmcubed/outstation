@@ -11,8 +11,10 @@
 //   POST <relay>/dink/<channel>?key=<key>                              Dink, as to a Discord webhook (a fallback)
 //   /clips/<channel>...                                                 clips on the player's Outside page (clips.ts)
 //   /fights/<channel>...                                                recorded fights on the player's page, their scene moments (fights.ts)
-//   /keep/<channel>/<bank|model>                                        their bank and their model, for the page (keep.ts)
+//   /keep/<channel>/<bank|model|clog>                                   their bank, their model and their collection log, for the page (keep.ts)
 //   /keep/<channel>/layout                                              the page's arrangement and theme song (keep.ts; 11/21/2026)
+//   GET <relay>/log/<channel>?page=<words>                              one page of their collection log and its kill counts, for the chat's !outside (log.ts; 12/03/2026),
+//                                                                       with the recorded kill each slot came from; ?replay=<words>, their newest fight shown to anyone
 //   POST|GET /edit/<channel>                                            a token to edit the page from the page (channel.ts)
 //   /emotes/<channel>...                                                the broadcaster's own emotes (emotes.ts)
 //
@@ -73,6 +75,13 @@
 //   GET    /array/events?since=<cursor>   {"events": [{"id", "at", "channel", "kind", ...}], "next": <cursor>}
 //   POST   /admin/array  {"channel", "events": [{"kind", ..., "at"}]}   the keeper's: a real event the feed lost, put back
 //
+// The Array's fights (11/26/2026; fights.ts, "The Array's fights"): the newest encounters shown to anyone on the open
+// outstations' pages, and the busiest bosses over the last day and week, for outside.wiki's front page; each channel
+// tells the Directory as its fights change, kept in its storage ("fightFeed"):
+//   GET    /array/fights?limit=<1-60>[&boss=<key>]   (boss: only that boss's fights; the counts all the same) {"fights": [{"channel", "name", "id", "foe", "label", "at", "up", "ticks", "died",
+//                                       "moment"?, "time"?, "pb"?, "trip"?}], "bosses": [{"boss", "key", "day", "week"}],
+//                                       "day", "week", "days", "since", "at"}
+//
 // Settling (11/08/2026 to 11/10/2026, gone): an outstation once chose where it stood on outside.wiki's globe. The globe
 // now shows only real positions on the land, and every other outstation at the receiver, so homes have no use (Jace's
 // decision, 11/10/2026). An app built between the two still has the button: its POST /settle, and anything else on
@@ -88,6 +97,19 @@
 //   GET    /almanac          {"at", "updates", "worlds", "market", "sources"}
 //   GET    /admin/almanac    each source's schedule and last error; POST: every source asked now
 //
+// Supporters (12/03/2026; support.ts, docs/protocol.md "Supporters"): a thanks mark on a page, set by hand, unlocking
+// nothing. GET /proof/<channel> carries it as {"supporter": {"since": "YYYY-MM-DD"}} while it lasts.
+//   GET    /admin/supporters                                   every mark: [{channel, since, until, ended}]
+//   GET    /admin/supporters/<channel>                         one page's mark as stored ({"supporter": … | null})
+//   PUT    /admin/supporters/<channel>  {"since"?, "until"?}   set (since: a day, today if left out; until: epoch ms)
+//   DELETE /admin/supporters/<channel>                         taken off
+// Field researchers (12/03/2026; support.ts, docs/protocol.md "Field researchers"): thanks for helping build Outside,
+// set by hand, unlocking nothing. GET /proof/<channel> carries it as {"researcher": {"since", "for"?}}.
+//   GET    /admin/researchers                                  every mark: [{channel, since, for}]
+//   GET    /admin/researchers/<channel>                        one page's mark as stored ({"researcher": … | null})
+//   PUT    /admin/researchers/<channel>  {"since"?, "for"?}    set (since: a day, today if left out; for: a line, 120 at most)
+//   DELETE /admin/researchers/<channel>                        taken off
+//
 // Your year (11/10/2026; record.ts, docs/record.md): each player's record of their own travels, sealed by their app
 // with a key only their own computers hold (the relay stores ciphertext only), and the public summary they may post:
 //   POST   /record/<channel>/token?key=<key>   {"read", "write"}   the record key's tokens, their SHA-256 kept
@@ -100,11 +122,12 @@
 import { DurableObject } from "cloudflare:workers";
 import { Channel, CLAIMS_AN_ADDRESS, CLAIMS_A_DAY, PLAYER, type Env, type Listing } from "./channel";
 import { Aether } from "./aether";
-import { type ArrayEvent, ArrayFeed, type Lost, arrayAnswer, arrayBackfill, arraySince } from "./array";
+import { type ArrayEvent, ArrayFeed, type FeedWhole, type Lost, arrayAnswer, arrayBackfill, arraySince, feedRead } from "./array";
+import { Held, type HeldAnswer, type Route, answerOf, holdMs, isOk, keptOf } from "./held";
 import { PRESENCE_FRESH_MS, type StarReport, WHERE_FRESH_MS } from "./game";
 import { StarList } from "./stars";
 import { fileKey, serveFile, ID } from "./clips";
-import { fightsOn } from "./fights";
+import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight } from "./fights";
 import { emoteKey } from "./emotes";
 const CORS_KEEP = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD, POST, DELETE",
                     // (authorization: the page's own editing or tending token, for its layout; 11/21/2026)
@@ -114,8 +137,22 @@ import { Almanac, type Day, type Kept, freshKept, httpFetch, urls } from "./alma
 import { LISTING_CHECK_MS, ListedRows, keptRow } from "./listed";
 import { Records, CHUNK_ID, RECORD_CHUNK, YEAR_MOST, answer as recordAnswer, CORS as RECORD_CORS } from "./record";
 import { Lookups } from "./lookups";
+import { type Research, type Support, researchList, supportList } from "./support";
 
 export { Channel, Aether, Records, Lookups };
+
+// the held answers (12/02/2026; held.ts): the Directory's public reads kept in this isolate's memory for a few seconds
+// (the fights' own: their keys come from any ?boss=, and so many can't push /channels and the rest out)
+const HELD = new Held<HeldAnswer>(), HELD_FIGHTS = new Held<HeldAnswer>();
+const HELD_FEED = new Held<FeedWhole>(1);
+
+/** A public read of the Directory through the hold: the held answer while it's fresh, else `ask`'s (a 200 held for the
+ *  route's time, HELD_SECONDS's if set; "0" holds nothing and asks every time, as before). */
+async function heldRead(key: string, route: Route, env: Env, ask: () => Promise<Response>): Promise<Response> {
+  const ms = holdMs(route, env.HELD_SECONDS);
+  if (!(ms > 0)) return ask();
+  return answerOf(await (route === "fights" ? HELD_FIGHTS : HELD).through(key, ms, async () => keptOf(await ask()), isOk));
+}
 
 const ROLES = new Set(["transmit", "watch", "desk", "sound", "game"]);
 const NAME = /^[A-Za-z0-9_.~-]{1,64}$/;
@@ -193,6 +230,10 @@ export class Directory extends DurableObject<Env> {
   // the almanac (11/09/2026; almanac.ts): what's kept is in storage ("alm:kept", the two days' prices "alm:latest" and
   // "alm:before", the names "alm:names"), read once a wake; refreshed by the Cron Trigger (POST /almanac/tick)
   alm: Promise<Almanac> | null = null;
+  // the Array's fights (11/26/2026; fights.ts, "The Array's fights"): each told by its channel (Channel.tellFeed) as it
+  // changes, in storage ("fightFeed"), read once a wake (fightFeed); the first read's gathering, while it runs (seeding)
+  feed: Promise<FightFeed> | null = null;
+  seeding: Promise<void> | null = null;
 
   /** The open portals' rows, read from storage once a wake (a failed read is tried again by the next request). */
   listedRows(): Promise<ListedRows> {
@@ -272,6 +313,8 @@ export class Directory extends DurableObject<Env> {
     }
     if (url.pathname === "/almanac/force") return Response.json((await this.almanacRefresh(true)).status());
     if (url.pathname === "/almanac/status") return Response.json((await this.almanac()).status());
+    // the whole feed (12/02/2026): for the Worker's held copy, which answers every GET /array/events from it (held.ts)
+    if (url.pathname === "/array/all" && request.method === "GET") return Response.json((await this.arrayFeed()).whole());
     if (url.pathname === "/array") {
       if (request.method === "PUT") {
         const { channel, events } = (await request.json()) as { channel: string; events: ArrayEvent[] };
@@ -305,6 +348,23 @@ export class Directory extends DurableObject<Env> {
       await this.saveStars(list); // (one gone past its time meanwhile: out of storage too)
       return arrayAnswer(read);
     }
+    if (url.pathname === "/fights-feed") {
+      // the Array's fights (fights.ts): a channel's telling (PUT {channel, fight} as it now stands, or {channel, gone,
+      // taken_down}), or the read (GET ?limit=; index.ts's GET /array/fights). As the Array's events: the whole feed, one
+      // row, written with each telling that changes it, nothing waited on between the change and the put.
+      if (request.method === "PUT") {
+        const b = (await request.json()) as { channel?: string; fight?: Fight; gone?: string[]; taken_down?: boolean };
+        const feed = await this.fightFeed(), ch = typeof b.channel === "string" ? b.channel : "";
+        if (!ch) return new Response(null, { status: 400 });
+        const changed = b.fight ? feed.put(ch, b.fight) : Array.isArray(b.gone) ? feed.gone(ch, b.gone, b.taken_down === true) : false;
+        if (changed) await this.ctx.storage.put("fightFeed", feed.saved());
+        return new Response(null, { status: 204 });
+      }
+      const feed = await this.fightFeedSeeded(), now = Date.now();
+      if (feed.expire(now)) await this.ctx.storage.put("fightFeed", feed.saved());
+      const read = feed.read(await this.openNames(), now, parseInt(url.searchParams.get("limit") || "") || FEED_LATEST, (url.searchParams.get("boss") || "").slice(0, 120));
+      return new Response(JSON.stringify(read), { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "public, max-age=60" } });
+    }
     if (url.pathname === "/forget" && request.method === "POST" && this.env.TEST_FORGET === "1") {
       // (tests only, under `wrangler dev` with TEST_FORGET: this object put to sleep as Cloudflare does it, everything in
       // its memory gone, so a test can see what its storage brings back; never set on Cloudflare)
@@ -315,6 +375,14 @@ export class Directory extends DurableObject<Env> {
       const row = (await request.json()) as Listing, rows = await this.listedRows();
       rows.heard(row);
       await this.saveListed(rows); // (only if what's stored of it changed: a new "where" alone writes nothing)
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === "/test-feed" && request.method === "DELETE" && this.env.TEST_FORGET === "1") {
+      // (tests only, with TEST_FORGET: the Array's fights as before they began, nothing stored, so the next read gathers
+      // the open pages' shown fights as the first read after the deploy will. Never set on Cloudflare)
+      await this.seeding?.catch(() => null);
+      await this.ctx.storage.delete("fightFeed");
+      this.feed = null;
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/test-listed" && this.env.TEST_FORGET === "1") {
@@ -343,6 +411,34 @@ export class Directory extends DurableObject<Env> {
       const channel = [...(await this.givenNames()).keys()].find((n) => { const l = n.toLowerCase(); return l === form || (l.indexOf("_") < 0 && l === flat); });
       return Response.json({ taken: channel !== undefined, channel: channel ?? null });
     }
+    if (url.pathname === "/supporters") {
+      // the keeper's list of supporter marks (12/03/2026; support.ts): told by /admin/supporters as each is set or taken
+      // off, and when a name is taken back or taken down. Each mark itself lives on its channel (its meta).
+      const rows = ((await this.ctx.storage.get("supporters")) as Record<string, Support> | undefined) || {};
+      const ch = url.searchParams.get("channel");
+      if (ch && request.method === "PUT") {
+        rows[ch] = (await request.json()) as Support;
+        await this.ctx.storage.put("supporters", rows);
+      } else if (ch && request.method === "DELETE" && ch in rows) {
+        delete rows[ch];
+        await this.ctx.storage.put("supporters", rows);
+      }
+      return Response.json({ supporters: supportList(rows, Date.now()) });
+    }
+    if (url.pathname === "/researchers") {
+      // the keeper's list of field researchers' marks (12/03/2026; support.ts): as /supporters, told by
+      // /admin/researchers as each is set or taken off, and when a name is taken back or taken down
+      const rows = ((await this.ctx.storage.get("researchers")) as Record<string, Research> | undefined) || {};
+      const ch = url.searchParams.get("channel");
+      if (ch && request.method === "PUT") {
+        rows[ch] = (await request.json()) as Research;
+        await this.ctx.storage.put("researchers", rows);
+      } else if (ch && request.method === "DELETE" && ch in rows) {
+        delete rows[ch];
+        await this.ctx.storage.put("researchers", rows);
+      }
+      return Response.json({ researchers: researchList(rows) });
+    }
     if (url.pathname === "/notice") {
       if (request.method === "PUT") {
         const { text } = (await request.json()) as { text: string };
@@ -357,6 +453,9 @@ export class Directory extends DurableObject<Env> {
     // the read and the write here can't be split by another request (nothing but storage is waited on between them),
     // so two invites for one name, or an invite and the keeper, never both get it.
     const k = "c:" + name, by = url.searchParams.get("by");
+    // (12/03/2026: never a row with no name. One was made that day, when a new route reached this object while it still
+    // ran the code before the deploy and fell through to here; the list below takes it away)
+    if (!name && (request.method === "PUT" || request.method === "DELETE")) return Response.json({ error: "which channel?" }, { status: 400 });
     if (request.method === "PUT") {
       const had = await this.ctx.storage.get<{ since: number; by?: string | null }>(k);
       if (by !== null && had) return Response.json({ error: "that name has an outstation already" }, { status: 409 });
@@ -366,9 +465,15 @@ export class Directory extends DurableObject<Env> {
       this.given = null;
       const rows = await this.listedRows(); // (a new key: whatever it said before, it's asked again; taken back: gone)
       if (rows.drop(name)) await this.saveListed(rows);
+      // (taken back, or its page taken down: its fights out of the Array's, 11/26/2026)
+      if (request.method === "DELETE") {
+        const feed = await this.fightFeed();
+        if (feed.drop(name)) await this.ctx.storage.put("fightFeed", feed.saved());
+      }
       if (request.method === "PUT" && by !== null) return new Response(null, { status: 204 }); // (an invite's: no list)
     }
     const all = await this.ctx.storage.list({ prefix: "c:" });
+    if (all.has("c:")) { await this.ctx.storage.delete("c:"); all.delete("c:"); this.given = null; } // (the nameless row, above)
     return Response.json([...all.entries()].map(([k, v]) => ({ channel: k.slice(2), by: null, ...(v as object) })));
   }
 
@@ -446,6 +551,69 @@ export class Directory extends DurableObject<Env> {
     return this.given;
   }
 
+  /** A channel asked for its row on the open list (one it hasn't told, or an old one), and the answer put in. */
+  async askListing(n: string, listed: ListedRows): Promise<void> {
+    this.asked.set(n, (this.asked.get(n) ?? 0) + 1);
+    try {
+      const r = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(n))
+        .fetch(new Request("https://channel/_listing", { headers: { "x-channel": n } }));
+      listed.heard((await r.json()) as Listing);
+    } catch { /* (left out this time, and asked again at the next read) */ }
+  }
+
+  /** The open list's channels as they stand (GET /channels's: handed out, its row set, no watch code, not an invite
+   *  waiting), each with its name as the game shows it (null: none told). For the Array's fights: only a channel with
+   *  no row at all is asked (each tells its own as it changes, and GET /channels asks the old ones). */
+  async openNames(): Promise<Map<string, string | null>> {
+    const given = await this.givenNames(), listed = await this.listedRows(), out = new Map<string, string | null>();
+    const missing = [...given.keys()].filter((n) => !listed.rows.has(n));
+    if (missing.length) {
+      await Promise.all(missing.map((n) => this.askListing(n, listed)));
+      await this.saveListed(listed);
+    }
+    for (const n of given.keys()) {
+      const r = listed.rows.get(n)?.row;
+      if (!r || !r.set || r.code || (r.pending && (given.get(n) ?? null) !== null)) continue;
+      out.set(n, typeof r.name === "string" && r.name ? r.name : null);
+    }
+    return out;
+  }
+
+  /** The Array's fights (fights.ts, "The Array's fights"), read from storage once a wake (a failed read is tried again
+   *  by the next request). */
+  fightFeed(): Promise<FightFeed> {
+    this.feed ??= this.ctx.storage.get("fightFeed").then((saved) => FightFeed.from(saved), (e) => { this.feed = null; throw e; });
+    return this.feed;
+  }
+
+  /** The feed, its open pages' shown fights gathered into it once if they never have been (the first read after it
+   *  began: what was up before it), FEED_SEED_MOST pages at most (those heard from most lately), a few at a time; a page that doesn't answer is left
+   *  out, not asked again. One gathering shared by the reads that come meanwhile. */
+  async fightFeedSeeded(): Promise<FightFeed> {
+    const feed = await this.fightFeed();
+    if (feed.seeded) return feed;
+    this.seeding ??= (async () => {
+      // (the pages heard from most lately first, if there are more than it asks)
+      const listed = await this.listedRows(), seen = (n: string) => listed.rows.get(n)?.seen ?? 0;
+      const names = [...(await this.openNames()).keys()].sort((a, b) => seen(b) - seen(a)).slice(0, FEED_SEED_MOST);
+      for (let i = 0; i < names.length; i += 8) {
+        await Promise.all(names.slice(i, i + 8).map(async (n) => {
+          try {
+            const r = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(n))
+              .fetch(new Request("https://channel/_fights", { headers: { "x-channel": n } }));
+            if (!r.ok) return;
+            const j = (await r.json()) as { fights?: Fight[] };
+            for (const f of Array.isArray(j.fights) ? j.fights : []) if (f && typeof f.id === "string" && f.public === true) feed.put(n, f);
+          } catch { /* (left out) */ }
+        }));
+      }
+      feed.seeded = true;
+      await this.ctx.storage.put("fightFeed", feed.saved());
+    })().finally(() => { this.seeding = null; });
+    await this.seeding;
+    return feed;
+  }
+
   /** GET /channels: every channel handed out that has no watch code, live ones first. Only a channel whose row is
    *  missing or old, or that's live with the plugin and not heard since this wake, is asked (listed.ts's due).
    *  "pending" (11/08/2026, for the keys beside an inviter on outside.wiki's globe): the invites not taken up yet,
@@ -459,14 +627,7 @@ export class Directory extends DurableObject<Env> {
     const given = await this.givenNames(), names = [...given.keys()], now = Date.now(); // (one handed out meanwhile: in the next read)
     const listed = await this.listedRows();
     for (const n of [...listed.rows.keys()]) if (!given.has(n)) listed.drop(n); // (no longer handed out)
-    await Promise.all(listed.due(names, now, this.listingCheck()).map(async (n) => {
-      this.asked.set(n, (this.asked.get(n) ?? 0) + 1);
-      try {
-        const r = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(n))
-          .fetch(new Request("https://channel/_listing", { headers: { "x-channel": n } }));
-        listed.heard((await r.json()) as Listing);
-      } catch { /* (left out this time, and asked again at the next read) */ }
-    }));
+    await Promise.all(listed.due(names, now, this.listingCheck()).map((n) => this.askListing(n, listed)));
     await this.saveListed(listed); // (what the asks changed, all of it in one write)
     // (an invite not taken up: only an invite's channel, which has an inviter, is ever pending)
     const waits = (r: Listing) => !!r.pending && (given.get(r.channel) ?? null) !== null;
@@ -675,7 +836,12 @@ async function record(request: Request, env: Env, parts: string[], url: URL): Pr
   const auth = request.headers.get("authorization");
   if (auth) headers.authorization = auth;
   const stub = env.RECORD.get(env.RECORD.idFromName(name));
-  return stub.fetch(new Request("https://record/" + what, { method: m, headers, body }));
+  const res = await stub.fetch(new Request("https://record/" + what, { method: m, headers, body }));
+  // (a year posted: the page's badge for it, kept by its channel; badges.ts)
+  if (kind === "year" && m === "PUT" && res.ok) {
+    await channelStub(env, name).fetch(toChannel(new Request(url.origin + "/", { method: "POST", body: '{"year":true}' }), name, "/_badges")).catch(() => null);
+  }
+  return res;
 }
 
 function dirRequests(env: Env, what: string, name: string, extra = ""): Request {
@@ -689,12 +855,60 @@ function almanacAnswer(body: unknown, status = 200): Response {
   return new Response(body === null ? null : pyjson(body), { status, headers });
 }
 
+// The keeper's moment for a fight its plugin made none of (11/26/2026, Jace: "post the five missing thumbnails"):
+//   POST /admin/fights/<channel>/<id>/moment?tick=<t>   the file as the owner's upload takes it (fights.ts, readMoment),
+//   only for a fight with no moment; with &replace=1 (11/28/2026, Jace: "make the change and then lets re-scan"), over
+//   the one it has, for a moment an older plugin made wrong (update 7's second floor, Yama's fire). The admin token.
+async function keeperMoment(request: Request, env: Env, parts: string[]): Promise<Response> {
+  const auth = request.headers.get("authorization") || "";
+  if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !sameText(auth, "Bearer " + env.ADMIN_TOKEN)) return new Response("no", { status: 403 });
+  const name = parts[2] || "", id = parts[3] || "";
+  if (!NAME.test(name) || parts.length !== 5 || parts[4] !== "moment") return new Response("which fight?", { status: 400 });
+  if (request.method !== "POST") return new Response(null, { status: 405 });
+  const url = new URL(request.url);
+  url.searchParams.set("id", id); url.searchParams.set("moment", "1");
+  return channelStub(env, name).fetch(toChannel(new Request(url.toString(), request), name, "/_fights_admin"));
+}
+
 async function admin(request: Request, env: Env, parts: string[]): Promise<Response> {
   const auth = request.headers.get("authorization") || "";
   if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !sameText(auth, "Bearer " + env.ADMIN_TOKEN)) {
     return new Response("no", { status: 403 });
   }
   const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
+  if (parts[1] === "supporters") {
+    // the supporter mark (12/03/2026; support.ts): GET /admin/supporters, every page's mark (those past `until` marked
+    // ended); GET, PUT {since?, until?} or DELETE /admin/supporters/<channel>: one page's, set on its channel (what
+    // /proof shows) and kept on the Directory's list
+    if (parts.length === 2) return request.method === "GET" ? dir.fetch("https://dir/supporters") : new Response(null, { status: 405 });
+    const name = parts[2] || "";
+    if (parts.length !== 3 || !NAME.test(name)) return new Response("which channel?", { status: 400 });
+    if (request.method !== "GET" && request.method !== "PUT" && request.method !== "DELETE") return new Response(null, { status: 405 });
+    const raw = request.method === "PUT" ? await request.text() : null;
+    if (raw !== null && raw.length > 1024) return new Response(null, { status: 413 });
+    const r = await channelStub(env, name).fetch(toChannel(new Request(request.url, { method: request.method, body: raw }), name, "/_support"));
+    if (!r.ok || request.method === "GET") return r;
+    const got = (await r.json()) as { supporter: Support | null };
+    await dir.fetch(new Request("https://dir/supporters?channel=" + encodeURIComponent(name),
+      got.supporter ? { method: "PUT", body: JSON.stringify(got.supporter) } : { method: "DELETE" }));
+    return Response.json(got);
+  }
+  if (parts[1] === "researchers") {
+    // the field researcher's mark (12/03/2026; support.ts): as the supporters', GET /admin/researchers every page's mark;
+    // GET, PUT {since?, for?} or DELETE /admin/researchers/<channel>: one page's, set on its channel and kept on the list
+    if (parts.length === 2) return request.method === "GET" ? dir.fetch("https://dir/researchers") : new Response(null, { status: 405 });
+    const name = parts[2] || "";
+    if (parts.length !== 3 || !NAME.test(name)) return new Response("which channel?", { status: 400 });
+    if (request.method !== "GET" && request.method !== "PUT" && request.method !== "DELETE") return new Response(null, { status: 405 });
+    const raw = request.method === "PUT" ? await request.text() : null;
+    if (raw !== null && raw.length > 1024) return new Response(null, { status: 413 });
+    const r = await channelStub(env, name).fetch(toChannel(new Request(request.url, { method: request.method, body: raw }), name, "/_research"));
+    if (!r.ok || request.method === "GET") return r;
+    const got = (await r.json()) as { researcher: Research | null };
+    await dir.fetch(new Request("https://dir/researchers?channel=" + encodeURIComponent(name),
+      got.researcher ? { method: "PUT", body: JSON.stringify(got.researcher) } : { method: "DELETE" }));
+    return Response.json(got);
+  }
   if (parts[1] === "almanac" && parts.length === 2) {
     // the almanac's keeper: each source's schedule and last error; POST: every source asked now, whatever its schedule
     if (request.method === "GET") return dir.fetch("https://dir/almanac/status");
@@ -797,6 +1011,8 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
   if (request.method === "DELETE") {
     await stub.fetch(toChannel(new Request(request.url, { method: "POST" }), name, "/_revoke"));
     await dir.fetch("https://dir/?name=" + encodeURIComponent(name), { method: "DELETE" });
+    await dir.fetch("https://dir/supporters?channel=" + encodeURIComponent(name), { method: "DELETE" }); // (its mark went with it)
+    await dir.fetch("https://dir/researchers?channel=" + encodeURIComponent(name), { method: "DELETE" });
     // (its year too, the record and the summary: nobody holds the key to manage them now)
     if (env.RECORD) await env.RECORD.get(env.RECORD.idFromName(name)).fetch(new Request("https://record/all", { method: "DELETE", headers: { "x-station": "1" } }));
     return new Response(null, { status: 204 });
@@ -810,7 +1026,8 @@ export default {
     const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
     const upgrade = (request.headers.get("upgrade") || "").toLowerCase() === "websocket";
 
-    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array")) return admin(request, env, parts);
+    if (parts[0] === "admin" && parts[1] === "fights") return keeperMoment(request, env, parts);
+    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers")) return admin(request, env, parts);
 
     // the aether (11/07/2026; aether.ts): one room for every outstation and visitor, and its read for a page
     if (parts[0] === "aether" && parts.length === 1) {
@@ -1006,6 +1223,8 @@ export default {
       if (r.status !== 204) return r;
       const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
       await dir.fetch("https://dir/?name=" + encodeURIComponent(name), { method: "DELETE" });
+      await dir.fetch("https://dir/supporters?channel=" + encodeURIComponent(name), { method: "DELETE" }); // (its mark went with it)
+      await dir.fetch("https://dir/researchers?channel=" + encodeURIComponent(name), { method: "DELETE" });
       if (env.RECORD) await env.RECORD.get(env.RECORD.idFromName(name)).fetch(new Request("https://record/all", { method: "DELETE", headers: { "x-station": "1" } }));
       return new Response(null, { status: 204 });
     }
@@ -1067,20 +1286,50 @@ export default {
       if (request.method !== "GET") return arrayAnswer(null, 405);
       const since = arraySince(url.searchParams.get("since"));
       if (since === null) return arrayAnswer({ error: "since is a cursor: an earlier read's next" }, 400);
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"))
-        .fetch("https://dir/array" + (since === undefined ? "" : "?since=" + since));
+      // (12/02/2026, held.ts: the whole feed held a few seconds and every since answered from it, by the Directory's own
+      // read; a page asking since a time of its own, new each read, would miss a hold kept by address)
+      const ms = holdMs("events", env.HELD_SECONDS);
+      let feed = ms > 0 ? HELD_FEED.get("feed") : undefined;
+      if (!feed) {
+        const r = await env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/array/all");
+        if (r.status !== 200) return r;
+        feed = (await r.json()) as FeedWhole;
+        HELD_FEED.put("feed", feed, ms);
+      }
+      return arrayAnswer(feedRead(feed.events, feed.last, since));
+    }
+
+    // the Array's fights (11/26/2026; fights.ts, "The Array's fights"): the newest fights shown to anyone across the open
+    // outstations, and the busiest bosses, for outside.wiki's front page; any page may read it. Not /fights/recent:
+    // "recent" is a name a player can have. Off with the fights (their 404)
+    if (parts[0] === "array" && parts[1] === "fights" && parts.length === 2) {
+      if (!fightsOn(env)) return Response.json({ error: "fights aren't on here" }, { status: 404, headers: { "access-control-allow-origin": "*" } });
+      if (request.method !== "GET" && request.method !== "HEAD") return arrayAnswer(null, 405);
+      const limit = url.searchParams.get("limit");
+      if (limit !== null && !/^\d{1,3}$/.test(limit)) return arrayAnswer({ error: "limit is how many: 1 to 60 (500 for one boss)" }, 400);
+      const ask = new URLSearchParams();
+      if (limit !== null) ask.set("limit", limit);
+      const boss = url.searchParams.get("boss");
+      if (boss) ask.set("boss", boss.slice(0, 120));
+      const where = "https://dir/fights-feed" + (ask.toString() ? "?" + ask.toString() : "");
+      // (a HEAD as a GET, as before: the runtime leaves out the body)
+      return heldRead("fights?" + ask.toString(), "fights", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch(where));
     }
 
     // shooting stars (11/08/2026; stars.ts): the stars the plugins have found, and who found each; any page may read it
     if (parts[0] === "stars" && parts.length === 1) {
       if (request.method !== "GET") return arrayAnswer(null, 405);
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/stars");
+      return heldRead("stars", "stars", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/stars"));
     }
 
     // (tests only, with TEST_FORGET: the Directory put to sleep, so a test can see what its storage brings back)
     if (url.pathname === "/test/forget" && request.method === "POST" && env.TEST_FORGET === "1") {
       await env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/forget", { method: "POST" }).catch(() => null);
       return new Response(null, { status: 204 });
+    }
+    // (tests only, with TEST_FORGET: the Array's fights' storage emptied, so the next read gathers them as the first does)
+    if (url.pathname === "/test/fight-feed" && request.method === "DELETE" && env.TEST_FORGET === "1") {
+      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/test-feed", { method: "DELETE" });
     }
     // (tests only, with TEST_FORGET: what the Directory's storage holds of a channel's row on the open list, and how
     // often it's asked that channel since it woke; a POST's fields put into the row, as a telling that was lost)
@@ -1093,7 +1342,7 @@ export default {
     // may read it
     if (parts[0] === "almanac" && parts.length === 1) {
       if (request.method !== "GET") return almanacAnswer(null, 405);
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/almanac");
+      return heldRead("almanac", "almanac", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/almanac"));
     }
 
     // the lookups (11/10/2026; lookup.ts): Wise Old Man's and RuneProfile's records of a player and the item and metric
@@ -1106,7 +1355,7 @@ export default {
     // the open portals: every channel handed out that has no watch code, live ones first (Outside's portals page)
     // (the Directory answers it from what each channel has told it: one request, whatever the number of channels)
     if (request.method === "GET" && url.pathname === "/channels") {
-      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/channels");
+      return heldRead("channels", "channels", env, () => env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/channels"));
     }
 
     if (request.method === "POST" && parts.length === 2 && parts[0] === "dink" && NAME.test(parts[1])) {
@@ -1123,6 +1372,12 @@ export default {
       if (request.method !== "GET") return new Response(null, { status: 405 });
       if (!NAME.test(parts[1])) return Response.json({ error: "which outstation?" }, { status: 400 });
       return channelStub(env, parts[1]).fetch(toChannel(request, parts[1], parts[0] === "chat" ? "/_chat" : "/_register"));
+    }
+    // one page of the collection log kept, with its kill counts, for the chat's !outside (log.ts; 12/03/2026)
+    if (parts[0] === "log" && parts.length === 2 && !upgrade) {
+      if (request.method !== "GET") return new Response(null, { status: 405 });
+      if (!NAME.test(parts[1])) return Response.json({ error: "which outstation?" }, { status: 400 });
+      return channelStub(env, parts[1]).fetch(toChannel(request, parts[1], "/_log"));
     }
     if (parts[0] === "game" && parts.length === 2 && !upgrade) {
       if (request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405 });

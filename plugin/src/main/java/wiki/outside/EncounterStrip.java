@@ -75,6 +75,17 @@ final class EncounterStrip
 		String player;
 		/** (not strip.js's) the part before, for a part past the length limit (round three) */
 		String follows;
+		/** (not strip.js's; update 8, trips) the trip it's part of, its number in it, and how the trip ended, if with it */
+		String trip;
+		int tripNo;
+		String tripEnd;
+		// hub:cut logcmd
+		/** (not strip.js's; 12/03/2026, the chat's !outside) the collection log slots the game said it added in it ("New
+		 *  item added to your collection log: …"), in order, at most SLOTS_MOST, and the kill count the game gave with
+		 *  the first of them (no slot: its last count line), 0 for none */
+		final List<String> slots = new ArrayList<>();
+		int kc;
+		// hub:end logcmd
 
 		boolean diedIn()
 		{
@@ -511,6 +522,9 @@ final class EncounterStrip
 				// (round three: a part after the length limit names the part before; the parts go up joined)
 				Object fw = Js.get(o, "follows");
 				s.follows = fw instanceof String ? (String) fw : null;
+				Object tr = Js.get(o, "trip"), tn = Js.get(o, "tripNo");
+				s.trip = tr instanceof String ? (String) tr : null;
+				s.tripNo = tn instanceof Double ? (int) (double) (Double) tn : 0;
 			}
 			else if ("npcdef".equals(e) && Js.truthy(Js.get(o, "def")))
 			{
@@ -520,6 +534,15 @@ final class EncounterStrip
 			else if ("end".equals(e))
 			{
 				s.end = Js.get(o, "reason");
+				Object te = Js.get(o, "tripEnd");
+				s.tripEnd = te instanceof String ? (String) te : null;
+				// (a visits' run's first recording: its trip given at its end; 11/28/2026, Encounters' visits)
+				Object tr = Js.get(o, "trip"), tn = Js.get(o, "tripNo");
+				if (s.trip == null && tr instanceof String)
+				{
+					s.trip = (String) tr;
+					s.tripNo = tn instanceof Double ? (int) (double) (Double) tn : 1;
+				}
 			}
 			else if ("death".equals(e) && Js.truthy(who) && "me".equals(Js.get(who, "k")) && (s.died == null || s.died == UNDEFINED))
 			{
@@ -554,7 +577,41 @@ final class EncounterStrip
 			{
 				deadIds.add(key(Js.get(who, "id")));
 			}
+			// hub:cut logcmd
+			if ("chat".equals(e) && "GAMEMESSAGE".equals(Js.get(o, "type")) && Js.get(o, "text") instanceof String)
+			{
+				chatLine((String) Js.get(o, "text"));
+			}
+			// hub:end logcmd
 		}
+
+		// hub:cut logcmd
+		private int lastCount;
+
+		/** A game message: a collection log slot filled, or a kill's count (the chat's !outside, 12/03/2026). */
+		private void chatLine(String text)
+		{
+			Matcher m = SLOT_LINE.matcher(text);
+			if (m.matches())
+			{
+				String name = m.group(1).replaceAll("[\\x00-\\x1f\\x7f]", " ").trim();
+				if (s.slots.isEmpty() && lastCount > 0)
+				{
+					s.kc = lastCount;
+				}
+				if (!name.isEmpty() && s.slots.size() < SLOTS_MOST && !s.slots.contains(name))
+				{
+					s.slots.add(name.length() > SLOT_NAME_MOST ? name.substring(0, SLOT_NAME_MOST) : name);
+				}
+				return;
+			}
+			int n = killCount(text);
+			if (n > 0)
+			{
+				lastCount = n;
+			}
+		}
+		// hub:end logcmd
 
 		Summary finish()
 		{
@@ -571,6 +628,12 @@ final class EncounterStrip
 			}
 			String named = foes(byName);
 			s.foe = !named.isEmpty() ? named : Js.truthy(s.label) ? s.label : "a fight";
+			// hub:cut logcmd
+			if (s.kc == 0)
+			{
+				s.kc = lastCount;
+			}
+			// hub:end logcmd
 			for (Object n : foeList(byName))
 			{
 				s.killed |= !Collections.disjoint(idsByName.get(n), deadIds);
@@ -622,8 +685,66 @@ final class EncounterStrip
 		{
 			o.put("moment_missing", noMoment);
 		}
+		if (s.trip != null && s.tripNo > 0)
+		{
+			// (update 8: the trip it's part of, so the page puts its kills together)
+			Map<String, Object> t = new LinkedHashMap<>();
+			t.put("id", s.trip);
+			t.put("no", (double) s.tripNo);
+			if (s.tripEnd != null)
+			{
+				t.put("end", s.tripEnd);
+			}
+			o.put("trip", t);
+		}
+		// hub:cut logcmd
+		if (!s.slots.isEmpty())
+		{
+			// (the slots it filled, so the chat's !outside names the kill each came from: the relay's log.ts)
+			o.put("slots", new ArrayList<Object>(s.slots));
+		}
+		if (s.kc > 0)
+		{
+			o.put("kc", (double) s.kc);
+		}
+		// hub:end logcmd
 		return Js.stringify(o);
 	}
+
+	// hub:cut logcmd
+	/** The game's line when a collection log slot is filled (its chat message, which the game's "Collection log - New
+	 *  addition notification" setting turns on; RuneLite's and Dink's read the same line) */
+	static final Pattern SLOT_LINE = Pattern.compile("^New item added to your collection log: (.+?)\\s*$");
+	/** at most this many slots a fight names (the relay's FIGHT_SLOTS_MOST), each at most this long */
+	static final int SLOTS_MOST = 20, SLOT_NAME_MOST = 60;
+
+	/** The count a kill's count line gives ("Your Nex kill count is: 1,198." gives 1198), or -1: not one (Encounters'
+	 *  killName: a lap's, a ticket's or a harvest's isn't). */
+	static int killCount(String text)
+	{
+		if (Encounters.killName(text) == null)
+		{
+			return -1;
+		}
+		Matcher m = Encounters.KILL_LINE.matcher(text);
+		if (!m.matches())
+		{
+			m = Encounters.CHALLENGE_LINE.matcher(text);
+			if (!m.matches())
+			{
+				return -1;
+			}
+		}
+		try
+		{
+			return Integer.parseInt(m.group(2).replace(",", ""));
+		}
+		catch (NumberFormatException ex)
+		{
+			return -1;
+		}
+	}
+	// hub:end logcmd
 
 	/**
 	 * JSON as JavaScript reads and writes it (JSON.parse, JSON.stringify), for strip()'s lines to come out byte for byte

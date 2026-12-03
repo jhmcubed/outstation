@@ -232,7 +232,8 @@ def setUpModule():
          "--var", "LOOKUP_UPSTREAM:" + UPSTREAM.base, "--var", "WITNESS_WAIT_S:1", "--var", "WITNESS_LOOK_S:1", "--var", "NOTES_PAGE:4",
          "--var", "LISTING_CHECK_SECONDS:%g" % LISTING_CHECK_S, "--var", "FIGHTS:on", "--var", "RECORD_CHUNKS:%d" % RECORD_CHUNKS,
          "--var", "FIGHTS_MOST:%d" % FIGHTS_MOST, "--var", "FIGHTS_KEPT:%d" % FIGHTS_KEPT,
-         "--var", "FIGHTS_PUBLIC:0"],   # (wrangler.jsonc has "1" since 11/21/2026; these tests start from kept to themselves)
+         "--var", "FIGHTS_PUBLIC:0",
+         "--var", "HELD_SECONDS:0"],   # (FIGHTS_PUBLIC: wrangler.jsonc has "1" since 11/21/2026; these tests start from kept to themselves. HELD_SECONDS: the Directory's reads unheld, so a read shows what a test just changed; relay/src/held.ts, 12/02/2026)
         cwd=os.path.join(ROOT, "relay"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         shell=sys.platform == "win32", start_new_session=sys.platform != "win32")
     up = wait_up(90)
@@ -867,6 +868,103 @@ class Talk(Base):
         await d.send(json.dumps({"note": art}))
         drawn = (await next_of(desk, "note"))["text"].split("\n")
         self.assertEqual((len(drawn), drawn[0], len(drawn[1]), drawn[-1]), (32, "\u2800\u28c0\u28e4", 80, "row 29"))
+
+    async def test_a_note_signed_with_a_pages_key_is_proven_and_anyone_can_still_sign(self):
+        # (11/22/2026, Jace: "allow for inputting your key in the register just like you can in the aether… with a way
+        # of showing it's actually you rather than someone impersonating you, but still allow for anyone to type there";
+        # docs/protocol.md "The register": {"note", "as", "key"}, the key checked by that page's own channel)
+        tx, desk, a, b = await self.setup_room()
+        other = "t" + secrets.token_hex(5)
+        status, got = await asyncio.to_thread(admin, "POST", "/admin/channels/" + other)
+        self.assertEqual(status, 200)
+        other_key = got["key"]
+        written = other[:3].upper() + other[3:]
+        await a.send(json.dumps({"note": "it's me", "as": written, "key": other_key}))
+        n = await next_of(desk, "note")
+        self.assertEqual((n["name"], n["text"], n.get("proven"), n.get("page")), (written, "it's me", True, other))
+        await a.send(json.dumps({"note": "and plainly"}))                 # (the same socket, as anyone: unproven)
+        n = await next_of(desk, "note")
+        self.assertEqual((n["name"], "proven" in n, "page" in n), ("moss", False, False))
+        # (a wrong key, a short one and a name that's no page's: the note goes nowhere, and only its socket hears why)
+        await b.send(json.dumps({"note": "trust me", "as": other, "key": "wrong-key-" + secrets.token_hex(3)}))
+        self.assertEqual((await next_of(b, "note_refused"))["code"], 4003)
+        await b.send(json.dumps({"note": "trust me", "as": other, "key": "short"}))
+        self.assertEqual((await next_of(b, "note_refused"))["code"], 4001)
+        c = await self.watch()
+        await c.send(json.dumps({"hello": {"name": "ivy", "device": "device-cccc"}}))
+        await c.send(json.dumps({"note": "nobody's", "as": "nobody" + secrets.token_hex(3), "key": other_key}))
+        self.assertEqual((await next_of(c, "note_refused"))["code"], 4003)
+        with self.assertRaises(asyncio.TimeoutError):
+            await next_of(desk, "note", timeout=0.8)
+        # (the page's own key on its own page: proven too, though its name is the host's and a hello can't take it)
+        await c.send(json.dumps({"note": "my own page", "as": self.ch, "key": self.key}))
+        n = await next_of(desk, "note")
+        self.assertEqual((n["name"], n.get("proven"), n.get("page")), (self.ch, True, self.ch))
+        # (taken back as any note is; a late comer gets the proven ones marked)
+        await desk.send(json.dumps({"hide_note": n["id"]}))
+        self.assertEqual(await next_of(a, "unnote"), n["id"])
+        late = await self.watch()
+        first = await next_of(late, "note")
+        self.assertEqual((first["text"], first.get("proven"), first.get("page")), ("it's me", True, other))
+        # (a ban holds on to the page signed as: from another device it signs here no more, proven; unproven it may)
+        await desk.send(json.dumps({"ban": first["who"]}))
+        await next_of(desk, "banned")
+        d = await self.watch()
+        await d.send(json.dumps({"hello": {"name": "rowan", "device": "device-dddd"}}))
+        await d.send(json.dumps({"note": "back again", "as": other, "key": other_key}))
+        with self.assertRaises(asyncio.TimeoutError):
+            await next_of(desk, "note", timeout=0.8)
+        await d.send(json.dumps({"note": "only rowan"}))
+        self.assertEqual((await next_of(desk, "note"))["name"], "rowan")
+        # (and the banned device itself, as anyone)
+        await a.send(json.dumps({"note": "still here"}))
+        with self.assertRaises(asyncio.TimeoutError):
+            await next_of(desk, "note", timeout=0.8)
+
+    async def test_a_pages_name_signs_only_with_its_key_as_in_the_aether(self):
+        # (11/22/2026, Jace: "make the register work like the aether": a note under a page's name, unsigned, is refused
+        # as the aether refuses a visitor that name, 4009, case and spaces aside; signed, it's proven; any other name is
+        # anyone's; the page's owner on their own page signs with its key or with Edit my page's tending token)
+        tx, desk, a, b = await self.setup_room()
+        other = "t" + secrets.token_hex(5)
+        status, got = await asyncio.to_thread(admin, "POST", "/admin/channels/" + other)
+        other_key = got["key"]
+        written = other[:3].upper() + " " + other[3:]                  # (its case and a space: the same page's name)
+        await b.send(json.dumps({"hello": {"name": written}}))
+        await b.send(json.dumps({"note": "me too"}))
+        self.assertEqual(await next_of(b, "note_refused"), {"code": 4009, "why": "that name belongs to an outstation"})
+        with self.assertRaises(asyncio.TimeoutError):
+            await next_of(desk, "note", timeout=0.8)
+        await b.send(json.dumps({"note": "me, signed", "as": written, "key": other_key}))
+        n = await next_of(desk, "note")
+        self.assertEqual((n["name"], n.get("proven"), n.get("page")), (written, True, other))
+        await a.send(json.dumps({"note": "a name nobody has"}))         # (moss: anyone's, unsigned, as before)
+        n = await next_of(desk, "note")
+        self.assertEqual((n["name"], "proven" in n), ("moss", False))
+        # (the owner on their own page: their name taken by no hello there (it's the host's), so unsigned it's "visitor",
+        # as before; signed with the key, or with the tending token Edit my page hands in, it's theirs, proven)
+        own = await self.watch()
+        await own.send(json.dumps({"hello": {"name": self.ch, "device": "device-own-1"}}))
+        await own.send(json.dumps({"note": "unsigned on my page"}))
+        self.assertEqual((await next_of(desk, "note"))["name"], "visitor")
+        await own.send(json.dumps({"note": "with my key", "as": self.ch, "key": self.key}))
+        n = await next_of(desk, "note")
+        self.assertEqual((n["name"], n.get("proven"), n.get("page")), (self.ch, True, self.ch))
+        token = base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
+        st, _ = http("POST", "/tend/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), {"token": token})
+        self.assertEqual(st, 200)
+        tender = await self.watch()
+        await tender.send(json.dumps({"hello": {"name": self.ch, "device": "device-own-2"}}))
+        await tender.send(json.dumps({"note": "from edit my page", "as": self.ch, "tend": token}))
+        n = await next_of(desk, "note")
+        self.assertEqual((n["name"], n.get("proven"), n.get("page")), (self.ch, True, self.ch))
+        # (a token that isn't one, or another page's name with this page's token: refused, nothing posted)
+        await tender.send(json.dumps({"note": "x", "as": self.ch, "tend": "A" * 43}))
+        self.assertEqual((await next_of(tender, "note_refused"))["code"], 4003)
+        await tender.send(json.dumps({"note": "y", "as": other, "tend": token}))
+        self.assertEqual((await next_of(tender, "note_refused"))["code"], 4003)
+        with self.assertRaises(asyncio.TimeoutError):
+            await next_of(desk, "note", timeout=0.8)
 
     async def test_a_flood_is_cut_off_and_nothing_long_gets_through(self):
         tx, desk, a, b = await self.setup_room()
@@ -1668,6 +1766,15 @@ class Fights(Base):
         st, _, out = self.send("GET", path, None, {"Authorization": "Bearer " + token} if token else {})
         return st, json.loads(out)
 
+    async def test_the_switch_for_a_bosss_best_with_the_kept_ones_is_gone(self):
+        # (12/03/2026: a boss's best shows with its boss; a page from before is told why)
+        st, _, out = self.send("POST", "/fights/%s?key=%s&bestshow=vardorvis&on=1" % (self.ch, urllib.parse.quote(self.key)))
+        self.assertEqual(st, 410)
+        self.assertIn("switch is gone", json.loads(out)["error"])
+        st, got = self.listed(key=self.key)
+        self.assertEqual(st, 200)
+        self.assertNotIn("best_shown", got)
+
     async def test_kept_to_themselves_then_shown_then_taken_down(self):
         st, got = self.up()
         self.assertEqual(st, 201)
@@ -1876,6 +1983,212 @@ class KeptFights(Base):
             body, ct = fight_upload({"foe": "Duke", "ticks": 400}, FIGHT, moment=moment, moment_tick=tick)
             self.assertEqual(self.send("POST", "/fights/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), body, {"Content-Type": ct})[0], want)
         self.assertEqual(len(self.ids()), before)
+
+
+class UnlistedFights(Base):
+    """Unlisted (12/02/2026; relay/src/fights.ts, "Unlisted"): a fight anyone with its link may open (its recording and
+    its moment served by its id, the list carrying it for whoever names it with ?with=, its trip's unlisted ones with it),
+    listed for no one but its owner (marked "unlisted" there), its times kept from a visitor's history and never on the
+    front page; ?public=1 or 0 ends it; trimmed as any other."""
+
+    send, up, listed = Fights.send, Fights.up, Fights.listed
+
+    def mark(self, fid, query, key=None):
+        st, _, out = self.send("POST", "/fights/%s/%s?key=%s&%s" % (self.ch, fid, urllib.parse.quote(key or self.key), query))
+        return st, (json.loads(out) if out else None)
+
+    def named(self, fid):
+        st, _, out = self.send("GET", "/fights/%s?with=%s" % (self.ch, fid))
+        return st, json.loads(out)
+
+    async def test_served_by_its_id_listed_only_for_its_owner_marked(self):
+        st, got = self.up(meta={"foe": "Nex", "label": "Nex", "ticks": 900, "times": [{"boss": "Nex", "time": "4:10", "t": 800}]})
+        fid = got["fight"]["id"]
+        st, got = self.up(meta={"foe": "Nex", "label": "Nex", "ticks": 950, "public": True})
+        shown = got["fight"]["id"]
+        # (kept to themselves to begin with: nothing for anyone else, as before)
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, fid))[0], 404)
+        # (anyone else can't make it unlisted; its owner can)
+        self.assertEqual(self.send("POST", "/fights/%s/%s?public=unlisted" % (self.ch, fid))[0], 403)
+        st, out = self.mark(fid, "public=unlisted")
+        self.assertEqual((st, out["public"], out["unlisted"]), (200, False, True))
+        self.assertEqual(self.mark(fid, "public=maybe")[0], 400)
+        # (its recording and its moment, by its id, to anyone; cached as a shown one's)
+        st, h, body = self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, fid))
+        self.assertEqual((st, body, h.get("cache-control"), h.get("access-control-allow-origin")), (200, FIGHT, "public, max-age=300", "*"))
+        self.assertEqual(self.send("POST", "/fights/%s/%s/moment?tick=60&key=%s" % (self.ch, fid, urllib.parse.quote(self.key)), MOMENT,
+                                   {"Content-Type": "application/octet-stream"})[0], 201)
+        st, _, out = self.send("GET", "/fights/%s/%s/moment.bin" % (self.ch, fid))
+        self.assertEqual((st, out), (200, MOMENT))
+        # (not in a visitor's list, nor its times in their history; in its owner's, marked)
+        st, theirs = self.listed()
+        self.assertEqual(([f["id"] for f in theirs["fights"]], theirs["history"]), ([shown], []))
+        mine = {f["id"]: f for f in self.listed(key=self.key)[1]["fights"]}
+        self.assertEqual((mine[fid]["unlisted"], mine[fid]["public"], "unlisted" in mine[shown]), (True, False, False))
+        self.assertEqual([(e["time"], e.get("hidden")) for e in self.listed(key=self.key)[1]["history"]], [("4:10", True)])
+        # (named, ?with=: the list with it, as the fight page reads it; a wrong id or one kept to themselves names nothing)
+        st, j = self.named(fid)
+        self.assertEqual((st, sorted(f["id"] for f in j["fights"]), j["owner"], j["history"]), (200, sorted([fid, shown]), False, []))
+        self.assertEqual(next(f for f in j["fights"] if f["id"] == fid)["unlisted"], True)
+        self.assertEqual([f["id"] for f in self.named("A" * 22)[1]["fights"]], [shown])
+        # (featured, it's named to its owner only, ?with= or not)
+        self.assertEqual(self.mark(fid, "featured=1")[0], 200)
+        self.assertEqual((self.listed()[1]["featured"], self.named(fid)[1]["featured"]), (None, None))
+        self.assertEqual(self.listed(key=self.key)[1]["featured"], fid)
+        self.assertEqual(self.mark(fid, "featured=0")[0], 200)
+        # (?public=0: kept to themselves again, its link closed; ?public=1: shown, unlisted no more)
+        st, out = self.mark(fid, "public=0")
+        self.assertEqual((st, out["unlisted"]), (200, False))
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, fid))[0], 404)
+        self.assertEqual(self.send("GET", "/fights/%s/%s/moment.bin" % (self.ch, fid))[0], 404)
+        self.assertEqual([f["id"] for f in self.named(fid)[1]["fights"]], [shown])
+        self.assertEqual(self.mark(fid, "public=unlisted")[0], 200)
+        st, out = self.mark(fid, "public=1")
+        self.assertEqual((st, out["public"], out["unlisted"]), (200, True, False))
+        self.assertNotIn("unlisted", next(f for f in self.listed(key=self.key)[1]["fights"] if f["id"] == fid))
+        self.assertEqual(sorted(f["id"] for f in self.listed()[1]["fights"]), sorted([fid, shown]))
+        self.assertEqual([e["time"] for e in self.listed()[1]["history"]], ["4:10"])
+
+    async def test_a_trips_link_opens_its_unlisted_kills_and_an_upload_may_ask_it(self):
+        trip = lambda no: {"foe": "Nex", "label": "Nex", "ticks": 600, "trip": {"id": "tripNex" + self.ch[:8].ljust(8, "x"), "no": no}}
+        ids = [self.up(meta=dict(trip(no), public="unlisted"))[1]["fight"] for no in (1, 2)]
+        self.assertEqual([(f["public"], f.get("unlisted")) for f in ids], [(False, True), (False, True)])
+        private = self.up(meta=trip(3))[1]["fight"]["id"]
+        a, b = ids[0]["id"], ids[1]["id"]
+        self.assertEqual(self.listed()[1]["fights"], [])
+        self.assertEqual(sorted(f["id"] for f in self.named(a)[1]["fights"]), sorted([a, b]))   # (never the one kept to themselves)
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, b))[0], 200)
+        self.assertEqual(self.send("GET", "/fights/%s/%s.jsonl.gz" % (self.ch, private))[0], 404)
+
+    async def test_never_on_the_front_page(self):
+        st, got = self.up(meta={"foe": "Nex", "label": self.ch, "ticks": 300, "public": "unlisted"})
+        fid = got["fight"]["id"]
+        st, got = self.up(meta={"foe": "Nex", "label": self.ch, "ticks": 300, "public": True})
+        shown = got["fight"]["id"]
+        mine = lambda: [f["id"] for f in json.loads(self.send("GET", "/array/fights?limit=60")[2])["fights"] if f["channel"] == self.ch]
+        end = time.monotonic() + 4
+        while mine() != [shown] and time.monotonic() < end:
+            await asyncio.sleep(0.15)
+        self.assertEqual(mine(), [shown])
+        # (the shown one made unlisted: off the front page too)
+        self.assertEqual(self.mark(shown, "public=unlisted")[0], 200)
+        end = time.monotonic() + 4
+        while mine() and time.monotonic() < end:
+            await asyncio.sleep(0.15)
+        self.assertEqual(mine(), [])
+
+
+class ArrayFights(Base):
+    """The Array's fights (11/26/2026; relay/src/fights.ts, "The Array's fights"): the newest fights shown to anyone across
+    the open pages, for outside.wiki's front page, with the busiest bosses; never one kept to themselves nor a
+    friends-only page's; kept up as each changes (its channel tells the Directory), trimmed ones still counted. Each test
+    names its fights' boss after its own channel, so the other tests' fights in the one feed don't count."""
+
+    send, up, listed = Fights.send, Fights.up, Fights.listed
+
+    def feed(self, limit=60):
+        st, h, out = self.send("GET", "/array/fights?limit=%d" % limit)
+        self.assertEqual((st, h.get("access-control-allow-origin"), h.get("cache-control")), (200, "*", "public, max-age=60"))
+        return json.loads(out)
+
+    def mine(self, got=None):
+        return [f for f in (got or self.feed())["fights"] if f["channel"] == self.ch]
+
+    def boss(self, got=None):
+        return next((b for b in (got or self.feed())["bosses"] if b["key"] == self.ch), None)
+
+    async def until(self, check, seconds=4.0):
+        # (the channel tells the Directory after it answers: waitUntil)
+        end = time.monotonic() + seconds
+        while True:
+            got = await asyncio.to_thread(self.feed)
+            if check(got) or time.monotonic() > end:
+                return got
+            await asyncio.sleep(0.15)
+
+    def show(self, fid, on):
+        return self.send("POST", "/fights/%s/%s?key=%s&public=%d" % (self.ch, fid, urllib.parse.quote(self.key), on))[0]
+
+    async def test_shown_ones_newest_first_hidden_and_taken_down_go(self):
+        st, got = self.up(meta={"foe": "Vardorvis", "label": self.ch, "ticks": 210})
+        hidden = got["fight"]["id"]
+        st, got = self.up(meta={"foe": "Vardorvis", "label": self.ch, "ticks": 190, "public": True, "died": True,
+                                "times": [{"boss": None, "time": "1:54", "t": 180, "best": True}]})
+        a = got["fight"]["id"]
+        body, ct = fight_upload({"foe": "Vardorvis", "label": self.ch, "ticks": 400, "public": True}, FIGHT, moment=MOMENT, moment_tick=12)
+        st, _, out = self.send("POST", "/fights/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), body, {"Content-Type": ct})
+        b = json.loads(out)["fight"]["id"]
+        got = await self.until(lambda g: len(self.mine(g)) == 2)
+        mine = self.mine(got)
+        self.assertEqual([f["id"] for f in mine], [b, a])                          # (kept to themselves: never there)
+        self.assertEqual({k: mine[1][k] for k in ("channel", "name", "foe", "label", "ticks", "died", "time", "pb")},
+                         {"channel": self.ch, "name": self.ch, "foe": "Vardorvis", "label": self.ch, "ticks": 190, "died": True, "time": "1:54", "pb": True})
+        self.assertEqual((mine[0]["moment"], "moment" in mine[1], "size" in mine[0], "public" in mine[0]), ({"tick": 12}, False, False, False))
+        self.assertEqual(self.boss(got), {"boss": self.ch, "key": self.ch, "day": 2, "week": 2})
+        self.assertEqual((got["days"], got["since"] <= got["at"] - 7 * 86400000 + 5000), (7, True))
+        self.assertTrue(got["week"] >= got["day"] >= 2)                            # (every boss's, in all)
+        # (shown later: in; kept to themselves again: out, and uncounted)
+        self.assertEqual(self.show(hidden, 1), 200)
+        got = await self.until(lambda g: len(self.mine(g)) == 3)
+        self.assertEqual(sorted(f["id"] for f in self.mine(got)), sorted([hidden, a, b]))
+        self.assertEqual(self.show(a, 0), 200)
+        got = await self.until(lambda g: len(self.mine(g)) == 2)
+        self.assertEqual(sorted(f["id"] for f in self.mine(got)), sorted([hidden, b]))
+        self.assertEqual(self.boss(got)["week"], 2)
+        # (its moment taken away, then the fight taken down: gone from the list and the count)
+        self.assertEqual(self.send("DELETE", "/fights/%s/%s/moment?key=%s" % (self.ch, b, urllib.parse.quote(self.key)))[0], 204)
+        got = await self.until(lambda g: any(f["id"] == b and "moment" not in f for f in self.mine(g)))
+        self.assertNotIn("moment", next(f for f in self.mine(got) if f["id"] == b))
+        self.assertEqual(self.send("DELETE", "/fights/%s/%s?key=%s" % (self.ch, b, urllib.parse.quote(self.key)))[0], 204)
+        got = await self.until(lambda g: len(self.mine(g)) == 1)
+        self.assertEqual(([f["id"] for f in self.mine(got)], self.boss(got)["week"]), ([hidden], 1))
+
+    async def test_the_limit_and_whats_refused(self):
+        for i in range(3):
+            self.up(meta={"foe": "Duke", "label": self.ch, "public": True})
+        got = await self.until(lambda g: len(self.mine(g)) == 3)
+        self.assertEqual(len(self.feed(limit=2)["fights"]), 2)
+        self.assertEqual(self.send("GET", "/array/fights?limit=x")[0], 400)
+        self.assertEqual(self.send("POST", "/array/fights")[0], 405)
+        # (the Directory's own tellings aren't reached from outside)
+        self.assertEqual(self.send("PUT", "/fights-feed", b"{}", {"Content-Type": "application/json"})[0], 404)
+
+    async def test_trimmed_stays_counted_without_its_link(self):
+        ids = []
+        for i in range(FIGHTS_MOST + 2):   # (past the page's most: the oldest two trimmed)
+            ids.append(self.up(meta={"foe": "Zulrah", "label": self.ch, "public": True})[1]["fight"]["id"])
+            await asyncio.sleep(0.02)
+        got = await self.until(lambda g: len(self.mine(g)) == FIGHTS_MOST and (self.boss(g) or {}).get("week") == FIGHTS_MOST + 2)
+        self.assertEqual(sorted(f["id"] for f in self.mine(got)), sorted(ids[2:]))
+        self.assertEqual(self.boss(got)["week"], FIGHTS_MOST + 2)
+
+    async def test_a_friends_only_page_is_left_out_until_its_code_comes_off(self):
+        self.up(meta={"foe": "Nex", "label": self.ch, "public": True})
+        await self.until(lambda g: len(self.mine(g)) == 1)
+        code = lambda body: raw("PUT", "/code/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), json.dumps(body).encode(), {"Content-Type": "application/json"})[0]
+        self.assertEqual(code({"code": "friends1"}), 200)
+        got = await self.until(lambda g: not self.mine(g) and self.boss(g) is None)
+        self.assertEqual((self.mine(got), self.boss(got)), ([], None))
+        self.assertEqual(code({"code": ""}), 200)
+        got = await self.until(lambda g: len(self.mine(g)) == 1)
+        self.assertEqual(len(self.mine(got)), 1)
+
+    async def test_the_first_read_gathers_what_was_up_before(self):
+        self.up(meta={"foe": "Vorkath", "label": self.ch, "public": True})
+        self.up(meta={"foe": "Vorkath", "label": self.ch})          # (kept to themselves)
+        await self.until(lambda g: len(self.mine(g)) == 1)
+        # (the feed as before it began: nothing stored; the next read gathers the open pages' shown fights)
+        self.assertEqual(self.send("DELETE", "/test/fight-feed")[0], 204)
+        got = self.feed()
+        self.assertEqual((len(self.mine(got)), self.boss(got)["week"]), (1, 1))
+
+    async def test_a_page_taken_down_goes(self):
+        self.up(meta={"foe": "Vorkath", "label": self.ch, "public": True})
+        await self.until(lambda g: len(self.mine(g)) == 1)
+        st, _, _ = raw("DELETE", "/channels/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)))
+        self.assertEqual(st, 204)
+        got = await self.until(lambda g: not self.mine(g))
+        self.assertEqual((self.mine(got), self.boss(got)), ([], None))
 
 
 class Clips(Base):
@@ -2183,7 +2496,8 @@ class Game(Base):
 
     async def test_quests_diaries_combat_achievements_and_slayer_pass_cleaned_and_null_takes_them_off(self):
         # (11/15/2026: the plugin's Progress.java; an unknown diary area, a tier past 1 and a slayer without its task's
-        # field are left out; null for each takes it off the page)
+        # field are left out; null for each takes it off the page. 12/03/2026, update 9: the music cape's count too, kept
+        # with the rest)
         g = await self.game()
         v = await self.watch()
         await self.pause()
@@ -2191,7 +2505,8 @@ class Game(Base):
                            "free": ["Cook's Assistant", "Dragon\nSlayer I"], "mini": [], "qp": {"Cook's Assistant": 1, "Dragon Slayer I": 2, "bad": -1}},
                 "diaries": {"Varrock": [1, 1, 0, 0, 30, 42], "Karamja": [1, 2, 0, 0, 1, 1], "Narnia": [1, 1, 1, 1, 9, 9]},
                 "combat": {"points": 1234, "tiers": [[33, 33], [41, 115], [30, 304], [12, 820], [2, 1465], [0, 2005]]},
-                "slayer": {"task": "Abyssal demons", "left": 87, "of": 180, "area": "Catacombs of Kourend", "points": 1450, "streak": 312}}
+                "slayer": {"task": "Abyssal demons", "left": 87, "of": 180, "area": "Catacombs of Kourend", "points": 1450, "streak": 312},
+                "music": [612, 846]}
         await g.send(json.dumps({"game": sent}))
         got = await next_of(v, "game")
         self.assertEqual(got["quests"]["done"], ["Cook's Assistant", "Dragon Slayer I"])
@@ -2200,11 +2515,13 @@ class Game(Base):
         self.assertEqual(got["diaries"], {"Varrock": [1, 1, 0, 0, 30, 42]})
         self.assertEqual(got["combat"], sent["combat"])
         self.assertEqual(got["slayer"], sent["slayer"])
+        self.assertEqual(got["music"], [612, 846])
+        self.assertEqual(self.read()[1]["game"]["music"], [612, 846])
         await g.send(json.dumps({"game": {"slayer": {"task": None, "left": 0, "of": 0, "area": None, "points": 1450, "streak": 313}}}))
         self.assertIsNone((await next_of(v, "game"))["slayer"]["task"])
-        await g.send(json.dumps({"game": {"quests": None, "diaries": None, "combat": None, "slayer": None}}))
+        await g.send(json.dumps({"game": {"quests": None, "diaries": None, "combat": None, "slayer": None, "music": None}}))
         got = await next_of(v, "game")
-        self.assertEqual([got[k] for k in ("quests", "diaries", "combat", "slayer")], [None] * 4)
+        self.assertEqual([got[k] for k in ("quests", "diaries", "combat", "slayer", "music")], [None] * 5)
         self.assertIsNone(self.read()[1]["game"]["quests"])
 
     async def test_a_desk_saying_talk_lights_the_status_lines_talk_and_its_going_puts_it_out(self):
@@ -3535,6 +3852,153 @@ async def nothing_game(c, wait=0.5):
         return None
 
 
+class LogLine(Base):
+    """The chat's !outside (12/03/2026; docs/protocol.md "The chat's !outside", relay/src/log.ts): one page of the
+    collection log kept (the clog), with the kill counts the last update sent, for the plugin to write over the line;
+    only from a page open to anyone and not unproven, every refusal a line of its own."""
+
+    CLOG = {"read": 1764720000000, "count": 3, "max": 1700,
+            "tabs": [{"name": "Bosses", "pages": [{"name": "Nex", "items": [26348, 26370, 26372]},
+                                                  {"name": "Dagannoth Kings", "items": [12644, 6737]}]},
+                     {"name": "Raids", "pages": [{"name": "Chambers of Xeric", "items": [20997, 21000]}]}],
+            "names": {"26348": "Nexling", "26370": "Ancient hilt", "26372": "Nihil horn", "12644": "Pet dagannoth supreme",
+                      "6737": "Berserker ring", "20997": "Twisted bow", "21000": "Twisted buckler"},
+            "had": [[26348, 1], [26372, 2], [6737, 1]]}
+
+    def keep(self, body, channel=None, key=None):
+        return http("POST", "/keep/%s/clog?key=%s" % (channel or self.ch, urllib.parse.quote(key or self.key)), body)
+
+    def log(self, page=None, channel=None):
+        return http("GET", "/log/%s%s" % (channel or self.ch, "" if page is None else "?page=" + urllib.parse.quote(page)))
+
+    async def test_a_page_with_its_kill_counts(self):
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": "Sburb", "skills": {"Attack": [99, 99, 13034431]},
+            "counts": {"kills": {"Nex": 1234, "Dagannoth Rex": 5, "Dagannoth Prime": 6, "Chambers of Xeric": 40,
+                                 "Chambers of Xeric Challenge Mode": 2}, "clues": {}}}})[0], 204)
+        await self.pause()
+        st, got = self.log("nex")
+        self.assertEqual(st, 200)
+        self.assertIsInstance(got.pop("at"), int)
+        self.assertEqual(got, {"page": "Nex", "tab": "Bosses", "items": [[26348, 1], [26370, 0], [26372, 2]], "kc": [["Nex KC", 1234]], "got": {}})
+        st, got = self.log("cox")
+        self.assertEqual((st, got["page"], got["kc"]), (200, "Chambers of Xeric", [["Chambers of Xeric KC", 40], ["Chambers of Xeric Challenge Mode KC", 2]]))
+        st, got = self.log("DKS")
+        self.assertEqual((st, got["page"], got["kc"]), (200, "Dagannoth Kings", [["Dagannoth Rex KC", 5], ["Dagannoth Prime KC", 6]]))
+        st, got = self.log()
+        self.assertEqual((st, got["count"], got["max"]), (200, 3, 1700))
+        st, got = self.log("zzz")
+        self.assertEqual(st, 404)
+        self.assertIn('"zzz"', got["error"])
+
+    async def test_no_log_yet_or_only_the_chats_slots(self):
+        st, got = self.log("nex")
+        self.assertEqual(st, 404)
+        self.assertIn("press Outside", got["error"])
+        self.assertEqual(self.keep({"add": [[26348, 1]]})[0], 200)       # (a slot the chat named: no pages to look in)
+        self.assertEqual(self.log("nex")[0], 404)
+        self.assertEqual(self.log("nex", channel="n" + secrets.token_hex(5))[1]["error"].startswith("No Outside page"), True)
+        self.assertEqual(http("POST", "/log/" + self.ch)[0], 405)
+
+    def fight(self, meta):
+        body, ct = fight_upload(meta, FIGHT)
+        st, out = raw("POST", "/fights/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), body, {"Content-Type": ct})[:3:2]
+        self.assertEqual(st, 201, out)
+        return json.loads(out)["fight"]["id"]
+
+    async def test_the_kill_each_slot_came_from_and_a_replay(self):
+        # (watch the kill a drop came from, 12/03/2026: a fight names the slots the game said it added; only fights shown
+        # to anyone are named, the first that filled a slot)
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        st, got = self.log("nex")
+        self.assertEqual((st, got["got"]), (200, {}))
+        st, got = http("GET", "/log/%s?replay=" % self.ch)
+        self.assertEqual((st, got), (404, {"error": "No replays on this Outside page yet."}))
+        T = 1795180328946
+        hidden = self.fight({"foe": "Nex", "label": "Nex", "at": T, "ticks": 300, "public": False, "slots": ["Nexling"], "kc": 90})
+        horn = self.fight({"foe": "Nex", "label": "Nex", "at": T + 1000, "ticks": 268, "public": True, "slots": ["Nihil horn", "Nexling"], "kc": 1198})
+        vork = self.fight({"foe": "Vorkath", "label": "Vorkath", "at": T + 2000, "ticks": 90, "died": True, "public": True})
+        st, got = self.log("nex")
+        self.assertEqual(st, 200)
+        self.assertEqual(got["got"], {"26348": {"fight": horn, "at": T + 1000, "kc": 1198}, "26372": {"fight": horn, "at": T + 1000, "kc": 1198}})
+        self.assertNotIn(hidden, json.dumps(got))
+        st, got = http("GET", "/log/%s?replay=" % self.ch)
+        self.assertEqual((st, got), (200, {"replay": {"id": vork, "name": "Vorkath", "at": T + 2000, "ticks": 90, "died": True, "slots": []}}))
+        st, got = http("GET", "/log/%s?replay=nex" % self.ch)
+        self.assertEqual((st, got), (200, {"replay": {"id": horn, "name": "Nex", "at": T + 1000, "ticks": 268, "died": False, "kc": 1198,
+                                                       "slots": [[26372, "Nihil horn"], [26348, "Nexling"]]}}))
+        st, got = http("GET", "/log/%s?replay=zulrah" % self.ch)
+        self.assertEqual((st, got), (404, {"error": 'No replay of "zulrah" on this Outside page.'}))
+
+    async def test_badges_are_kept_and_only_rise(self):
+        # (12/03/2026; relay/src/badges.ts: worked out from what the plugin already sends, kept so a badge only rises,
+        # and read with the page's proof; the layout says which the card shows, in order)
+        proof = lambda: json.loads(raw("GET", "/proof/" + self.ch)[2])
+        self.assertNotIn("badges", proof())
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        skills = {s: [99, 99, 13034431] for s in SKILLS + ["Woodcutting", "Fletching", "Firemaking", "Herblore", "Agility",
+                  "Thieving", "Slayer", "Farming", "Hunter", "Construction", "Cooking", "Sailing"]}
+        self.assertEqual(len(skills), 24)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": "Sburb", "skills": skills,
+            "counts": {"kills": {"Nex": 1234, "TzTok-Jad": 2}, "clues": {"hard": 40, "elite": 2}},
+            "combat": {"points": 1100, "tiers": [[30, 38], [40, 148], [50, 394], [60, 1026], [70, 1841], [10, 2565]]},
+            "quests": {"points": 4, "total": 2, "done": ["Cook's Assistant", "Dragon Slayer I"], "started": [], "todo": []}}})[0], 204)
+        await self.pause()
+        b = proof()["badges"]
+        # (Nex 1,234 at 1/516 for the hilt, the one on Nex's page not had: 2.39 drops; 3 slots of the log)
+        self.assertEqual(b["dry"]["n"], 2.3)
+        self.assertEqual(b["dry"]["items"], [{"id": 26370, "name": "Ancient hilt", "from": ["Nex"], "kills": 1234}])
+        self.assertEqual((b["max"]["n"], b["log"]["n"], b["cup"]["n"]), (1, 3, 24 * 13034431))
+        # (12/03/2026, the ladders: the combat achievements tier (elite, 1,100 points), the fire cape, the clues, every quest)
+        self.assertEqual((b["ca"]["n"], b["caves"]["n"], b["clues"]["n"], b["quest"]["n"]), (4, 1, 42, 1))
+        self.assertNotIn("diary", b)
+        # (fewer kills said, a skill lower: nothing goes down)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"skills": {**skills, "Attack": [98, 98, 12000000]},
+            "counts": {"kills": {"Nex": 10}, "clues": {}}}})[0], 204)
+        await self.pause()
+        b = proof()["badges"]
+        self.assertEqual((b["dry"]["n"], b["max"]["n"]), (2.3, 1))
+        # (a new quest out: the quest badge kept; the page dims it from what it reads now)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"quests": {"points": 4, "total": 3, "done": ["Cook's Assistant", "Dragon Slayer I"], "started": [], "todo": ["A New Quest"]}}})[0], 204)
+        await self.pause()
+        self.assertEqual(proof()["badges"]["quest"]["n"], 1)
+        # (the hilt at last: the record stays, the item marked got)
+        self.assertEqual(self.keep({"add": [[26370, 1]]})[0], 200)
+        self.assertEqual(proof()["badges"]["dry"]["items"][0].get("got"), True)
+        # (a fight recorded, died in: counted once each)
+        self.fight({"foe": "Nex", "label": "Nex", "at": 1795180328946, "ticks": 300, "died": True, "public": True})
+        b = proof()["badges"]
+        self.assertEqual((b["record"]["n"], b["fell"]["n"]), (1, 1))
+        # (the card's choice, in the layout; refused with why)
+        st, got = http("POST", "/keep/%s/layout?key=%s" % (self.ch, urllib.parse.quote(self.key)), {"badges": {"show": ["dry", "max"]}})
+        self.assertEqual((st, got["layout"]), (200, {"badges": {"show": ["dry", "max"]}}))
+        self.assertEqual(http("POST", "/keep/%s/layout?key=%s" % (self.ch, urllib.parse.quote(self.key)), {"badges": {"show": ["gold"]}})[0], 400)
+        # (only the relay itself tells a channel of a year posted)
+        self.assertNotEqual(http("POST", "/_badges/" + self.ch, {"year": True})[0], 204)
+        # (the name taken back: its kept badges go with it, and the page's start again from what it still holds (its
+        # fights stay with a name given again); nothing of the game's or the log's)
+        self.assertEqual(admin("DELETE", "/admin/channels/" + self.ch)[0], 204)
+        self.assertEqual(admin("POST", "/admin/channels/" + self.ch)[0], 200)
+        self.assertEqual(sorted(proof().get("badges", {})), ["fell", "record"])
+
+    async def test_friends_only_and_unproven_pages_never_answer(self):
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        code = lambda body: raw("PUT", "/code/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), json.dumps(body).encode(), {"Content-Type": "application/json"})[0]
+        self.assertEqual(code({"code": "friends1"}), 200)
+        st, got = self.log("nex")
+        self.assertEqual((st, got), (403, {"error": "This Outside page is friends only."}))
+        self.assertEqual(code({"code": ""}), 200)
+        self.assertEqual(self.log("nex")[0], 200)
+        # (a name claimed by the plugin alone, never proven: someone else's log could stand under it)
+        name = "u" + secrets.token_hex(5)
+        st, h, out = raw("POST", "/claim", json.dumps({"player": name}).encode(),
+                         {"Content-Type": "application/json", "x-test-from": secrets.token_hex(6)})
+        self.assertEqual(st, 200, out)
+        self.assertEqual(self.keep(self.CLOG, channel=name, key=json.loads(out)["key"])[0], 200)
+        st, got = self.log("nex", channel=name)
+        self.assertEqual((st, got), (403, {"error": "This Outside page isn't proven theirs yet."}))
+
+
 class Claims(Base):
     """Claiming a name (11/15/2026; docs/protocol.md "Claiming a name"): the Outside plugin's own channel, for a player
     from the Plugin Hub with no outstation and no invite. Only a name nobody has, at most three a day from one address,
@@ -3550,6 +4014,75 @@ class Claims(Base):
     async def given(self, name):
         """A name handed out by the keeper."""
         self.assertEqual(admin("POST", "/admin/channels/" + name)[0], 200)
+
+    async def test_the_supporter_mark_is_the_keepers_shown_on_proof(self):
+        # (12/03/2026; relay/src/support.ts, docs/protocol.md "Supporters": thanks set by hand, unlocking nothing)
+        name = "c" + secrets.token_hex(5)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 404)  # (nobody's: no page to thank)
+        await self.given(name)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        st, got = admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02"})
+        self.assertEqual((st, got), (200, {"supporter": {"since": "2026-11-02", "until": None}}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched", "supporter": {"since": "2026-11-02"}})
+        rows = {r["channel"]: r for r in admin("GET", "/admin/supporters")[1]["supporters"]}
+        self.assertEqual(rows[name], {"channel": name, "since": "2026-11-02", "until": None, "ended": False})
+        # (refused, with why, and the mark as it was)
+        for bad in ({"since": "soon"}, {"tier": "gold"}, {"until": "never"}):
+            self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, bad)[0], 400, bad)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2])["supporter"], {"since": "2026-11-02"})
+        # (a pledge that ended: the mark goes from the page by itself, and stays on the keeper's list as ended)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02", "until": 1000})[0], 200)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        self.assertTrue({r["channel"]: r for r in admin("GET", "/admin/supporters")[1]["supporters"]}[name]["ended"])
+        # (taken off: from the page and the list)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/supporters/" + name), (200, {"supporter": None}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched"})
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/supporters")[1]["supporters"]])
+        # (set again, then the name taken back: the mark and its row go with it)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/channels/" + name)[0], 204)
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/supporters")[1]["supporters"]])
+        self.assertEqual(admin("GET", "/admin/supporters/" + name), (200, {"supporter": None}))
+        # (the keeper's alone)
+        self.assertEqual(http("GET", "/admin/supporters")[0], 403)
+        self.assertEqual(http("PUT", "/admin/supporters/" + name, {})[0], 403)
+
+    async def test_the_field_researcher_mark_is_the_keepers_shown_on_proof(self):
+        # (12/03/2026; relay/src/support.ts, docs/protocol.md "Field researchers": thanks for helping build Outside, set
+        # by hand, with a line of what they did, unlocking nothing; beside the supporter's)
+        name = "c" + secrets.token_hex(5)
+        self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, {})[0], 404)  # (nobody's: no page to thank)
+        await self.given(name)
+        st, got = admin_json("PUT", "/admin/researchers/" + name, {"since": "2026-11-20", "for": "tested update 9 before the hub"})
+        self.assertEqual((st, got), (200, {"researcher": {"since": "2026-11-20", "for": "tested update 9 before the hub"}}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]),
+                         {"proof": "vouched", "researcher": {"since": "2026-11-20", "for": "tested update 9 before the hub"}})
+        # (beside a supporter's mark, each its own)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02"})[0], 200)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched", "supporter": {"since": "2026-11-02"},
+                                                                      "researcher": {"since": "2026-11-20", "for": "tested update 9 before the hub"}})
+        rows = {r["channel"]: r for r in admin("GET", "/admin/researchers")[1]["researchers"]}
+        self.assertEqual(rows[name], {"channel": name, "since": "2026-11-20", "for": "tested update 9 before the hub"})
+        # (refused, with why, and the mark as it was)
+        for bad in ({"since": "soon"}, {"until": 5}, {"for": "a|b"}, {"for": "<b>"}, {"for": "x" * 121}, {"for": 7}):
+            self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, bad)[0], 400, bad)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2])["researcher"]["since"], "2026-11-20")
+        # (no line: only the day)
+        self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, {"since": "2026-11-20"})[0], 200)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2])["researcher"], {"since": "2026-11-20"})
+        # (taken off: from the page and the list; the supporter's stays)
+        self.assertEqual(admin("DELETE", "/admin/researchers/" + name), (200, {"researcher": None}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched", "supporter": {"since": "2026-11-02"}})
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/researchers")[1]["researchers"]])
+        # (set again, then the name taken back: the mark and its row go with it)
+        self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/channels/" + name)[0], 204)
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/researchers")[1]["researchers"]])
+        self.assertEqual(admin("GET", "/admin/researchers/" + name), (200, {"researcher": None}))
+        # (the keeper's alone)
+        self.assertEqual(http("GET", "/admin/researchers")[0], 403)
+        self.assertEqual(http("PUT", "/admin/researchers/" + name, {})[0], 403)
 
     async def test_a_name_with_a_space_is_its_own_channel(self):
         # (11/16/2026, Jace: "oranberries and oran berries/oran_berries are not the same ... can exist at the same time":
@@ -5069,7 +5602,22 @@ class Aether(Base):
         text = self.words()
         await self.say(s, text)
         line = await next_of(b, "aether")
-        self.assertEqual((line["text"], line["name"], line["from"]), (text, self.ch, "outstation"))
+        self.assertEqual((line["text"], line["name"], line["from"], line["page"]), (text, self.ch, "outstation", self.ch))
+
+    async def test_an_outstations_owner_from_a_page_speaks_under_its_name_with_its_page(self):
+        # (11/18/2026: a visitor bringing an outstation's key is in under the name as typed, as the outstation; 11/22/2026,
+        # Jace: the lime star "in the aether and register": its lines say which page, so Outside marks and links them)
+        written = self.ch[:3].upper() + self.ch[3:]
+        own = await self.visitor(name=written, extra="&key=" + urllib.parse.quote(self.key))
+        await next_of(own, "aether_so_far")
+        b = await self.visitor()
+        await next_of(b, "aether_so_far")
+        text = self.words()
+        await self.say(own, text)
+        line = await next_of(b, "aether")
+        self.assertEqual((line["text"], line["name"], line["from"], line["page"]), (text, written, "outstation", self.ch))
+        wrong = await self.visitor(name=written, extra="&key=wrong-key-" + secrets.token_hex(3))
+        self.assertEqual(await wrong.recv_close(), ("close", 4003))
 
     async def test_a_wrong_or_short_key_is_refused_as_a_desks_would_be(self):
         wrong = await self.station(key="wrong-key-" + secrets.token_hex(3))

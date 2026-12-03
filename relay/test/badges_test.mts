@@ -1,0 +1,196 @@
+// A page's badges, kept (src/badges.ts): only ever raised, worked out from what the plugin already sends; and the
+// layout's choice of them (src/keep.ts). Node runs it as it is (it strips the types):
+//
+//   node test/badges_test.mts   (or npm test)
+import { deepStrictEqual, ok, strictEqual } from "node:assert";
+import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, skillFacts, yearPosted } from "../src/badges.ts";
+import { BADGE_LAYOUT_IDS, BADGES_HUNG, BADGES_SHOWN as LAYOUT_SHOWN, layoutShape } from "../src/keep.ts";
+
+const T = Date.UTC(2026, 11, 3, 15, 0, 0);
+let passed = 0;
+const tests: [string, () => void][] = [];
+const test = (name: string, f: () => void) => tests.push([name, f]);
+
+// (a log as the plugin sends it, keep.ts's clog: Nex's page, the Kings', and All Pets)
+const CLOG = {
+  read: T, count: 4, max: 1600,
+  tabs: [
+    { name: "Bosses", pages: [{ name: "Nex", items: [26348, 26370, 26372] }, { name: "Vorkath", items: [21907, 22106, 11286] }] },
+    { name: "Other", pages: [{ name: "All Pets", items: [26348, 21992, 12644] }] },
+  ],
+  names: { "26348": "Nexling", "26370": "Ancient hilt", "26372": "Nihil horn", "21907": "Vorkath's head", "22106": "Jar of decay", "11286": "Draconic visage", "21992": "Vorki", "12644": "Pet dagannoth supreme" },
+  had: [[26348, 1], [26372, 2], [21907, 1], [21992, 1]],
+};
+const RATES = {
+  nex: { "26348": 0.002, "26370": 0.001938, "26372": 0.003876, "26376": 0.003876 },
+  vorkath: { "11286": 0.0002, "22106": 0.0002, "21907": 0.02, "21992": 0.0002, "536": 1 },
+  king_black_dragon: { "11286": 0.0002 },
+  clue_scrolls_elite: { "11286": 0.0001 },
+};
+
+test("only ever raised: a lower count leaves it, a higher one moves it and when", () => {
+  const rec: BadgeRecord = {};
+  ok(raise(rec, { record: 3, log: 125 }, T));
+  deepStrictEqual(rec, { record: { n: 3, at: T }, log: { n: 125, at: T } });
+  strictEqual(raise(rec, { record: 1, log: 125, fell: 0 }, T + 1), false);
+  deepStrictEqual(rec.record, { n: 3, at: T });
+  ok(raise(rec, { record: 4 }, T + 2));
+  deepStrictEqual(rec.record, { n: 4, at: T + 2 });
+  ok(!("fell" in rec)); // (nothing at none)
+});
+
+test("a count bumped one more, from none", () => {
+  const rec: BadgeRecord = {};
+  bump(rec, "notes", T);
+  bump(rec, "notes", T + 5);
+  deepStrictEqual(rec.notes, { n: 2, at: T + 5 });
+});
+
+test("maxed only with every skill (24) at 99; the total experience, every skill's together", () => {
+  const all = (lvl: number, xp: number, n = 24) => Object.fromEntries(Array.from({ length: n }, (_, i) => ["S" + i, [lvl, lvl, xp]]));
+  deepStrictEqual(skillFacts(all(99, 13_034_431)), { max: 1, cup: 24 * 13_034_431 });
+  deepStrictEqual(skillFacts(all(99, 13_034_431, 23)), { max: 0, cup: 23 * 13_034_431 }); // (a list cut short never maxes)
+  deepStrictEqual(skillFacts({ ...all(99, 13_034_431), S3: [98, 99, 12_000_000] }).max, 0);
+  deepStrictEqual(skillFacts({ ...all(99, 13_034_431), S0: [99, 99, 200_000_000], S1: [99, 99, 200_000_000] }), { max: 1, cup: 22 * 13_034_431 + 400_000_000 });
+  deepStrictEqual(skillFacts({ Overall: [2376, 2376, 999_999_999], Attack: [50, 50, 101_333] }), { max: 0, cup: 101_333 }); // (an overall row never counted twice)
+  deepStrictEqual(skillFacts(null), {});
+});
+
+test("the log's slots, the game's own count; its pets; the champion's cape", () => {
+  deepStrictEqual(clogFacts(CLOG), { log: 4, pets: 2 });
+  deepStrictEqual(clogFacts({ ...CLOG, count: 1600 }), { log: 1600, pets: 2 });
+  deepStrictEqual(clogFacts({ ...CLOG, had: [...CLOG.had, [CHAMPION_CAPE, 1]] }), { log: 4, pets: 2, champ: 1 });
+  deepStrictEqual(clogFacts({ ...CLOG, had: [...CLOG.had, [DIZANAS_QUIVER, 1]] }), { log: 4, pets: 2, quiver: 1 });
+  deepStrictEqual(clogFacts({ had: [[1, 1]] }), {}); // (slots alone: no count, no pages)
+});
+
+test("every quest (the miniquests aside), every diary, the combat achievements tier, the caves, the clues", () => {
+  const quests = { points: 300, total: 4, done: ["Cook's Assistant", "Dragon Slayer II"], started: [], todo: ["Alfred Grimhand's Barcrawl"], mini: ["Alfred Grimhand's Barcrawl"] };
+  strictEqual(progressFacts({ quests }).quest, 1);
+  strictEqual(progressFacts({ quests: { ...quests, todo: ["A New Quest"] } }).quest, 0); // (a new quest out: not now)
+  strictEqual(progressFacts({ quests: { ...quests, started: ["Desert Treasure II"] } }).quest, 0);
+  const area = [1, 1, 1, 1, 40, 40], diaries = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["A" + i, area]));
+  strictEqual(progressFacts({ diaries }).diary, 1);
+  strictEqual(progressFacts({ diaries: { ...diaries, A3: [1, 1, 1, 0, 30, 40] } }).diary, 0);
+  strictEqual(progressFacts({ diaries: { A0: area } }).diary, 0); // (a list cut short never counts)
+  const combat = { points: 1500, tiers: [[30, 38], [40, 148], [50, 394], [60, 1026], [70, 1841], [10, 2565]] };
+  strictEqual(progressFacts({ combat }).ca, 4); // (elite)
+  strictEqual(progressFacts({ combat: { ...combat, points: 2565 } }).ca, 6);
+  strictEqual(progressFacts({ combat: { ...combat, points: 10 } }).ca, 0);
+  deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3 }, clues: { easy: 10, hard: 32, master: 1 } } }), { caves: 1, clues: 43 });
+  deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3, "TzKal-Zuk": 1 }, clues: {} } }), { caves: 2, clues: 0 });
+  deepStrictEqual(progressFacts({ counts: { kills: { "Sol Heredit": 1 }, clues: {} } }), { caves: 0, clues: 0, quiver: 1 });
+  strictEqual(progressFacts({ music: [780, 780] }).music, 1);
+  strictEqual(progressFacts({ music: [779, 780] }).music, 0);
+  deepStrictEqual(progressFacts({ music: [3, 0] }), {}); // (nothing it asks for: nothing said)
+  deepStrictEqual(progressFacts({ music: "all" }), {});
+  deepStrictEqual(progressFacts({}), {});
+});
+
+test("years on file: a year posted counted once in each year it's posted in", () => {
+  const rec: BadgeRecord = {};
+  ok(yearPosted(rec, 2026, T));
+  strictEqual(yearPosted(rec, 2026, T + 1), false);
+  ok(yearPosted(rec, 2027, T + 2));
+  deepStrictEqual(rec.year, { n: 2, at: T + 2, years: [2026, 2027] });
+  strictEqual(yearPosted(rec, 26, T), false);
+});
+
+test("a record from before the ladders: the log's share and the 200m skills taken away, a year given its year", () => {
+  const rec: BadgeRecord = { log: { n: 62.5, at: T }, cup: { n: 2, at: T }, year: { n: 1, at: T }, record: { n: 9, at: T } };
+  ok(retireUnits(rec));
+  deepStrictEqual(rec, { year: { n: 1, at: T, years: [2026] }, record: { n: 9, at: T } });
+  strictEqual(retireUnits(rec), false);
+});
+
+test("kill counts found as the page finds them; a clue tier's from the clues", () => {
+  const counts = { kills: { Nex: 120, "The Leviathan": 4, Barrows: 30 }, clues: { elite: 7 } };
+  deepStrictEqual(killsFor(counts, "nex"), [120, "Nex"]);
+  deepStrictEqual(killsFor(counts, "the_leviathan"), [4, "The Leviathan"]);
+  deepStrictEqual(killsFor(counts, "barrows_chests"), [30, "Barrows"]);
+  deepStrictEqual(killsFor(counts, "clue_scrolls_elite"), [7, "elite clues"]);
+  strictEqual(killsFor(counts, "zulrah"), null);
+});
+
+test("the driest: over every boss an item drops from, never one had, nor one off the log, nor a near-sure drop", () => {
+  // Nex 1,000: the hilt 1.938 (Nexling and the horn had; 26376 not on this log's pages)
+  // Vorkath 5,000: the visage and the jar 1.0 each (Vorki had; the head had; 536 a sure drop); elite clues add nothing
+  const dry = dryFact({ kills: { Nex: 1000, Vorkath: 5000 }, clues: { elite: 2000 } }, CLOG, RATES)!;
+  deepStrictEqual(dry, { n: 1.9, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 1000 }] });
+  // (as dry for two: both named, the drier first)
+  const two = dryFact({ kills: { Vorkath: 9500 }, clues: { elite: 0 } }, CLOG, RATES)!;
+  deepStrictEqual(two, { n: 1.9, items: [{ id: 11286, name: "Draconic visage", from: ["Vorkath"], kills: 9500 }, { id: 22106, name: "Jar of decay", from: ["Vorkath"], kills: 9500 }] });
+  // (from two bosses: both named)
+  const both = dryFact({ kills: { Vorkath: 5000, "King Black Dragon": 2500 }, clues: { elite: 5000 } }, CLOG, RATES)!;
+  deepStrictEqual(both.n, 1.5);
+  deepStrictEqual(both.items[0], { id: 11286, name: "Draconic visage", from: ["Vorkath", "King Black Dragon"], kills: 7500 });
+  strictEqual(dryFact({ kills: {}, clues: {} }, CLOG, RATES), null);
+  // (bosses only: a clue tier's kills never make one dry, 12/03/2026)
+  strictEqual(dryFact({ kills: {}, clues: { elite: 50000 } }, CLOG, RATES), null);
+  strictEqual(dryFact({ kills: { Nex: 1000 } }, { had: [[26348, 1]] }, RATES), null); // (slots alone: what isn't had is unknown)
+});
+
+test("the driest kept through a goal changed, a drop at last and fewer kills; a tie named beside it", () => {
+  const rec: BadgeRecord = {};
+  raise(rec, { dry: dryFact({ kills: { Nex: 1000 }, clues: {} }, CLOG, RATES)! }, T);
+  // (the hilt came: no longer dry for it, and the record stays, marked got)
+  const after = { ...CLOG, had: [...CLOG.had, [26370, 1]] };
+  strictEqual(dryFact({ kills: { Nex: 1000 }, clues: {} }, after, RATES), null);
+  ok(markGot(rec, hadSet(after)));
+  deepStrictEqual(rec.dry, { n: 1.9, at: T, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 1000, got: true }] });
+  // (as dry again, for another item: named beside it, the record's time kept)
+  ok(raise(rec, { dry: dryFact({ kills: { Vorkath: 9500 }, clues: {} }, after, RATES)! }, T + 9));
+  deepStrictEqual(rec.dry!.items!.map((i) => i.id), [26370, 11286, 22106]);
+  strictEqual(rec.dry!.at, T);
+  // (drier: the new one alone)
+  ok(raise(rec, { dry: dryFact({ kills: { Vorkath: 20000 }, clues: {} }, after, RATES)! }, T + 10));
+  deepStrictEqual(rec.dry!.n, 4);
+  deepStrictEqual(rec.dry!.items!.map((i) => i.id), [11286, 22106]);
+});
+
+test("a driest kept from clue tiers, from before bosses only, taken away to be worked out again; a boss's kept", () => {
+  const clue: BadgeRecord = { record: { n: 3, at: T }, dry: { n: 2.5, at: T, items: [{ id: 1, name: "a", from: ["easy clues", "hard clues"], kills: 442 }] } };
+  ok(retireClues(clue));
+  deepStrictEqual(clue, { record: { n: 3, at: T } });
+  const mixed: BadgeRecord = { dry: { n: 1.5, at: T, items: [{ id: 2, name: "b", from: ["Vorkath", "elite clues"], kills: 9 }] } };
+  ok(retireClues(mixed));
+  ok(!("dry" in mixed));
+  const boss: BadgeRecord = { dry: { n: 1.9, at: T, items: [{ id: 3, name: "c", from: ["Nex"], kills: 1000 }] } };
+  strictEqual(retireClues(boss), false);
+  strictEqual(boss.dry!.n, 1.9);
+  strictEqual(retireClues({}), false);
+});
+
+test("shown: each badge reached, nothing at none", () => {
+  const rec: BadgeRecord = { record: { n: 2, at: T }, dry: { n: 1.9, at: T, items: [{ id: 1, name: "a", from: ["Nex"], kills: 9 }] } };
+  deepStrictEqual(badgesShown(rec), { record: { n: 2, at: T }, dry: { n: 1.9, at: T, items: [{ id: 1, name: "a", from: ["Nex"], kills: 9 }] } });
+  deepStrictEqual(badgesShown(undefined), {});
+  deepStrictEqual(badgesShown({ year: { n: 2, at: T, years: [2026, 2027] } }), { year: { n: 2, at: T, years: [2026, 2027] } });
+});
+
+test("the layout's choice: the badges shown, in order, each once, a few at most", () => {
+  deepStrictEqual([...BADGE_IDS], BADGE_LAYOUT_IDS);
+  strictEqual(BADGES_SHOWN, LAYOUT_SHOWN);
+  deepStrictEqual(layoutShape({ badges: { show: ["dry", "max", "record"] } }), { badges: { show: ["dry", "max", "record"] } });
+  deepStrictEqual(layoutShape({ badges: { show: [] } }), { badges: { show: [] } });
+  deepStrictEqual(layoutShape({ badges: null }), { badges: null });
+  deepStrictEqual(layoutShape({ badges: { show: ["ca", "caves", "quest"] } }), { badges: { show: ["ca", "caves", "quest"] } });
+  // (hung off the card's edges: each badge in one place, a known edge, where along it and how long, 0 to 1)
+  deepStrictEqual(layoutShape({ badges: { show: ["max"], hang: [["caves", "r", 0.25, 0.5], ["quiver", "b", 0.81234, 0]] } }),
+    { badges: { show: ["max"], hang: [["caves", "r", 0.25, 0.5], ["quiver", "b", 0.812, 0]] } });
+  deepStrictEqual(layoutShape({ badges: { show: ["max"], hang: [] } }), { badges: { show: ["max"] } });
+  deepStrictEqual(layoutShape({ badges: { show: null, hang: [["max", "t", 0.5, 0.1]] } }), { badges: { show: null, hang: [["max", "t", 0.5, 0.1]] } });
+  for (const bad of [{ show: ["gold"] }, { show: ["dry", "dry"] }, { show: "dry" }, { show: [], all: true }, [], { show: Array(9).fill(0).map((_, i) => BADGE_IDS[i]) },
+    { show: ["max"], hang: [["max", "r", 0.5, 0.5]] }, { show: [], hang: [["caves", "x", 0.5, 0.5]] }, { show: [], hang: [["caves", "r", 1.5, 0.5]] },
+    { show: [], hang: [["caves", "r", 0.5]] }, { show: [], hang: [["caves", "r", 0.5, 0.5], ["caves", "l", 0.5, 0.5]] }, { show: [], hang: "caves" },
+    { show: [], hang: Array(BADGES_HUNG + 1).fill(0).map((_, i) => [BADGE_IDS[i], "b", 0.5, 0.5]) }]) {
+    strictEqual(typeof layoutShape({ badges: bad }), "string", JSON.stringify(bad));
+  }
+});
+
+for (const [name, f] of tests) {
+  f();
+  passed++;
+  console.log("ok  " + name);
+}
+console.log(passed + " passed");
