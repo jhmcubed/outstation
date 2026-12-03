@@ -31,7 +31,7 @@ import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
-import { type Fight, type TimeEntry, FIGHT_ID, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, bestShowKey, bestShownSet, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -2479,21 +2479,15 @@ export class Channel extends DurableObject<Env> {
   fightsUploads: number[] = []; // (in memory: a sleep forgets, which only loosens it)
   momentsUploads: number[] = []; // (the same, for scene moments)
 
-  /** The list, trimmed (kept for good, the featured one and each boss's best stay: 11/21-22/2026), each boss's best
-   *  marked `best`. */
+  /** The list, trimmed (kept for good, the featured one, each boss's best and a fight that filled a collection log
+   *  slot stay: 11/21/2026 to 12/03/2026), each boss's best marked `best`. */
   async fightList(): Promise<Fight[]> {
     await this.fightTimes(); // (begun before any trim takes a fight's times)
     const all = [...(await this.ctx.storage.list<Fight>({ prefix: "fight:" })).values()];
     const { most, days } = fightNumbers(this.env);
     const { stay, gone } = trimFights(all, most, days, Date.now(), (await this.ctx.storage.get<string>("fightFeatured")) ?? null);
     if (gone.length) await this.dropFights(gone);
-    // (each boss's best marked, and placed with the kept ones where its owner chose: fights.ts, "with the kept ones")
-    return markBest(stay, await this.fightBestShown());
-  }
-
-  /** The bosses (their keys) whose best its owner shows with the kept ones. */
-  async fightBestShown(): Promise<string[]> {
-    return (await this.ctx.storage.get<string[]>("fightBestShown")) ?? [];
+    return markBest(stay);
   }
 
   /** The times' history (fights.ts, "The times' history"): begun, the first time it's asked for, from the times the
@@ -2575,8 +2569,9 @@ export class Channel extends DurableObject<Env> {
       // (the featured one marked, and named only to whoever can see it; an unlisted one only to whoever names it, ?with=;
       // the times' history as this viewer may see it)
       const shown = listed(list, !!owner, await this.ctx.storage.get<string>("fightFeatured"), q.get("with"));
-      return json({ ...shown, history: historyShown(await this.fightTimes(), !!owner, shown.fights),
-        ...(owner ? { best_shown: await this.fightBestShown() } : {}), owner, ...fightNumbers(this.env) });
+      // (the gone switch's keys let go: fights.ts, "A boss's best with the kept ones")
+      if (owner && (await this.ctx.storage.get("fightBestShown")) !== undefined) await this.ctx.storage.delete("fightBestShown");
+      return json({ ...shown, history: historyShown(await this.fightTimes(), !!owner, shown.fights), owner, ...fightNumbers(this.env) });
     }
     if (!owner) return json({ error: "only the page's own" }, 403);
     if (request.method === "DELETE") {
@@ -2648,17 +2643,8 @@ export class Channel extends DurableObject<Env> {
       else if ((feat === "0" || keep === false) && (await this.ctx.storage.get<string>("fightFeatured")) === id) await this.ctx.storage.delete("fightFeatured");
       return json({ id, public: f.public, unlisted: !!f.unlisted, featured: (await this.ctx.storage.get<string>("fightFeatured")) === id, kept: !!f.kept });
     }
-    // a boss's best shown with the kept ones or not (fights.ts, "A boss's best with the kept ones"; 11/22/2026)
-    if (q.has("bestshow")) {
-      const key = bestShowKey(q.get("bestshow"));
-      if (Array.isArray(key)) return json({ error: key[1] }, key[0]);
-      const on = q.get("on");
-      if (on !== "1" && on !== "0") return json({ error: "on=1|0" }, 400);
-      const shown = bestShownSet(await this.fightBestShown(), key, on === "1");
-      if (typeof shown[0] === "number") return json({ error: shown[1] }, shown[0]);
-      await this.ctx.storage.put("fightBestShown", shown);
-      return json({ boss: key, on: on === "1", best_shown: shown });
-    }
+    // (the switch for a boss's best with the kept ones, gone: fights.ts, "A boss's best with the kept ones")
+    if (q.has("bestshow")) return json({ error: BEST_SHOW_GONE }, 410);
     if (!this.env.CLIPS) return json({ error: "this relay doesn't keep fights" }, 503);
     const now = Date.now(), most = FIGHTS_AN_HOUR;
     this.fightsUploads = this.fightsUploads.filter((t) => now - t < 3_600_000);

@@ -1766,6 +1766,15 @@ class Fights(Base):
         st, _, out = self.send("GET", path, None, {"Authorization": "Bearer " + token} if token else {})
         return st, json.loads(out)
 
+    async def test_the_switch_for_a_bosss_best_with_the_kept_ones_is_gone(self):
+        # (12/03/2026: a boss's best shows with its boss; a page from before is told why)
+        st, _, out = self.send("POST", "/fights/%s?key=%s&bestshow=vardorvis&on=1" % (self.ch, urllib.parse.quote(self.key)))
+        self.assertEqual(st, 410)
+        self.assertIn("switch is gone", json.loads(out)["error"])
+        st, got = self.listed(key=self.key)
+        self.assertEqual(st, 200)
+        self.assertNotIn("best_shown", got)
+
     async def test_kept_to_themselves_then_shown_then_taken_down(self):
         st, got = self.up()
         self.assertEqual(st, 201)

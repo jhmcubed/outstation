@@ -22,8 +22,7 @@
 //                                                    MAX_MOMENT; the tick also as the X-Moment-Tick header), one a fight
 //   GET    /fights/<channel>/<id>/moment.bin         the moment (whoever may see the fight)
 //   DELETE /fights/<channel>/<id>/moment             the moment taken away (the owner's)
-//   POST   /fights/<channel>?bestshow=<boss>&on=1|0  a boss's best shown with the kept ones or not (the owner's; off to
-//                                                    begin with)
+//   POST   /fights/<channel>?bestshow=...            410: the switch is gone (12/03/2026, below)
 //   POST   /fights/<channel>/<id>?times=1            its kill times (the owner's; the body {"times": [FightTime, ...]},
 //                                                    at most MAX_TIMES_BODY bytes, [] for "read: the game gave none")
 //
@@ -72,13 +71,12 @@
 // is read: never stored, never set by the page). Beaten, it's let go and rejoins the trim; taken down, the next quickest
 // still up holds it. A tie goes to the earlier.
 //
-// A boss's best with the kept ones (11/22/2026; Jace: "add a switch to keep the kept best in their encounters section at
-// the top with their other kept encounters"): every boss's best is always kept; the owner chooses, boss by boss (the
-// switch in its panel in entities slain), whether its best's tile sits with the kept ones at the top of the encounters
-// rather than in time order among the rest: POST /fights/<channel>?bestshow=<boss or its key>&on=1|0. It follows the
-// boss, not the fight: beaten, the new best goes where the old one went. Never counted against FIGHTS_KEPT. Kept in the
-// channel's storage ("fightBestShown": boss keys, at most BEST_SHOWN_MOST); the owner's list carries the keys as
-// `best_shown`, and every viewer's list marks such a best `"with_kept": true`, so each page places it alike.
+// A boss's best with the kept ones (11/22/2026 to 12/03/2026): a switch, boss by boss, that put its best's tile with the
+// kept ones at the top of the encounters. Gone (12/03/2026, Jace: "Yes you may remove the switch"): with each boss's best
+// and every fight that filled a collection log slot kept by themselves, the page shows a best with its boss (entities
+// slain) and a slot's fight in the collection log, the encounters themselves only the featured, the kept and the recent
+// (docs/protocol.md, "Encounters organized"). ?bestshow= answers 410 with why, for a page from before; the keys it kept
+// ("fightBestShown") are let go the next time the owner's list is read.
 //
 // Unlisted (12/02/2026; Jace kept two Nex fights to himself to take them off his page, and Debrief's 3D view of them, an
 // outside.wiki/<name>/fight/<id>?embed=1 frame, went with them): a third way besides shown to anyone and kept to
@@ -131,7 +129,6 @@ export interface Fight {
   moment_missing?: string; // why the plugin sent it with no moment, in its own words (11/21/2026; the page may make one)
   times?: FightTime[]; // the game's kill times in it, as its page read them ([]: read, none); absent: not read yet (11/22/2026)
   best?: true; // (in a list only, worked out here: it holds a boss's best time on file, so it's kept; 11/22/2026)
-  with_kept?: true; // (in a list only: a best whose boss its owner shows with the kept ones, at the top; 11/22/2026)
   trip?: FightTrip; // the trip it's part of (update 8, 11/23/2026), as the plugin's header said
   // (12/03/2026, the chat's !outside: log.ts) the collection log slots the game said it added in it ("New item added to
   // your collection log: …", as the plugin's summary read them from the recording), and the last kill count it said
@@ -660,35 +657,18 @@ export function bestOf(list: Fight[]): Map<string, string[]> {
   return out;
 }
 
-/** The list with each fight holding a boss's best marked `best`, and `with_kept` where one of those bosses is in
- *  `shown` (its owner's choice: with the kept ones at the top). Copies; a stored `best` or `with_kept` never counts. */
-export function markBest(list: Fight[], shown: Iterable<string> = []): Fight[] {
-  const best = bestOf(list), with_ = new Set(shown);
+/** The list with each fight holding a boss's best marked `best`. Copies; a stored `best` (or the gone switch's
+ *  `with_kept`) never counts. */
+export function markBest(list: Fight[]): Fight[] {
+  const best = bestOf(list);
   return list.map((f) => {
-    const { best: _, with_kept: __, ...rest } = f;
-    const keys = best.get(f.id);
-    if (!keys) return rest;
-    return keys.some((k) => with_.has(k)) ? { ...rest, best: true as const, with_kept: true as const } : { ...rest, best: true as const };
+    const { best: _, with_kept: __, ...rest } = f as Fight & { with_kept?: true };
+    return best.has(f.id) ? { ...rest, best: true as const } : rest;
   });
 }
 
-export const BEST_SHOWN_MOST = 500;
-
-/** A boss named for ?bestshow=: its key (bossKey), or why not. */
-export function bestShowKey(v: string | null): string | [number, string] {
-  const key = bossKey((v || "").slice(0, 120));
-  if (!key || key.length > 80) return [400, "which boss? (bestshow=<its name>)"];
-  return key;
-}
-
-/** The bosses whose best is shown with the kept ones, with one switched on or off; at most BEST_SHOWN_MOST (one more
- *  past that refused, with why). */
-export function bestShownSet(shown: string[], key: string, on: boolean): string[] | [number, string] {
-  const rest = shown.filter((k) => k !== key);
-  if (!on) return rest;
-  if (rest.length >= BEST_SHOWN_MOST) return [409, `${BEST_SHOWN_MOST} bosses at most with their best shown with the kept ones`];
-  return [...rest, key].sort();
-}
+/** ?bestshow= (the switch gone, 12/03/2026): why, for a page from before. */
+export const BEST_SHOW_GONE = "a boss's best is shown with its boss now: the switch is gone";
 
 // ---- the Array's fights (11/26/2026; Jace: "we should add a feature to the front page of Outside.wiki that shows the
 // most recently uploaded encounters that have been recorded by people's plugins so people can see what others are up to

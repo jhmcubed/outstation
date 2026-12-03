@@ -6267,6 +6267,8 @@ public class OutsidePlugin extends Plugin
 					Map<String, boolean[]> fights = new HashMap<>();
 					Map<String, double[]> times = new HashMap<>();
 					Map<String, String> foes = new HashMap<>();
+					// (12/03/2026: what the page keeps by itself, a boss's best and the log slots a fight filled)
+					Map<String, List<String>> slots = new HashMap<>();
 					int kept = 0;
 					for (JsonElement f : o.getAsJsonArray("fights"))
 					{
@@ -6276,7 +6278,20 @@ public class OutsidePlugin extends Plugin
 							String id = fo.get("id").getAsString();
 							boolean k = fo.has("kept") && fo.get("kept").getAsBoolean();
 							kept += k ? 1 : 0;
-							fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured)});
+							boolean best = fo.has("best") && fo.get("best").isJsonPrimitive() && fo.get("best").getAsBoolean();
+							fights.put(id, new boolean[]{fo.has("public") && fo.get("public").getAsBoolean(), k, id.equals(featured), best});
+							if (fo.has("slots") && fo.get("slots").isJsonArray())
+							{
+								List<String> filled = new ArrayList<>();
+								for (JsonElement n : fo.getAsJsonArray("slots"))
+								{
+									if (n.isJsonPrimitive() && filled.size() < 20)
+									{
+										filled.add(n.getAsString());
+									}
+								}
+								slots.put(id, filled);
+							}
 							if (fo.has("at") && fo.has("ticks") && fo.get("at").isJsonPrimitive() && fo.get("ticks").isJsonPrimitive())
 							{
 								times.put(id, new double[]{fo.get("at").getAsDouble(), fo.get("ticks").getAsDouble()});
@@ -6288,7 +6303,7 @@ public class OutsidePlugin extends Plugin
 						}
 					}
 					panel.fightsState(true, first, kept, most);
-					shelf.reconcile(a.getChannel(), fights, times, foes, OutsidePlugin.this::listEncounters);
+					shelf.reconcile(a.getChannel(), fights, times, foes, slots, OutsidePlugin.this::listEncounters);
 				}
 				catch (IOException | RuntimeException ex)
 				{

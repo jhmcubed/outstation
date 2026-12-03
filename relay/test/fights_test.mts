@@ -2,9 +2,9 @@
 // trimmed. Node runs it as it is (it strips the types):
 //
 //   node test/fights_test.mts   (or npm test)
-import { deepStrictEqual, strictEqual } from "node:assert";
+import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { gzipSync } from "node:zlib";
-import { BEST_SHOWN_MOST, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bestShowKey, bestShownSet, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
+import { BEST_SHOW_GONE, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
 
 let passed = 0;
 const tests: [string, () => Promise<void> | void][] = [];
@@ -393,44 +393,18 @@ test("the 12 kept for good don't count a best: the count is of kept alone", () =
   strictEqual(list.filter((x) => x.best).length, 1);
 });
 
-// A boss's best with the kept ones (11/22/2026): its owner's switch in its panel; channel.ts keeps the keys and hands
-// them to markBest, which marks such a best `with_kept` for every viewer
-test("a boss's best shown with the kept ones: marked with_kept; every best still kept, none counted against the 12", () => {
+// A boss's best with the kept ones (11/22/2026): the switch, gone (12/03/2026)
+test("the switch for a boss's best with the kept ones is gone: every best still marked and kept, none with_kept", () => {
   const vard = timed("vard", 50, [kill("1:02")]), duke = timed("duke", 55, [{ boss: "Duke Sucellus", time: "1:50", t: 1 }]);
   const rest = Array.from({ length: 3 }, (_, i) => timed("f" + i, i, [kill("1:" + (30 + i))]));
   const list = [vard, duke, ...rest];
-  deepStrictEqual(trimFights(list, 20, 30, NOW).gone, []); // (both bests kept, shown or not)
-  const marked = markBest(list, ["vardorvis"]);
-  deepStrictEqual(marked.map((f) => [f.id, !!f.best, !!f.with_kept]),
-    [["vard", true, true], ["duke", true, false], ["f0", false, false], ["f1", false, false], ["f2", false, false]]);
-  strictEqual(marked.filter((f) => f.kept).length, 0); // (with the kept ones isn't kept for good: the 12 untouched)
-  // (it follows the boss, not the fight: beaten, the new best's the one shown)
-  const now = timed("new", 0, [kill("0:58")]);
-  deepStrictEqual(markBest([...list, now], ["vardorvis"]).filter((f) => f.with_kept).map((f) => f.id), ["new"]);
-  // (taken down: the next quickest still up)
-  deepStrictEqual(markBest(rest, ["vardorvis"]).filter((f) => f.with_kept).map((f) => f.id), ["f0"]);
-  // (a raid's, every team size; a stored with_kept never counts)
-  const raid = (id: string, team: string, time: string) => timed(id, 60, [{ boss: "Chambers of Xeric", time, t: 1, team }]);
-  deepStrictEqual(markBest([raid("solo", "Solo", "40:00"), raid("trio", "3 players", "30:00"), raid("trio2", "3 players", "31:00")], ["chambers of xeric"])
-    .map((f) => !!f.with_kept), [true, true, false]);
-  strictEqual("with_kept" in markBest([{ ...fight("x", 1), with_kept: true as const }], ["vardorvis"])[0], false);
-  strictEqual("with_kept" in markBest(list)[0], false); // (none chosen: none)
-});
-
-test("?bestshow=: a boss by its name or key; on and off, kept sorted and once; at most BEST_SHOWN_MOST", () => {
-  strictEqual(bestShowKey("The Fractured Archive"), "fractured archive");
-  strictEqual(bestShowKey("vardorvis"), "vardorvis");
-  deepStrictEqual(bestShowKey(""), [400, "which boss? (bestshow=<its name>)"]);
-  deepStrictEqual(bestShowKey("!!!"), [400, "which boss? (bestshow=<its name>)"]);
-  deepStrictEqual(bestShownSet([], "vardorvis", true), ["vardorvis"]);
-  deepStrictEqual(bestShownSet(["vardorvis"], "vardorvis", true), ["vardorvis"]);
-  deepStrictEqual(bestShownSet(["vardorvis"], "duke sucellus", true), ["duke sucellus", "vardorvis"]);
-  deepStrictEqual(bestShownSet(["duke sucellus", "vardorvis"], "vardorvis", false), ["duke sucellus"]);
-  deepStrictEqual(bestShownSet([], "vardorvis", false), []);
-  const full = Array.from({ length: BEST_SHOWN_MOST }, (_, i) => "boss " + i);
-  deepStrictEqual(bestShownSet(full, "one more", true), [409, BEST_SHOWN_MOST + " bosses at most with their best shown with the kept ones"]);
-  strictEqual((bestShownSet(full, "boss 3", false) as string[]).length, BEST_SHOWN_MOST - 1);
-  strictEqual((bestShownSet(full, "boss 3", true) as string[]).length, BEST_SHOWN_MOST); // (already on: no more)
+  deepStrictEqual(trimFights(list, 20, 30, NOW).gone, []);
+  const marked = markBest(list);
+  deepStrictEqual(marked.map((f) => [f.id, !!f.best]), [["vard", true], ["duke", true], ["f0", false], ["f1", false], ["f2", false]]);
+  strictEqual(marked.filter((f) => f.kept).length, 0); // (a best isn't kept for good: the 12 untouched)
+  // (one stored from before never shows)
+  strictEqual("with_kept" in markBest([{ ...fight("x", 1), with_kept: true } as Fight])[0], false);
+  ok(BEST_SHOW_GONE.includes("switch is gone"));
 });
 
 // ---- the Array's fights (11/26/2026): only the shown ones, the open pages', newest first by when they went up ----

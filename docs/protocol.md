@@ -898,16 +898,12 @@ walk out after a trip's kills goes up too (its `end` "left"), so the trip plays 
 
     GET    /fights/<channel>?code=<watch code>  {"fights": [Fight, …] newest first, "history": [TimeEntry, …] oldest first,
                                                 "owner": bool, "public_default": bool, "most": n, "days": n, "kept": n}: the
-                                                ones shown to anyone and their times; the owner's, all of them, and
-                                                "best_shown": [boss key, …] (below) (403 without a friends-only page's
-                                                code, unless the owner)
+                                                ones shown to anyone and their times; the owner's, all of them (403
+                                                without a friends-only page's code, unless the owner)
     GET    /fights/<channel>?with=<id>          the same, with that fight in it if it's unlisted (below), and its trip's
                                                 other unlisted ones: the fight page's own read, so anyone with its link
                                                 finds it
-    POST   /fights/<channel>?bestshow=<boss>&on=1|0
-                                                the owner's: a boss's best shown with the kept ones or not (below). 200
-                                                {"boss": its key, "on": bool, "best_shown": [boss key, …]}; 400 no boss, or
-                                                on not 1 or 0; 409 a 501st boss
+    POST   /fights/<channel>?bestshow=…         410 {"error"}: the switch is gone (12/03/2026, below)
     POST   /fights/<channel>                    the owner's: multipart/form-data: meta (JSON), fight (the recording, gzipped),
                                                 and optionally moment (its scene moment) and moment_tick (below)
                                                 201 {"fight": Fight}; 400 a moment with no tick to be found, or one past the
@@ -992,15 +988,43 @@ marked `"best": true` in the list, worked out by the relay from the fights' own 
 stored; nothing the page sends sets it). Beaten, it's let go and rejoins the trim. Taken down, the next quickest still
 up holds it. A tie goes to the earlier fight.
 
-**A boss's best with the kept ones (11/22/2026).** Every boss's best is kept; its owner chooses, boss by boss (the
-switch in the boss's panel in entities slain), whether its tile sits with the kept ones at the top of the encounters
-rather than in time order among the rest: `POST /fights/<channel>?bestshow=<the boss's name or key>&on=1` (`on=0` puts
-it back; off to begin with). The key is as `bossKey` makes it (lower case, a leading "The" or "subdued" aside, anything
-but letters and digits a space, a trailing "mode" aside), so a raid's every team size at once; a boss with nothing on
-file yet may be chosen, for its next. It follows the boss, not the fight: beaten (or taken down), the boss's new best goes
-where the old one went. Never counted against `FIGHTS_KEPT`. The bosses chosen are kept in the channel's storage, at
-most 500, and listed to the owner only as `"best_shown"`; every viewer's list marks such a best `"with_kept": true`
-(worked out by the relay, as `best` is), so each page places it alike.
+**A boss's best with the kept ones (11/22/2026 to 12/03/2026).** A switch, boss by boss, put its best's tile with the
+kept ones at the top of the encounters (`?bestshow=`, the owner's list's `"best_shown"`, a best marked `"with_kept"`).
+Gone (12/03/2026, Jace: "Yes you may remove the switch"): a best has its own place now, with its boss (below,
+"Encounters organized"). `POST /fights/<channel>?bestshow=…` answers 410 `{"error": "a boss's best is shown with its boss
+now: the switch is gone"}`, for a page from before; the lists carry neither `best_shown` nor `with_kept`, and the bosses
+it kept are let go the next time the owner's list is read.
+
+**Encounters organized (12/03/2026).** Jace: "now that we are keeping fights that showcase the players best time for
+each boss, as well as fights that include a collection log item, do you think we should organize a player's recorded
+encounters/kept moments on their pages and in the plugin?" A fight stays on a page for one of four reasons, each in the
+list as it is: `kept` (the player's own pick, `FIGHTS_KEPT` at most), `featured` (one), `best` (a boss's quickest time on
+file, worked out by the relay each read) and `slots` (it filled collection log slots, above). The last two grow with
+the account, by themselves (a best for each boss and team size; a fight for each slot a recording caught), so the
+encounters aren't one list in time order: each reason has its place, where it means something.
+
+What the page shows (ghillie's side; nothing more is asked of the relay than the list as it is):
+
+- **The encounters section: Featured, Kept for good, Recent.** Recent is every fight whose `up` is within the list's
+  `days` (all of them when `days` is 0), newest first by `up`, a trip's (or a visit run's) one card as now; a kept or
+  automatic one among them stays in its place there, marked. Kept for good is the `kept` ones, the featured first.
+- **Marks on a tile** for why the page keeps it: "PB" (or "best time") on a `best` one, and "new in the log: <the
+  slots' names>" on one with `slots`. Every tile with either, wherever it's drawn.
+- **A boss's best with its boss** (entities slain): each boss's panel shows its best time on file with a way to play it
+  (the TimeEntry in `history` whose `id` is its fight's, the fight `best`), a raid's for each team size. The panel's
+  switch for "with the kept ones" goes (the relay refuses it, 410).
+- **A collection log slot's fight in the collection log**: an item had whose name (the log's `names`, any case, spaces
+  single, as log.ts's slotKey) is in a fight's `slots` (the first such fight by `at`, as `!outside` names it; never one
+  kept to themselves for anyone but the owner) has a play mark, opening outside.wiki/<name>/fight/<id>. `GET
+  /log/<channel>?page=` answers the same per page (`got`), for a page that would rather ask.
+- **All encounters**: every fight on the list, filtered by boss (`bossKey` of its label, else foe) and by reason (kept,
+  best, log slot), for whatever isn't recent; newest first.
+
+The plugin's Encounters tab (12/03/2026) does the same with what's on the player's computer: one view at a time, chosen
+from a dropdown with how many each holds: Recent (the newest 30 recordings, trips one card), Kept for good, Best times
+(by boss) and Collection log (the fights that filled slots); a recording's card says "best time on your page" and "new in
+your log: …" where the owner's list says so. The folder's size cap spares a best's and a log slot's recordings as it
+spares a kept one's, and one the page keeps with no recording here is a card of its own ("on your page only").
 
 **One upload with its moment (11/21/2026), for the plugin's automatic sends.** The upload may carry a `moment` part (a
 file part: the same file as the moment route's, any version 1 to 9: the looping moments are version 2) and its tick as a
