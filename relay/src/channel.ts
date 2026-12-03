@@ -31,7 +31,7 @@ import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
-import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -791,6 +791,7 @@ export class Channel extends DurableObject<Env> {
     if (role === "_support") return this.support(request);
     if (role === "_research") return this.research(request);
     if (role === "_badges") return this.badgesTold(request);
+    if (role === "_trips") return this.tripsPut(request);
     if (role === "_notice") {
       // the keeper's notice, set or taken down: to every desk here now
       const line = pyjson(await request.json());
@@ -3330,6 +3331,25 @@ export class Channel extends DurableObject<Env> {
       const rose = raise(rec, facts, Date.now()), got = markGot(rec, hadSet(data));
       if (rose || got) await this.badgesSave();
     } catch { /* (never in a log's way) */ }
+  }
+
+  /** PUT /_trips {"trips": [[fight id, …], …]}: the keeper's, from PUT /admin/trips/<channel> (12/03/2026; fights.ts's
+   *  tripsTold): fights sent before trips were, put into trips; answers {"trips": [{id, fights: [id, …]}]}. */
+  async tripsPut(request: Request): Promise<Response> {
+    if (request.method !== "PUT") return new Response(null, { status: 405 });
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    const body = await request.json().catch(() => null);
+    const got = tripsTold(await this.fightList(), body, newFightId);
+    if (!Array.isArray(got) || (got.length === 2 && typeof got[0] === "number")) {
+      const [st, why] = got as unknown as [number, string];
+      return json({ error: why }, st);
+    }
+    const trips = new Map<string, string[]>();
+    for (const f of got as Fight[]) {
+      await this.ctx.storage.put("fight:" + f.id, f);
+      const k = f.trip!.id; trips.set(k, [...(trips.get(k) || []), f.id]);
+    }
+    return json({ trips: [...trips].map(([id, fights]) => ({ id, fights })) });
   }
 
   /** POST /_badges {"year": true}: index.ts, once a year's posted to the record (counted once in each year it is).

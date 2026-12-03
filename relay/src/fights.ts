@@ -150,6 +150,34 @@ export interface FightTrip {
 
 export const TRIP_ID = /^[A-Za-z0-9_-]{8,22}$/;
 
+/** Trips put together by the keeper (12/03/2026, Jace: "would it be possible for you to group my current nex kills that
+ *  are on my profile into trips now that trips are implemented?"): fights sent before update 8 carry no trip, so the
+ *  page shows each kill alone. Each group is a trip's fights, its kills in the order they were fought; each gets a new
+ *  trip ({id, no} by time; no end: how it ended isn't known). Refused, with why, unless every group is 2 to 999 of the
+ *  page's fights, each named once, each of one foe and in none yet. Answers the fights changed, or [status, why]. */
+export function tripsTold(list: Fight[], body: unknown, newId: () => string): Fight[] | [number, string] {
+  const groups = body && typeof body === "object" && !Array.isArray(body) ? (body as { trips?: unknown }).trips : undefined;
+  if (!Array.isArray(groups) || !groups.length || groups.length > 100) return [400, "trips: [[fight id, …], …], 1 to 100 of them"];
+  const byId = new Map(list.map((f) => [f.id, f])), seen = new Set<string>(), out: Fight[] = [];
+  for (const g of groups) {
+    if (!Array.isArray(g) || g.length < 2 || g.length > 999) return [400, "a trip is 2 to 999 fight ids"];
+    const fs: Fight[] = [];
+    for (const id of g) {
+      if (typeof id !== "string" || !byId.has(id)) return [404, "no fight " + String(id).slice(0, 40) + " on this page"];
+      if (seen.has(id)) return [400, "fight " + id + " named twice"];
+      seen.add(id);
+      const f = byId.get(id)!;
+      if (f.trip) return [409, "fight " + id + " is in a trip already"];
+      fs.push(f);
+    }
+    if (new Set(fs.map((f) => f.foe)).size !== 1) return [400, "a trip's fights are all of one foe"];
+    fs.sort((a, b) => a.at - b.at);
+    const tid = newId();
+    fs.forEach((f, i) => out.push({ ...f, trip: { id: tid, no: i + 1 } }));
+  }
+  return out;
+}
+
 /** A trip as an upload's meta said it, checked: the trip, null for none, or why it's refused. */
 export function readTrip(v: unknown): FightTrip | null | [number, string] {
   if (v === undefined || v === null) return null;

@@ -114,6 +114,10 @@
 // counted them (the count began at the badges' ship from the fights then kept, which are trimmed). Never lowered.
 //   PUT    /admin/badges/<channel>  {"record": n}              raised to n if higher; answers {"record": n} as kept
 //
+// Trips put together by hand (12/03/2026; fights.ts tripsTold): fights sent before update 8 have none, so each kill shows
+// alone. Each group, of one foe and in no trip yet, gets a new trip numbered by time (no end: it isn't known).
+//   PUT    /admin/trips/<channel>  {"trips": [[id, …], …]}     answers {"trips": [{id, fights: [id, …]}]}
+//
 // Your year (11/10/2026; record.ts, docs/record.md): each player's record of their own travels, sealed by their app
 // with a key only their own computers hold (the relay stores ciphertext only), and the public summary they may post:
 //   POST   /record/<channel>/token?key=<key>   {"read", "write"}   the record key's tokens, their SHA-256 kept
@@ -922,6 +926,16 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
     if (raw.length > 256) return new Response(null, { status: 413 });
     return channelStub(env, name).fetch(toChannel(new Request(request.url, { method: "PUT", body: raw }), name, "/_badges"));
   }
+  if (parts[1] === "trips") {
+    // fights sent before trips were, put into trips by hand (12/03/2026; channel.ts tripsPut, fights.ts tripsTold):
+    // PUT /admin/trips/<channel> {"trips": [[fight id, …], …]}
+    const name = parts[2] || "";
+    if (parts.length !== 3 || !NAME.test(name)) return new Response("which channel?", { status: 400 });
+    if (request.method !== "PUT") return new Response(null, { status: 405 });
+    const raw = await request.text();
+    if (raw.length > 65536) return new Response(null, { status: 413 });
+    return channelStub(env, name).fetch(toChannel(new Request(request.url, { method: "PUT", body: raw }), name, "/_trips"));
+  }
   if (parts[1] === "almanac" && parts.length === 2) {
     // the almanac's keeper: each source's schedule and last error; POST: every source asked now, whatever its schedule
     if (request.method === "GET") return dir.fetch("https://dir/almanac/status");
@@ -1040,7 +1054,7 @@ export default {
     const upgrade = (request.headers.get("upgrade") || "").toLowerCase() === "websocket";
 
     if (parts[0] === "admin" && parts[1] === "fights") return keeperMoment(request, env, parts);
-    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers" || parts[1] === "badges")) return admin(request, env, parts);
+    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers" || parts[1] === "badges" || parts[1] === "trips")) return admin(request, env, parts);
 
     // the aether (11/07/2026; aether.ts): one room for every outstation and visitor, and its read for a page
     if (parts[0] === "aether" && parts.length === 1) {

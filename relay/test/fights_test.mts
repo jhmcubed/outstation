@@ -4,7 +4,7 @@
 //   node test/fights_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { gzipSync } from "node:zlib";
-import { BEST_SHOW_GONE, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
+import { BEST_SHOW_GONE, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, tripsTold, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
 
 let passed = 0;
 const tests: [string, () => Promise<void> | void][] = [];
@@ -626,6 +626,18 @@ test("unlisted: trimmed as any other (30 days, the most); kept for good, feature
   deepStrictEqual(stay.map((f) => f.id).sort(), ["bestOld", "featOld", "fresh", "keptOld", "slower"]);
   // (and past the most, newest first, unlisted or not)
   deepStrictEqual(trimFights([unl("u1", now - 1), fight("p2", now - 2), unl("u3", now - 3)], 2, 30, now).gone.map((f) => f.id), ["u3"]);
+});
+
+test("trips put together by the keeper: each group a trip by time; refused with why", () => {
+  const list = [fight("a", 3000), fight("b", 1000), fight("c", 2000), { ...fight("d", 4000), foe: "y" }, { ...fight("e", 5000), trip: { id: "tripalready1", no: 1 } }];
+  let n = 0;
+  const got = tripsTold(list, { trips: [["a", "b", "c"]] }, () => "trip000" + ++n) as Fight[];
+  deepStrictEqual(got.map((f) => [f.id, f.trip]), [["b", { id: "trip0001", no: 1 }], ["c", { id: "trip0001", no: 2 }], ["a", { id: "trip0001", no: 3 }]]);
+  strictEqual(list[0].trip, undefined); // (the list itself untouched: what's answered is put back)
+  const no = (body: unknown) => (tripsTold(list, body, () => "trip0001") as [number, string])[0];
+  strictEqual(no(null), 400); strictEqual(no({ trips: [] }), 400); strictEqual(no({ trips: [["a"]] }), 400);
+  strictEqual(no({ trips: [["a", "zz"]] }), 404); strictEqual(no({ trips: [["a", "b"], ["b", "c"]] }), 400);
+  strictEqual(no({ trips: [["a", "d"]] }), 400); strictEqual(no({ trips: [["a", "e"]] }), 409);
 });
 
 for (const [name, f] of tests) {

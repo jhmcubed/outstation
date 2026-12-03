@@ -3906,6 +3906,20 @@ class LogLine(Base):
         self.assertEqual(st, 201, out)
         return json.loads(out)["fight"]["id"]
 
+    async def test_the_keeper_puts_old_fights_into_trips(self):
+        # (12/03/2026, Jace: "group my current nex kills that are on my profile into trips": fights sent before update 8
+        # had none; each group, by time, a trip of its own; refused with why; the keeper's alone)
+        ids = [self.fight({"foe": "Nex", "label": "Nex", "at": 1795180000000 + i * 140000, "ticks": 160, "public": True}) for i in range(3)]
+        st, got = admin_json("PUT", "/admin/trips/" + self.ch, {"trips": [[ids[2], ids[0], ids[1]]]})
+        self.assertEqual(st, 200, got)
+        self.assertEqual(got["trips"][0]["fights"], ids)
+        trips = {f["id"]: f.get("trip") for f in http("GET", "/fights/" + self.ch)[1]["fights"]}
+        self.assertEqual([trips[i]["no"] for i in ids], [1, 2, 3])
+        self.assertEqual(len({trips[i]["id"] for i in ids}), 1)
+        self.assertEqual(admin_json("PUT", "/admin/trips/" + self.ch, {"trips": [ids[:2]]})[0], 409)
+        self.assertEqual(admin_json("PUT", "/admin/trips/" + self.ch, {"trips": [["nope", ids[0]]]})[0], 404)
+        self.assertEqual(http("PUT", "/admin/trips/" + self.ch, {"trips": [ids]})[0], 403)
+
     async def test_the_kill_each_slot_came_from_and_a_replay(self):
         # (watch the kill a drop came from, 12/03/2026: a fight names the slots the game said it added; only fights shown
         # to anyone are named, the first that filled a slot)

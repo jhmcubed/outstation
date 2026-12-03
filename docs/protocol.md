@@ -1429,6 +1429,11 @@ Only fights shown to anyone (public), on the open list's pages (GET /channels: h
 The keeper's moment (11/26/2026): `POST <relay>/admin/fights/<channel>/<id>/moment?tick=<t>` with the admin token, the
 file as the owner's upload takes it, only for a fight that has no moment (409 otherwise); ghillie's `tools/post_moments.py`
 (`Post missing moments.bat`) posts the ones made headlessly for fights whose plugin made none.
+
+The keeper's trips (12/03/2026): `PUT <relay>/admin/trips/<channel>` `{"trips": [[fight id, …], …]}` with the admin token
+puts fights sent before update 8 (which have no trip) into trips: each group, 2 to 999 of the page's fights of one foe and
+in no trip yet, gets a new trip numbered by when each was fought, with no `end` (how it ended isn't known). It answers
+`{"trips": [{id, fights}]}`; a fight named twice or of another foe 400, one not on the page 404, one in a trip already 409.
 ## Shooting stars (11/08/2026)
 
 The crashed shooting stars the Outside plugins have found, for outside.wiki's globe, with the outstation that found each
