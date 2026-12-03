@@ -3936,19 +3936,28 @@ class LogLine(Base):
                   "Thieving", "Slayer", "Farming", "Hunter", "Construction", "Cooking", "Sailing"]}
         self.assertEqual(len(skills), 24)
         self.assertEqual(game_post(self.ch, self.key, {"game": {"name": "Sburb", "skills": skills,
-            "counts": {"kills": {"Nex": 1234}, "clues": {}}}})[0], 204)
+            "counts": {"kills": {"Nex": 1234, "TzTok-Jad": 2}, "clues": {"hard": 40, "elite": 2}},
+            "combat": {"points": 1100, "tiers": [[30, 38], [40, 148], [50, 394], [60, 1026], [70, 1841], [10, 2565]]},
+            "quests": {"points": 4, "total": 2, "done": ["Cook's Assistant", "Dragon Slayer I"], "started": [], "todo": []}}})[0], 204)
         await self.pause()
         b = proof()["badges"]
-        # (Nex 1,234 at 1/516 for the hilt, the one on Nex's page not had: 2.39 drops; 3 of 1,700: 0.17%)
+        # (Nex 1,234 at 1/516 for the hilt, the one on Nex's page not had: 2.39 drops; 3 slots of the log)
         self.assertEqual(b["dry"]["n"], 2.3)
         self.assertEqual(b["dry"]["items"], [{"id": 26370, "name": "Ancient hilt", "from": ["Nex"], "kills": 1234}])
-        self.assertEqual((b["max"]["n"], b["log"]["n"]), (1, 0.1))
+        self.assertEqual((b["max"]["n"], b["log"]["n"], b["cup"]["n"]), (1, 3, 24 * 13034431))
+        # (12/03/2026, the ladders: the combat achievements tier (elite, 1,100 points), the fire cape, the clues, every quest)
+        self.assertEqual((b["ca"]["n"], b["caves"]["n"], b["clues"]["n"], b["quest"]["n"]), (4, 1, 42, 1))
+        self.assertNotIn("diary", b)
         # (fewer kills said, a skill lower: nothing goes down)
         self.assertEqual(game_post(self.ch, self.key, {"game": {"skills": {**skills, "Attack": [98, 98, 12000000]},
             "counts": {"kills": {"Nex": 10}, "clues": {}}}})[0], 204)
         await self.pause()
         b = proof()["badges"]
         self.assertEqual((b["dry"]["n"], b["max"]["n"]), (2.3, 1))
+        # (a new quest out: the quest badge kept; the page dims it from what it reads now)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"quests": {"points": 4, "total": 3, "done": ["Cook's Assistant", "Dragon Slayer I"], "started": [], "todo": ["A New Quest"]}}})[0], 204)
+        await self.pause()
+        self.assertEqual(proof()["badges"]["quest"]["n"], 1)
         # (the hilt at last: the record stays, the item marked got)
         self.assertEqual(self.keep({"add": [[26370, 1]]})[0], 200)
         self.assertEqual(proof()["badges"]["dry"]["items"][0].get("got"), True)

@@ -385,7 +385,7 @@ export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"
 export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
 // the card's badges a layout may name (badges.ts's BADGE_IDS and BADGES_SHOWN, the same: test/badges_test.mts checks;
 // here too so this file still imports nothing)
-export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes"];
+export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ"];
 export const BADGES_SHOWN = 8;
 // (a set's tracks kept with the theme, 50 at most: round nine; the layout's most raised from 8 KB for them)
 export const THEME_TRACKS = 50;

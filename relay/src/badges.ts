@@ -11,11 +11,21 @@
 //   best    fights with a personal best in them (the game's "new personal best" line, a kill time's `best`), ever
 //   fell    fights the player died in, ever
 //   notes   notes left in the register, ever
-//   year    1 once a year is posted
-//   log     the collection log's share, %, the game's own count over its own total (to a tenth, rounded down)
+//   year    the years a year was posted in, each counted once (`years`: the years, UTC)
+//   log     the collection log's slots filled, the game's own count (12/03/2026: its ranks are slots, 100 to 1,550)
 //   pets    the log's All Pets page, had
 //   max     1 once every skill's real level is 99 (MAX_SKILLS at least, so a list cut short never counts)
-//   cup     skills at 200,000,000 experience
+//   cup     total experience, every skill's together (12/03/2026, Jace: "maybe the lamp should be for total xp rather
+//           than 200m in a skill")
+//   ca      the combat achievements tier reached, 1 (easy) to 6 (grandmaster): the points at least the tier's
+//   caves   1 once TzTok-Jad's been killed (the fire cape), 2 once TzKal-Zuk has (the infernal cape)
+//   clues   clue scrolls done, every tier's together
+//   quest   1 once every quest is done (the miniquests aside), as the quest point cape asks
+//   diary   1 once every achievement diary's every tier is, as the achievement diary cape asks
+//   champ   1 once the log has the champion's cape: all eleven champions beaten
+// (12/03/2026, Jace: the badges as the game's own items, each badge on a ladder of them; ghillie's badge-ladder.html.)
+// The page dims a cape the game has taken back for now (a new quest, a new skill), from what it reads now; kept here,
+// the badge is never lost.
 //   dry     the driest the player has been for an item: for each item in their log they haven't had, the drops the
 //           wiki's chance per kill says their kills so far would bring on average (expected drops, "λ"), over every
 //           boss it drops from (drop-rates.ts); the highest, to a tenth, rounded down, with the items at it (more
@@ -29,7 +39,7 @@
 // reads it with its proof (index.ts's GET /proof/<page>: "badges"), so no request more; badgesShown is that form.
 // Imports nothing, so node runs its tests (test/badges_test.mts).
 
-export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes"] as const;
+export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ"] as const;
 export type BadgeId = (typeof BADGE_IDS)[number];
 /** At most this many shown on the card, the player's own choice of them in their layout (keep.ts, "badges"). */
 export const BADGES_SHOWN = 8;
@@ -37,10 +47,16 @@ export const BADGES_SHOWN = 8;
 export const DRY_ITEMS = 6;
 /** Skills that must all be at 99 for "maxed": the game's 24 with Sailing; fewer sent never counts. */
 export const MAX_SKILLS = 24;
-export const XP_TOP = 200_000_000;
+/** The champion's cape's item id (the Champions' Challenge's page of the log). */
+export const CHAMPION_CAPE = 21439;
+/** The achievement diaries' twelve areas, four tiers each (game.ts's DIARY_AREAS). */
+export const DIARY_AREAS_ALL = 12;
+/** The year the badges' units changed (the log to slots, the lamp to total experience): a record from before is
+ *  worked out again once (retireUnits). Kept beside the record as "badges-v". */
+export const BADGES_V = 2;
 
 export interface DryItem { id: number; name: string; from: string[]; kills: number; got?: true }
-export interface Kept { n: number; at: number; items?: DryItem[] }
+export interface Kept { n: number; at: number; items?: DryItem[]; years?: number[] }
 export type BadgeRecord = Partial<Record<BadgeId, Kept>>;
 export type Facts = Partial<Record<BadgeId, number | { n: number; items: DryItem[] }>>;
 
@@ -79,14 +95,66 @@ export function bump(rec: BadgeRecord, id: BadgeId, now: number, by = 1): void {
   rec[id] = { n: (had ? had.n : 0) + by, at: now, ...(had?.items ? { items: had.items } : {}) };
 }
 
-/** From the game's skills ({name: [real level, boosted level, xp]}, game.ts): maxed, and how many at 200m. */
+/** From the game's skills ({name: [real level, boosted level, xp]}, game.ts): maxed, and the total experience. */
 export function skillFacts(skills: unknown): Facts {
   if (!isObj(skills)) return {};
-  const rows = Object.values(skills).filter((v): v is number[] => Array.isArray(v) && v.length === 3);
+  const rows = Object.entries(skills).filter(([k, v]) => !/^overall$/i.test(k) && Array.isArray(v) && v.length === 3).map(([, v]) => v as number[]);
   if (!rows.length) return {};
-  const cup = rows.filter((v) => v[2] >= XP_TOP).length;
+  const cup = rows.reduce((a, v) => a + (v[2] > 0 ? v[2] : 0), 0);
   const max = rows.length >= MAX_SKILLS && rows.every((v) => v[0] >= 99) ? 1 : 0;
   return { max, cup };
+}
+
+/** From the game's quests, diaries, combat achievements and counts (game.ts's shapes; docs/protocol.md): every quest,
+ *  every diary, the combat achievements tier, the caves and the clues. A part not sent says nothing. */
+export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?: unknown; counts?: unknown }): Facts {
+  const out: Facts = {};
+  const q = g.quests;
+  if (isObj(q) && Array.isArray(q.done) && Array.isArray(q.started) && Array.isArray(q.todo)) {
+    const mini = new Set(Array.isArray(q.mini) ? (q.mini as string[]) : []);
+    const left = [...(q.started as string[]), ...(q.todo as string[])].filter((n) => !mini.has(n));
+    out.quest = q.done.length > 0 && !left.length ? 1 : 0;
+  }
+  const d = g.diaries;
+  if (isObj(d)) {
+    const areas = Object.values(d).filter((v): v is number[] => Array.isArray(v) && v.length === 6);
+    out.diary = areas.length >= DIARY_AREAS_ALL && areas.every((v) => v[0] && v[1] && v[2] && v[3]) ? 1 : 0;
+  }
+  const c = g.combat;
+  if (isObj(c) && typeof c.points === "number" && Array.isArray(c.tiers)) {
+    let tier = 0;
+    (c.tiers as unknown[]).forEach((t, i) => { if (Array.isArray(t) && t[1] > 0 && (c.points as number) >= t[1]) tier = i + 1; });
+    out.ca = tier;
+  }
+  const counts = g.counts;
+  if (isObj(counts)) {
+    const jad = killsFor(counts, "tztok_jad"), zuk = killsFor(counts, "tzkal_zuk");
+    out.caves = zuk ? 2 : jad ? 1 : 0;
+    if (isObj(counts.clues)) out.clues = Object.values(counts.clues).reduce((a: number, n) => a + (typeof n === "number" && n > 0 ? n : 0), 0);
+  }
+  return out;
+}
+
+/** A year posted, in the year it was posted: counted once a year (the record's `years`). True if it's a new year. */
+export function yearPosted(rec: BadgeRecord, year: number, now: number): boolean {
+  if (!Number.isInteger(year) || year < 2000 || year > 3000) return false;
+  const had = rec.year, years = had?.years ? had.years.slice() : [];
+  if (years.includes(year)) return false;
+  years.push(year);
+  years.sort((a, b) => a - b);
+  rec.year = { n: Math.max(years.length, had ? had.n : 0), at: now, years };
+  return true;
+}
+
+/** A record from before the badges' units changed (12/03/2026: the log's share to its slots, 200m skills to total
+ *  experience): those two taken away to be worked out again from what's kept now, and a year from before `years`
+ *  given the year it was posted in. A one-off correction of the rule, not a badge lowered by play: true if any. */
+export function retireUnits(rec: BadgeRecord): boolean {
+  let changed = false;
+  if (rec.log) { delete rec.log; changed = true; }
+  if (rec.cup) { delete rec.cup; changed = true; }
+  if (rec.year && !rec.year.years) { rec.year.years = [new Date(rec.year.at).getUTCFullYear()]; rec.year.n = 1; changed = true; }
+  return changed;
 }
 
 interface Clog { count?: unknown; max?: unknown; tabs?: unknown; had?: unknown; names?: unknown }
@@ -108,16 +176,16 @@ function pages(clog: Clog): { name: string; items: number[] }[] {
   return out;
 }
 
-/** From the collection log: its share (the game's count over its total) and the pets on its All Pets page. */
+/** From the collection log: its slots filled (the game's own count), the pets on its All Pets page, and the
+ *  champion's cape. */
 export function clogFacts(clog: unknown): Facts {
   if (!isObj(clog)) return {};
   const c = clog as Clog, out: Facts = {};
-  if (Number.isInteger(c.count) && Number.isInteger(c.max) && (c.max as number) > 0) out.log = tenth(Math.min(100, (100 * (c.count as number)) / (c.max as number)));
+  if (Number.isInteger(c.count) && (c.count as number) >= 0) out.log = c.count as number;
+  const had = hadSet(c);
   const pets = pages(c).find((p) => p.name.toLowerCase().replace(/[^a-z]/g, "") === "allpets");
-  if (pets) {
-    const had = hadSet(c);
-    out.pets = pets.items.filter((id) => had.has(id)).length;
-  }
+  if (pets) out.pets = pets.items.filter((id) => had.has(id)).length;
+  if (had.has(CHAMPION_CAPE)) out.champ = 1;
   return out;
 }
 
@@ -199,7 +267,7 @@ export function badgesShown(rec: BadgeRecord | undefined): Record<string, Kept> 
   if (!rec) return out;
   for (const id of BADGE_IDS) {
     const k = rec[id];
-    if (k && k.n > 0) out[id] = { n: k.n, at: k.at, ...(k.items && k.items.length ? { items: k.items.map((i) => ({ ...i, from: i.from.slice() })) } : {}) };
+    if (k && k.n > 0) out[id] = { n: k.n, at: k.at, ...(k.items && k.items.length ? { items: k.items.map((i) => ({ ...i, from: i.from.slice() })) } : {}), ...(k.years ? { years: k.years.slice() } : {}) };
   }
   return out;
 }
