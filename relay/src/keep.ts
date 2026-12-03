@@ -385,8 +385,10 @@ export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"
 export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
 // the card's badges a layout may name (badges.ts's BADGE_IDS and BADGES_SHOWN, the same: test/badges_test.mts checks;
 // here too so this file still imports nothing)
-export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ"];
+export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music"];
 export const BADGES_SHOWN = 8;
+// (the badges hung off the card's edges, 12/03/2026: this many at most, besides the row's)
+export const BADGES_HUNG = 8;
 // (a set's tracks kept with the theme, 50 at most: round nine; the layout's most raised from 8 KB for them)
 export const THEME_TRACKS = 50;
 // (a list of songs, 11/22/2026, Jace: "custom playlists straight from the media player by pasting individual song links":
@@ -436,21 +438,41 @@ export function layoutShape(d: unknown): Record<string, unknown> | string {
   if (!Object.keys(d).length) return "layout: arrange, hero, theme or badges";
   // (the card's badges, 12/03/2026, Jace: "allow for people to edit and choose which badges to display and in what
   // order": {show: [ids]}, the ones shown, in their order, BADGES_SHOWN at most, each once; [] none; null, the page's
-  // own choice again (the highest metals first). A badge named but not reached yet isn't shown till it is)
+  // own choice again (the furthest up their ladders first). A badge named but not reached yet isn't shown till it is.
+  // And since 12/03/2026 (Jace: "allow people to hang any badge they want from any edge of the card"), hang: [[id, edge,
+  // at, len]], BADGES_HUNG at most: the edge "t", "r", "b" or "l", where along it (0 to 1, from the top or the left)
+  // and how long its chain (0 to 1, the page's shortest to its longest); a badge in one place, the row or an edge. show
+  // null: the row the page's own choice, with badges hung)
   if (d.badges !== undefined) {
     const b = d.badges;
     if (b === null) out.badges = null;
     else {
-      if (!isObj(b) || !Array.isArray(b.show)) return "badges: {show: [ids]}";
-      for (const k of Object.keys(b)) if (k !== "show") return "badges: show only";
-      if (b.show.length > BADGES_SHOWN) return `badges' show: ${BADGES_SHOWN} at most`;
+      if (!isObj(b) || !(Array.isArray(b.show) || b.show === null)) return "badges: {show: [ids] or null, hang?}";
+      for (const k of Object.keys(b)) if (k !== "show" && k !== "hang") return "badges: show and hang only";
+      if (b.show && b.show.length > BADGES_SHOWN) return `badges' show: ${BADGES_SHOWN} at most`;
       const show: string[] = [];
-      for (const id of b.show) {
+      for (const id of b.show || []) {
         if (typeof id !== "string" || !BADGE_LAYOUT_IDS.includes(id)) return "badges' show: a badge the page doesn't have";
         if (show.includes(id)) return "badges' show: each badge once";
         show.push(id);
       }
-      out.badges = { show };
+      const hang: [string, string, number, number][] = [];
+      if (b.hang !== undefined) {
+        if (!Array.isArray(b.hang)) return "badges' hang: [[id, edge, at, len]]";
+        if (b.hang.length > BADGES_HUNG) return `badges' hang: ${BADGES_HUNG} at most`;
+        const unit = (x: unknown) => typeof x === "number" && x >= 0 && x <= 1;
+        for (const h of b.hang) {
+          if (!Array.isArray(h) || h.length !== 4) return "badges' hang: [[id, edge, at, len]]";
+          const [id, edge, at, len] = h;
+          if (typeof id !== "string" || !BADGE_LAYOUT_IDS.includes(id)) return "badges' hang: a badge the page doesn't have";
+          if (show.includes(id) || hang.some((x) => x[0] === id)) return "badges: each badge in one place";
+          if (edge !== "t" && edge !== "r" && edge !== "b" && edge !== "l") return "badges' hang: an edge, t, r, b or l";
+          if (!unit(at) || !unit(len)) return "badges' hang: at and len from 0 to 1";
+          hang.push([id, edge, Math.round(at * 1000) / 1000, Math.round(len * 1000) / 1000]);
+        }
+      }
+      const row = b.show === null ? null : show;
+      out.badges = hang.length ? { show: row, hang } : { show: row };
     }
   }
   if (d.arrange !== undefined) {

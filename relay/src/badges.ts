@@ -23,6 +23,10 @@
 //   quest   1 once every quest is done (the miniquests aside), as the quest point cape asks
 //   diary   1 once every achievement diary's every tier is, as the achievement diary cape asks
 //   champ   1 once the log has the champion's cape: all eleven champions beaten
+//   quiver  1 once Sol Heredit's been killed (the Fortis Colosseum's twelve waves done: Dizana's quiver), or the log has
+//           the quiver (12/03/2026, Jace: "a milestone for pvm'ers")
+//   music   1 once every music track the cape asks for is unlocked: the game's own count, `music: [unlocked, needed]`
+//           (sent from the plugin's update 9; Jace: "we can add the music cape to update 9")
 // (12/03/2026, Jace: the badges as the game's own items, each badge on a ladder of them; ghillie's badge-ladder.html.)
 // The page dims a cape the game has taken back for now (a new quest, a new skill), from what it reads now; kept here,
 // the badge is never lost.
@@ -39,7 +43,7 @@
 // reads it with its proof (index.ts's GET /proof/<page>: "badges"), so no request more; badgesShown is that form.
 // Imports nothing, so node runs its tests (test/badges_test.mts).
 
-export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ"] as const;
+export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music"] as const;
 export type BadgeId = (typeof BADGE_IDS)[number];
 /** At most this many shown on the card, the player's own choice of them in their layout (keep.ts, "badges"). */
 export const BADGES_SHOWN = 8;
@@ -49,6 +53,8 @@ export const DRY_ITEMS = 6;
 export const MAX_SKILLS = 24;
 /** The champion's cape's item id (the Champions' Challenge's page of the log). */
 export const CHAMPION_CAPE = 21439;
+/** Dizana's quiver (uncharged)'s item id (the Fortis Colosseum's page of the log). */
+export const DIZANAS_QUIVER = 28947;
 /** The achievement diaries' twelve areas, four tiers each (game.ts's DIARY_AREAS). */
 export const DIARY_AREAS_ALL = 12;
 /** The year the badges' units changed (the log to slots, the lamp to total experience): a record from before is
@@ -105,9 +111,10 @@ export function skillFacts(skills: unknown): Facts {
   return { max, cup };
 }
 
-/** From the game's quests, diaries, combat achievements and counts (game.ts's shapes; docs/protocol.md): every quest,
- *  every diary, the combat achievements tier, the caves and the clues. A part not sent says nothing. */
-export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?: unknown; counts?: unknown }): Facts {
+/** From the game's quests, diaries, combat achievements, counts and music (game.ts's shapes; docs/protocol.md): every
+ *  quest, every diary, the combat achievements tier, the caves, the clues, the quiver and the music cape. A part not
+ *  sent says nothing. */
+export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?: unknown; counts?: unknown; music?: unknown }): Facts {
   const out: Facts = {};
   const q = g.quests;
   if (isObj(q) && Array.isArray(q.done) && Array.isArray(q.started) && Array.isArray(q.todo)) {
@@ -131,7 +138,11 @@ export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?:
     const jad = killsFor(counts, "tztok_jad"), zuk = killsFor(counts, "tzkal_zuk");
     out.caves = zuk ? 2 : jad ? 1 : 0;
     if (isObj(counts.clues)) out.clues = Object.values(counts.clues).reduce((a: number, n) => a + (typeof n === "number" && n > 0 ? n : 0), 0);
+    // (only a kill says it: no kill leaves the log's quiver standing, clogFacts)
+    if (killsFor(counts, "sol_heredit")) out.quiver = 1;
   }
+  const m = g.music;
+  if (Array.isArray(m) && m.length === 2 && Number.isInteger(m[0]) && Number.isInteger(m[1]) && m[1] > 0) out.music = m[0] >= m[1] ? 1 : 0;
   return out;
 }
 
@@ -176,8 +187,8 @@ function pages(clog: Clog): { name: string; items: number[] }[] {
   return out;
 }
 
-/** From the collection log: its slots filled (the game's own count), the pets on its All Pets page, and the
- *  champion's cape. */
+/** From the collection log: its slots filled (the game's own count), the pets on its All Pets page, the champion's cape
+ *  and Dizana's quiver. */
 export function clogFacts(clog: unknown): Facts {
   if (!isObj(clog)) return {};
   const c = clog as Clog, out: Facts = {};
@@ -186,6 +197,7 @@ export function clogFacts(clog: unknown): Facts {
   const pets = pages(c).find((p) => p.name.toLowerCase().replace(/[^a-z]/g, "") === "allpets");
   if (pets) out.pets = pets.items.filter((id) => had.has(id)).length;
   if (had.has(CHAMPION_CAPE)) out.champ = 1;
+  if (had.has(DIZANAS_QUIVER)) out.quiver = 1;
   return out;
 }
 

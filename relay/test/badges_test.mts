@@ -3,8 +3,8 @@
 //
 //   node test/badges_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, skillFacts, yearPosted } from "../src/badges.ts";
-import { BADGE_LAYOUT_IDS, BADGES_SHOWN as LAYOUT_SHOWN, layoutShape } from "../src/keep.ts";
+import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, skillFacts, yearPosted } from "../src/badges.ts";
+import { BADGE_LAYOUT_IDS, BADGES_HUNG, BADGES_SHOWN as LAYOUT_SHOWN, layoutShape } from "../src/keep.ts";
 
 const T = Date.UTC(2026, 11, 3, 15, 0, 0);
 let passed = 0;
@@ -60,6 +60,7 @@ test("the log's slots, the game's own count; its pets; the champion's cape", () 
   deepStrictEqual(clogFacts(CLOG), { log: 4, pets: 2 });
   deepStrictEqual(clogFacts({ ...CLOG, count: 1600 }), { log: 1600, pets: 2 });
   deepStrictEqual(clogFacts({ ...CLOG, had: [...CLOG.had, [CHAMPION_CAPE, 1]] }), { log: 4, pets: 2, champ: 1 });
+  deepStrictEqual(clogFacts({ ...CLOG, had: [...CLOG.had, [DIZANAS_QUIVER, 1]] }), { log: 4, pets: 2, quiver: 1 });
   deepStrictEqual(clogFacts({ had: [[1, 1]] }), {}); // (slots alone: no count, no pages)
 });
 
@@ -78,6 +79,11 @@ test("every quest (the miniquests aside), every diary, the combat achievements t
   strictEqual(progressFacts({ combat: { ...combat, points: 10 } }).ca, 0);
   deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3 }, clues: { easy: 10, hard: 32, master: 1 } } }), { caves: 1, clues: 43 });
   deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3, "TzKal-Zuk": 1 }, clues: {} } }), { caves: 2, clues: 0 });
+  deepStrictEqual(progressFacts({ counts: { kills: { "Sol Heredit": 1 }, clues: {} } }), { caves: 0, clues: 0, quiver: 1 });
+  strictEqual(progressFacts({ music: [780, 780] }).music, 1);
+  strictEqual(progressFacts({ music: [779, 780] }).music, 0);
+  deepStrictEqual(progressFacts({ music: [3, 0] }), {}); // (nothing it asks for: nothing said)
+  deepStrictEqual(progressFacts({ music: "all" }), {});
   deepStrictEqual(progressFacts({}), {});
 });
 
@@ -169,7 +175,15 @@ test("the layout's choice: the badges shown, in order, each once, a few at most"
   deepStrictEqual(layoutShape({ badges: { show: [] } }), { badges: { show: [] } });
   deepStrictEqual(layoutShape({ badges: null }), { badges: null });
   deepStrictEqual(layoutShape({ badges: { show: ["ca", "caves", "quest"] } }), { badges: { show: ["ca", "caves", "quest"] } });
-  for (const bad of [{ show: ["gold"] }, { show: ["dry", "dry"] }, { show: "dry" }, { show: [], all: true }, [], { show: Array(9).fill(0).map((_, i) => BADGE_IDS[i]) }]) {
+  // (hung off the card's edges: each badge in one place, a known edge, where along it and how long, 0 to 1)
+  deepStrictEqual(layoutShape({ badges: { show: ["max"], hang: [["caves", "r", 0.25, 0.5], ["quiver", "b", 0.81234, 0]] } }),
+    { badges: { show: ["max"], hang: [["caves", "r", 0.25, 0.5], ["quiver", "b", 0.812, 0]] } });
+  deepStrictEqual(layoutShape({ badges: { show: ["max"], hang: [] } }), { badges: { show: ["max"] } });
+  deepStrictEqual(layoutShape({ badges: { show: null, hang: [["max", "t", 0.5, 0.1]] } }), { badges: { show: null, hang: [["max", "t", 0.5, 0.1]] } });
+  for (const bad of [{ show: ["gold"] }, { show: ["dry", "dry"] }, { show: "dry" }, { show: [], all: true }, [], { show: Array(9).fill(0).map((_, i) => BADGE_IDS[i]) },
+    { show: ["max"], hang: [["max", "r", 0.5, 0.5]] }, { show: [], hang: [["caves", "x", 0.5, 0.5]] }, { show: [], hang: [["caves", "r", 1.5, 0.5]] },
+    { show: [], hang: [["caves", "r", 0.5]] }, { show: [], hang: [["caves", "r", 0.5, 0.5], ["caves", "l", 0.5, 0.5]] }, { show: [], hang: "caves" },
+    { show: [], hang: Array(BADGES_HUNG + 1).fill(0).map((_, i) => [BADGE_IDS[i], "b", 0.5, 0.5]) }]) {
     strictEqual(typeof layoutShape({ badges: bad }), "string", JSON.stringify(bad));
   }
 });

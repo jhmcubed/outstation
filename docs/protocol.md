@@ -343,10 +343,14 @@ the page, read by every visitor, and written only by the page's owner:
   keeps it for the tab (sessionStorage). The page asks `GET /edit/<channel>` once, and only then shows its arranging
   and its theme's link box.
 - **The layout** (relay/src/keep.ts, `layoutShape`; 8 KB at most; `{"arrange"?, "hero"?, "theme"?, "badges"?}`, nothing else):
-  - `"badges"` (12/03/2026): `{"show": [ids]}`, the card's badges shown, in their order, 8 at most, each once, each one of
-    `BADGE_LAYOUT_IDS` (record, best, fell, dry, log, pets, max, cup, year, notes, ca, caves, clues, quest, diary,
-    champ); `[]` shows none. A badge named but not reached isn't shown till it is. Without it the page shows the ones
-    furthest up their ladders first ("Badges", below).
+  - `"badges"` (12/03/2026): `{"show": [ids] | null, "hang"?: [[id, edge, along, length]]}`. `show`: the card's badges
+    in the row under the name, in their order, 8 at most, each once, each one of `BADGE_LAYOUT_IDS` (record, best, fell,
+    dry, log, pets, max, cup, year, notes, ca, caves, clues, quest, diary, champ, quiver, music); `[]` shows none, `null`
+    leaves the row to the page (the ones furthest up their ladders first, capes first: "Badges", below). `hang`: badges
+    hung on chains off the card's edges instead (`BADGES_HUNG`, 8 at most): `edge` one of `"t"`, `"r"`, `"b"`, `"l"`,
+    `along` where on that edge (0 its start, 1 its end) and `length` the chain's (0 shortest, 1 longest), each 0 to 1,
+    kept to three places. A badge is in one place: named in the row and hung both is refused. A badge named but not
+    reached isn't shown till it is.
   - `"arrange"`: `{"boxes": {"reading.0": [ids], "reading.1": [ids], "wide.0": [ids]}, "off": [ids]}`, the readings'
     sections in each column's order and across the page's (the year, the activity, the case file), and those kept from
     visitors. Only the page's own sections (`ARRANGE_READING`, `ARRANGE_WIDE`), each once, each only where it can go.
@@ -1775,8 +1779,11 @@ has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badge
   together); `quest` (1: every quest done, none left in started or to do but miniquests), `diary` (1: every tier of all
   12 areas), `ca` (the combat achievement tier reached, 1 easy to 6 grandmaster, as the game's points), `caves` (1 a
   TzTok-Jad kill, 2 a TzKal-Zuk kill, from the kill counts), `clues` (every tier's clue counts together);
-- from the collection log kept (`keep:clog`): `log` (the slots filled, the game's count), `pets` (its All Pets page) and
-  `champ` (1: the champion's cape had);
+- from the collection log kept (`keep:clog`): `log` (the slots filled, the game's count), `pets` (its All Pets page),
+  `champ` (1: the champion's cape had) and `quiver` (1: Dizana's quiver had, item 28947);
+- `quiver` from the kill counts too (1: a Sol Heredit kill, the Fortis Colosseum done); `music` (1: every music track
+  unlocked) from the plugin's `music` field, `[unlocked, needed]`, once it sends one (the plugin's update 9; until
+  then it's never reached);
 - `dry`: the driest the player has been for an item of their log they haven't had: the drops the OSRS Wiki's chance
   per kill says their kill counts would bring on average, over every boss it drops from (`relay/src/drop-rates.ts`,
   written by `relay/tools/drop_rates.py` from ghillie's `public/media/outside/drop-rates.json`); the highest, to a
@@ -1791,5 +1798,6 @@ none's reached. Taking the name back takes them away.
 
 The units changed once (12/03/2026, `BADGES_V` 2, kept at `badges-v`): `log` from a share of the log to its slots and
 `cup` from skills at 200m to total experience. A record from before has those two taken away and worked out again from
-what's kept, and its `year` given `years` from when it was reached; the rest stay. The quest, diary and max badges stay
-once reached when the game takes them back (a new quest, diary or skill): the page dims them from what it reads now.
+what's kept, and its `year` given `years` from when it was reached; the rest stay. The quest, diary, max and music badges
+stay once reached when the game takes them back (a new quest, diary, skill or track): the page dims them from what it
+reads now.
