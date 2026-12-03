@@ -1766,6 +1766,16 @@ A thanks mark on a page, for someone who chose to help pay for Outside's running
 
 The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).
 
+## Field researchers (12/03/2026)
+
+A thanks mark on a page, for someone who helped build Outside: tested an update before the Hub had it, reported a bug that was fixed, gave an idea that shipped (Jace: "go with the field researcher teal mark"). The supporter's mark is for money; this one is for work, and is never bought. The keeper sets it by hand, with a line of what they did if he likes. It unlocks nothing, as the supporter's doesn't.
+- `GET /proof/<channel>` carries it as `{"proof", "researcher": {"since": "YYYY-MM-DD", "for"?: "a line"}}`. The page shows a teal ✼ in the card's corner, left of the supporter's and the seal, its tip the month it began and `for`.
+- `PUT /admin/researchers/<channel>` with `{"since"?, "for"?}`: set. `since` as the supporter's (today, in UTC, if left out; not a day still to come). `for`: one line of plain words, 120 characters at most, its spaces made single; no `|`, `<`, `>` or control characters; `null` or blank for none. It has no end: a mark is taken off by hand.
+- `DELETE /admin/researchers/<channel>`: taken off. Taking the name back, or its owner taking the page down, takes it with it.
+- `GET /admin/researchers`: `{"researchers": [{"channel", "since", "for"}]}`, by name. `GET /admin/researchers/<channel>`: `{"researcher": {"since", "for"} | null}`, as stored.
+
+The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).
+
 ## Badges (12/03/2026)
 
 The player card's badges (ghillie's `prototypes/outside-splash/badges.js` draws them, each a ladder of the game's own

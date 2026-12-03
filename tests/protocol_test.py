@@ -4048,6 +4048,42 @@ class Claims(Base):
         self.assertEqual(http("GET", "/admin/supporters")[0], 403)
         self.assertEqual(http("PUT", "/admin/supporters/" + name, {})[0], 403)
 
+    async def test_the_field_researcher_mark_is_the_keepers_shown_on_proof(self):
+        # (12/03/2026; relay/src/support.ts, docs/protocol.md "Field researchers": thanks for helping build Outside, set
+        # by hand, with a line of what they did, unlocking nothing; beside the supporter's)
+        name = "c" + secrets.token_hex(5)
+        self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, {})[0], 404)  # (nobody's: no page to thank)
+        await self.given(name)
+        st, got = admin_json("PUT", "/admin/researchers/" + name, {"since": "2026-11-20", "for": "tested update 9 before the hub"})
+        self.assertEqual((st, got), (200, {"researcher": {"since": "2026-11-20", "for": "tested update 9 before the hub"}}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]),
+                         {"proof": "vouched", "researcher": {"since": "2026-11-20", "for": "tested update 9 before the hub"}})
+        # (beside a supporter's mark, each its own)
+        self.assertEqual(admin_json("PUT", "/admin/supporters/" + name, {"since": "2026-11-02"})[0], 200)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched", "supporter": {"since": "2026-11-02"},
+                                                                      "researcher": {"since": "2026-11-20", "for": "tested update 9 before the hub"}})
+        rows = {r["channel"]: r for r in admin("GET", "/admin/researchers")[1]["researchers"]}
+        self.assertEqual(rows[name], {"channel": name, "since": "2026-11-20", "for": "tested update 9 before the hub"})
+        # (refused, with why, and the mark as it was)
+        for bad in ({"since": "soon"}, {"until": 5}, {"for": "a|b"}, {"for": "<b>"}, {"for": "x" * 121}, {"for": 7}):
+            self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, bad)[0], 400, bad)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2])["researcher"]["since"], "2026-11-20")
+        # (no line: only the day)
+        self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, {"since": "2026-11-20"})[0], 200)
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2])["researcher"], {"since": "2026-11-20"})
+        # (taken off: from the page and the list; the supporter's stays)
+        self.assertEqual(admin("DELETE", "/admin/researchers/" + name), (200, {"researcher": None}))
+        self.assertEqual(json.loads(raw("GET", "/proof/" + name)[2]), {"proof": "vouched", "supporter": {"since": "2026-11-02"}})
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/researchers")[1]["researchers"]])
+        # (set again, then the name taken back: the mark and its row go with it)
+        self.assertEqual(admin_json("PUT", "/admin/researchers/" + name, {})[0], 200)
+        self.assertEqual(admin("DELETE", "/admin/channels/" + name)[0], 204)
+        self.assertNotIn(name, [r["channel"] for r in admin("GET", "/admin/researchers")[1]["researchers"]])
+        self.assertEqual(admin("GET", "/admin/researchers/" + name), (200, {"researcher": None}))
+        # (the keeper's alone)
+        self.assertEqual(http("GET", "/admin/researchers")[0], 403)
+        self.assertEqual(http("PUT", "/admin/researchers/" + name, {})[0], 403)
+
     async def test_a_name_with_a_space_is_its_own_channel(self):
         # (11/16/2026, Jace: "oranberries and oran berries/oran_berries are not the same ... can exist at the same time":
         # a channel keeps the game's spaces as "_", so the two are two pages)

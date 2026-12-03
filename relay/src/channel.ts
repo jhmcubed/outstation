@@ -41,7 +41,7 @@ import { arrayEvents, snapshotEvents } from "./array";
 import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HOUR, LAYOUT_MOST, layoutShape, LIVE_MOST, MOTIONS_MOST, MOTION_NAME } from "./keep";
 import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer, replayAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
-import { type Support, supportShape, supportShown } from "./support";
+import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
 import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
 
@@ -287,6 +287,8 @@ interface Meta {
   pending?: boolean;
   // the supporter mark (12/03/2026; support.ts): thanks set by the keeper, shown on the page, unlocking nothing
   supporter?: Support;
+  // the field researcher's mark (12/03/2026; support.ts): thanks for helping build Outside, set by the keeper
+  researcher?: Research;
 }
 
 // One field report into a stream's summary (relay-py's fold, the same): what the stream's done so far, from Dink's numbers.
@@ -765,7 +767,7 @@ export class Channel extends DurableObject<Env> {
       // (to the page's own key, 11/17/2026: how many visitors' lines the register has after `seen`, the newest's id, for
       // the plugin's side tab, "3 new notes in your register")
       if (k && !this.meta.unproven && (await this.hash(k)) === this.meta.keyHash) {
-        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")), ...this.supportField(), ...(await this.badgesField(true)) });
+        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")), ...this.supportField(), ...this.researchField(), ...(await this.badgesField(true)) });
       }
       if (k && this.meta.unproven) {
         // (to the key's own, what its proof last did, in words: the plugin's side tab says it)
@@ -773,9 +775,9 @@ export class Channel extends DurableObject<Env> {
         if ((this.meta.challengers || []).some((c) => c.keyHash === h)) {
           return json({ proof: "challenging", ...(this.cwit[h]?.last ? { why: this.cwit[h].last } : {}) });
         }
-        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")), ...this.supportField(), ...(await this.badgesField(true)) });
+        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")), ...this.supportField(), ...this.researchField(), ...(await this.badgesField(true)) });
       }
-      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched", ...this.supportField(), ...(await this.badgesField(false)) });
+      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched", ...this.supportField(), ...this.researchField(), ...(await this.badgesField(false)) });
     }
     if (role === "_status") {
       const live = this.live();
@@ -787,6 +789,7 @@ export class Channel extends DurableObject<Env> {
     if (role === "_listing") return Response.json(this.listing()); // (the Directory, for a row it hasn't been told)
     if (role === "_revoke") return this.revoke();
     if (role === "_support") return this.support(request);
+    if (role === "_research") return this.research(request);
     if (role === "_badges") return this.badgesTold(request);
     if (role === "_notice") {
       // the keeper's notice, set or taken down: to every desk here now
@@ -3216,6 +3219,32 @@ export class Channel extends DurableObject<Env> {
     return shown ? { supporter: shown } : {};
   }
 
+  // the field researcher's mark (12/03/2026; support.ts): the keeper's, through index.ts's /admin/researchers. GET: the
+  // mark as stored; PUT {since?, for?}: set; DELETE: gone. Only for a channel handed out.
+  async research(request: Request): Promise<Response> {
+    if (request.method === "GET") return json({ researcher: this.meta.researcher || null });
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    if (request.method === "DELETE") {
+      delete this.meta.researcher;
+      this.saveMeta();
+      return json({ researcher: null });
+    }
+    if (request.method !== "PUT") return new Response(null, { status: 405 });
+    let body: unknown = null;
+    try { body = await request.json(); } catch { /* (researchShape says so) */ }
+    const got = researchShape(body, Date.now());
+    if ("error" in got) return json(got, 400);
+    this.meta.researcher = got;
+    this.saveMeta();
+    return json({ researcher: got });
+  }
+
+  /** The field researcher's mark as /proof shows it ({researcher: {since, for?}}), or nothing. */
+  researchField(): { researcher?: { since: string; for?: string } } {
+    const shown = researchShown(this.meta.researcher);
+    return shown ? { researcher: shown } : {};
+  }
+
   // ---- badges (badges.ts, 12/03/2026): kept here so they're only ever raised ----
   badgeRec: BadgeRecord | null = null;
   badgeClog: { data: unknown } | null = null; // (the kept log, as last read or written: read for the driest)
@@ -3328,6 +3357,7 @@ export class Channel extends DurableObject<Env> {
     this.meta.keyHash = null;
     delete this.meta.pending; // (handed out again later, it's pending only if an invite hands it out)
     delete this.meta.supporter; // (the name's gone: its thanks go with it; index.ts takes it off the keeper's list)
+    delete this.meta.researcher; // (and the field researcher's mark, likewise)
     delete this.meta.tends;
     delete this.meta.edits;
     this.saveMeta(); // (after the deletes, 12/03/2026: they went in memory only, till the next save)
