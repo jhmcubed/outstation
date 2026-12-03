@@ -1144,7 +1144,7 @@ export class Channel extends DurableObject<Env> {
     this.takeStar(gameStar(m.game), fields);
     const was = this.shownName();
     const got = this.game.apply(fields); // (never "where", "activity" or "star": gameFields leaves them out)
-    if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat) void this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries' and combat achievements')
+    if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat || fields.music) void this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries', combat achievements' and music tracks')
     if (this.shownName() !== was) this.tellListing(); // (the list's name, as the game shows it)
     if (fields.off === true) this.witnessOff(); // (after the message is taken: its last skills with it)
     if (!got) return;
@@ -1311,7 +1311,7 @@ export class Channel extends DurableObject<Env> {
     const before: Record<string, unknown> = {};
     if (snap) for (const f of ["skills", "quests", "diaries", "combat", "slayer", "clog", "counts"]) if (this.game.kept[f] != null) before[f] = JSON.parse(JSON.stringify(this.game.kept[f]));
     const got = this.game.apply(fields, now);
-    if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat) await this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries' and combat achievements')
+    if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat || fields.music) await this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries', combat achievements' and music tracks')
     if (snap && fields.off !== true) {
       let news: ReturnType<typeof snapshotEvents> = [];
       try { news = snapshotEvents(before, this.game.kept as Record<string, unknown>); } catch { /* not one it can read */ }
