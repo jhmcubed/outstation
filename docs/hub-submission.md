@@ -646,7 +646,7 @@ it's asked as it begins (`recInstance`); ca05744. The README's two animations as
 Jace: "send it", on 650693e, after his own Mad Angel trips in the game (one trip tile, Kept for good with the
 page-only raid). The local world on it the same day: every stage PASS (14: the Mole a-d, Vorkath a-e, the raid, the
 Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plugin-hub 5d11c94, from the Hub's master
-9331ba7) names it; Jace opened runelite/plugin-hub#21592 (labels plugin change, size-l), watched every two hours. The relay that keeps trips and visits is already live (deployed
+9331ba7) names it; Jace opened runelite/plugin-hub#21592 (labels plugin change, size-l); merged 12/03/2026 17:30 UTC. The Hub's page now shows the README's two animations (WebP). The relay that keeps trips and visits is already live (deployed
 11/26 and 11/28).
 
 **Merged 12/03/2026** (Jace: "update 8 is already merged as of an hour or two ago"), as sent: no outside-plugin commit
