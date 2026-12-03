@@ -103,12 +103,14 @@
 //   GET    /admin/supporters/<channel>                         one page's mark as stored ({"supporter": … | null})
 //   PUT    /admin/supporters/<channel>  {"since"?, "until"?}   set (since: a day, today if left out; until: epoch ms)
 //   DELETE /admin/supporters/<channel>                         taken off
-// Field researchers (12/03/2026; support.ts, docs/protocol.md "Field researchers"): thanks for helping build Outside,
-// set by hand, unlocking nothing. GET /proof/<channel> carries it as {"researcher": {"since", "for"?}}.
-//   GET    /admin/researchers                                  every mark: [{channel, since, for}]
-//   GET    /admin/researchers/<channel>                        one page's mark as stored ({"researcher": … | null})
-//   PUT    /admin/researchers/<channel>  {"since"?, "for"?}    set (since: a day, today if left out; for: a line, 120 at most)
-//   DELETE /admin/researchers/<channel>                        taken off
+//
+// Founders (12/03/2026; support.ts "Founders", docs/protocol.md "Founders"): the first 100 pages, numbered by when the
+// relay first had each; the teal mark that was the field researcher's. GET /proof/<channel> carries it as
+// {"founder": {"no", "since", "for"?}}. (/admin/researchers answers 410: the mark is this one now.)
+//   GET    /admin/founders                                     the list: {founders: [{no, channel, since}], most}
+//   GET    /admin/founders/<channel>                           the founder's line as stored ({"researcher": … | null})
+//   PUT    /admin/founders/<channel>  {"for"}                  a line of what they did (120 at most)
+//   DELETE /admin/founders/<channel>                           the line taken off (the number stays)
 //
 // The record badge raised by hand (12/03/2026; channel.ts badgesTold): the encounters a player recorded before the page
 // counted them (the count began at the badges' ship from the fights then kept, which are trimmed). Never lowered.
@@ -145,7 +147,7 @@ import { Almanac, type Day, type Kept, freshKept, httpFetch, urls } from "./alma
 import { LISTING_CHECK_MS, ListedRows, keptRow } from "./listed";
 import { Records, CHUNK_ID, RECORD_CHUNK, YEAR_MOST, answer as recordAnswer, CORS as RECORD_CORS } from "./record";
 import { Lookups } from "./lookups";
-import { type Research, type Support, researchList, supportList } from "./support";
+import { type Support, FOUNDERS_MOST, founderNo, foundersFrom, supportList } from "./support";
 
 export { Channel, Aether, Records, Lookups };
 
@@ -433,19 +435,20 @@ export class Directory extends DurableObject<Env> {
       }
       return Response.json({ supporters: supportList(rows, Date.now()) });
     }
-    if (url.pathname === "/researchers") {
-      // the keeper's list of field researchers' marks (12/03/2026; support.ts): as /supporters, told by
-      // /admin/researchers as each is set or taken off, and when a name is taken back or taken down
-      const rows = ((await this.ctx.storage.get("researchers")) as Record<string, Research> | undefined) || {};
-      const ch = url.searchParams.get("channel");
-      if (ch && request.method === "PUT") {
-        rows[ch] = (await request.json()) as Research;
-        await this.ctx.storage.put("researchers", rows);
-      } else if (ch && request.method === "DELETE" && ch in rows) {
-        delete rows[ch];
-        await this.ctx.storage.put("researchers", rows);
+    if (url.pathname === "/founder") {
+      // a page's founder number (12/03/2026; support.ts "Founders"): {no, since: "YYYY-MM-DD", full}; no 0 for none
+      const ch = url.searchParams.get("channel") || "", list = await this.founders();
+      const no = founderNo(list, ch), row = no ? await this.ctx.storage.get<{ since?: number }>("c:" + ch) : null;
+      return Response.json({ no, since: row?.since ? new Date(row.since).toISOString().slice(0, 10) : null, full: list.length >= FOUNDERS_MOST });
+    }
+    if (url.pathname === "/founders") {
+      // the keeper's list: [{no, channel, since}], a place left empty by a page taken back with channel ""
+      const list = await this.founders(), out = [];
+      for (let i = 0; i < list.length; i++) {
+        const row = list[i] ? await this.ctx.storage.get<{ since?: number }>("c:" + list[i]) : null;
+        out.push({ no: i + 1, channel: list[i], since: row?.since ? new Date(row.since).toISOString().slice(0, 10) : null });
       }
-      return Response.json({ researchers: researchList(rows) });
+      return Response.json({ founders: out, most: FOUNDERS_MOST });
     }
     if (url.pathname === "/notice") {
       if (request.method === "PUT") {
@@ -468,7 +471,8 @@ export class Directory extends DurableObject<Env> {
       const had = await this.ctx.storage.get<{ since: number; by?: string | null }>(k);
       if (by !== null && had) return Response.json({ error: "that name has an outstation already" }, { status: 409 });
       await this.ctx.storage.put(k, { since: Date.now(), by: by ?? had?.by ?? null });
-    } else if (request.method === "DELETE") await this.ctx.storage.delete(k);
+      if (!had) await this.founderAdd(name);
+    } else if (request.method === "DELETE") { await this.ctx.storage.delete(k); await this.founderGone(name); }
     if (request.method === "PUT" || request.method === "DELETE") {
       this.given = null;
       const rows = await this.listedRows(); // (a new key: whatever it said before, it's asked again; taken back: gone)
@@ -483,6 +487,30 @@ export class Directory extends DurableObject<Env> {
     const all = await this.ctx.storage.list({ prefix: "c:" });
     if (all.has("c:")) { await this.ctx.storage.delete("c:"); all.delete("c:"); this.given = null; } // (the nameless row, above)
     return Response.json([...all.entries()].map(([k, v]) => ({ channel: k.slice(2), by: null, ...(v as object) })));
+  }
+
+  /** The founders (support.ts "Founders"): kept as "founders", begun the first time from every row there is then. */
+  async founders(): Promise<string[]> {
+    const had = await this.ctx.storage.get<string[]>("founders");
+    if (had) return had;
+    const rows = [...(await this.ctx.storage.list<{ since?: number }>({ prefix: "c:" })).entries()].map(([k, v]) => ({ channel: k.slice(2), since: v?.since }));
+    const list = foundersFrom(rows);
+    await this.ctx.storage.put("founders", list);
+    return list;
+  }
+  /** A page new here: the next founder, while there are places left. */
+  async founderAdd(name: string): Promise<void> {
+    const list = await this.founders();
+    if (!name || list.length >= FOUNDERS_MOST || list.includes(name)) return;
+    list.push(name);
+    await this.ctx.storage.put("founders", list);
+  }
+  /** A page taken back: its place left empty, never given again (and never to a page that takes the name later). */
+  async founderGone(name: string): Promise<void> {
+    const list = await this.founders(), i = list.indexOf(name);
+    if (i < 0) return;
+    list[i] = "";
+    await this.ctx.storage.put("founders", list);
   }
 
   /** A name claimed by the Outside plugin (11/15/2026, docs/protocol.md "Claiming a name"): only one nobody has, at most
@@ -503,6 +531,7 @@ export class Directory extends DurableObject<Env> {
     }
     if (await this.ctx.storage.get("c:" + name)) return Response.json({ error: "that name has an outstation already" }, { status: 409 });
     await this.ctx.storage.put("c:" + name, { since: now, by: null, claimed: true });
+    await this.founderAdd(name);
     day.push({ from, at: now });
     await this.ctx.storage.put("claims", day);
     this.given = null;
@@ -902,20 +931,25 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
     return Response.json(got);
   }
   if (parts[1] === "researchers") {
-    // the field researcher's mark (12/03/2026; support.ts): as the supporters', GET /admin/researchers every page's mark;
-    // GET, PUT {since?, for?} or DELETE /admin/researchers/<channel>: one page's, set on its channel and kept on the list
-    if (parts.length === 2) return request.method === "GET" ? dir.fetch("https://dir/researchers") : new Response(null, { status: 405 });
+    // (the field researcher's mark is the founder's now, 12/03/2026: below)
+    return Response.json({ error: "the field researcher's mark is the founder's now: /admin/founders" }, { status: 410 });
+  }
+  if (parts[1] === "founders") {
+    // the founders (12/03/2026; support.ts "Founders"): GET /admin/founders, the list as numbered; GET, PUT {for} or
+    // DELETE /admin/founders/<channel>: a founder's line (kept on the channel as the field researcher's was)
+    if (parts.length === 2) return request.method === "GET" ? dir.fetch("https://dir/founders") : new Response(null, { status: 405 });
     const name = parts[2] || "";
     if (parts.length !== 3 || !NAME.test(name)) return new Response("which channel?", { status: 400 });
     if (request.method !== "GET" && request.method !== "PUT" && request.method !== "DELETE") return new Response(null, { status: 405 });
-    const raw = request.method === "PUT" ? await request.text() : null;
-    if (raw !== null && raw.length > 1024) return new Response(null, { status: 413 });
-    const r = await channelStub(env, name).fetch(toChannel(new Request(request.url, { method: request.method, body: raw }), name, "/_research"));
-    if (!r.ok || request.method === "GET") return r;
-    const got = (await r.json()) as { researcher: Research | null };
-    await dir.fetch(new Request("https://dir/researchers?channel=" + encodeURIComponent(name),
-      got.researcher ? { method: "PUT", body: JSON.stringify(got.researcher) } : { method: "DELETE" }));
-    return Response.json(got);
+    let raw: string | null = null;
+    if (request.method === "PUT") {
+      raw = await request.text();
+      if (raw.length > 1024) return new Response(null, { status: 413 });
+      let b: unknown = null;
+      try { b = JSON.parse(raw); } catch { /* (below) */ }
+      if (!b || typeof b !== "object" || Array.isArray(b) || Object.keys(b).some((k) => k !== "for")) return Response.json({ error: "a JSON object: {for}" }, { status: 400 });
+    }
+    return channelStub(env, name).fetch(toChannel(new Request(request.url, { method: request.method, body: raw }), name, "/_research"));
   }
   if (parts[1] === "badges") {
     // a page's record badge raised by hand (12/03/2026; channel.ts badgesTold): PUT /admin/badges/<channel> {"record": n}
@@ -1039,7 +1073,6 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
     await stub.fetch(toChannel(new Request(request.url, { method: "POST" }), name, "/_revoke"));
     await dir.fetch("https://dir/?name=" + encodeURIComponent(name), { method: "DELETE" });
     await dir.fetch("https://dir/supporters?channel=" + encodeURIComponent(name), { method: "DELETE" }); // (its mark went with it)
-    await dir.fetch("https://dir/researchers?channel=" + encodeURIComponent(name), { method: "DELETE" });
     // (its year too, the record and the summary: nobody holds the key to manage them now)
     if (env.RECORD) await env.RECORD.get(env.RECORD.idFromName(name)).fetch(new Request("https://record/all", { method: "DELETE", headers: { "x-station": "1" } }));
     return new Response(null, { status: 204 });
@@ -1054,7 +1087,7 @@ export default {
     const upgrade = (request.headers.get("upgrade") || "").toLowerCase() === "websocket";
 
     if (parts[0] === "admin" && parts[1] === "fights") return keeperMoment(request, env, parts);
-    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers" || parts[1] === "badges" || parts[1] === "trips")) return admin(request, env, parts);
+    if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers" || parts[1] === "founders" || parts[1] === "badges" || parts[1] === "trips")) return admin(request, env, parts);
 
     // the aether (11/07/2026; aether.ts): one room for every outstation and visitor, and its read for a page
     if (parts[0] === "aether" && parts.length === 1) {
@@ -1251,7 +1284,6 @@ export default {
       const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
       await dir.fetch("https://dir/?name=" + encodeURIComponent(name), { method: "DELETE" });
       await dir.fetch("https://dir/supporters?channel=" + encodeURIComponent(name), { method: "DELETE" }); // (its mark went with it)
-      await dir.fetch("https://dir/researchers?channel=" + encodeURIComponent(name), { method: "DELETE" });
       if (env.RECORD) await env.RECORD.get(env.RECORD.idFromName(name)).fetch(new Request("https://record/all", { method: "DELETE", headers: { "x-station": "1" } }));
       return new Response(null, { status: 204 });
     }

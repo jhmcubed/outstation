@@ -1771,13 +1771,15 @@ A thanks mark on a page, for someone who chose to help pay for Outside's running
 
 The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).
 
-## Field researchers (12/03/2026)
-
-A thanks mark on a page, for someone who helped build Outside: tested an update before the Hub had it, reported a bug that was fixed, gave an idea that shipped (Jace: "go with the field researcher teal mark"). The supporter's mark is for money; this one is for work, and is never bought. The keeper sets it by hand, with a line of what they did if he likes. It unlocks nothing, as the supporter's doesn't.
-- `GET /proof/<channel>` carries it as `{"proof", "researcher": {"since": "YYYY-MM-DD", "for"?: "a line"}}`. The page shows a teal ✼ in the card's corner, left of the supporter's and the seal, its tip the month it began and `for`.
-- `PUT /admin/researchers/<channel>` with `{"since"?, "for"?}`: set. `since` as the supporter's (today, in UTC, if left out; not a day still to come). `for`: one line of plain words, 120 characters at most, its spaces made single; no `|`, `<`, `>` or control characters; `null` or blank for none. It has no end: a mark is taken off by hand.
-- `DELETE /admin/researchers/<channel>`: taken off. Taking the name back, or its owner taking the page down, takes it with it.
-- `GET /admin/researchers`: `{"researchers": [{"channel", "since", "for"}]}`, by name. `GET /admin/researchers/<channel>`: `{"researcher": {"since", "for"} | null}`, as stored.
+## Founders (12/03/2026)
+The teal ✼, once the field researcher's mark, is the first 100 pages' (Goji Berries asked for "a founder/beta tester badge for early adopters"; Jace: "maybe the teal badge could be a founder badge? ... maybe the first 100 people?", then "yes build it, go with founder"). It comes by itself: nobody asks for it, and it's never bought. It unlocks nothing, as the supporter's doesn't.
+- The order is when the relay first had each page (the Directory's row: a name handed out, or claimed). The first time the list is read it's made from every page there is then, oldest first (a tie by name); after that each new page takes the next number, until the hundredth.
+- A number is kept for good. A name taken back leaves its place empty, and that number isn't given again; given out again later, the name is a new page, and takes the next number if any are left.
+- `GET /proof/<channel>` carries it as `{"proof", "founder": {"no": 1-100, "since": "YYYY-MM-DD" | null, "for"?: "a line"}}`. The page shows the teal ✼ in the card's corner, left of the supporter's and the seal, its tip the number, the day and `for`.
+- `PUT /admin/founders/<channel>` with `{"for": "a line" | null}`: the keeper's line of what they did. One line of plain words, 120 characters at most, its spaces made single; no `|`, `<`, `>` or control characters; `null` or blank for none. Only on a founder's page does it show.
+- `DELETE /admin/founders/<channel>`: the line taken off; the number stays.
+- `GET /admin/founders`: `{"founders": [{"no", "channel", "since"}], "most": 100}`, in number order (`channel` "" for a place left empty). `GET /admin/founders/<channel>`: the line as stored.
+- `/admin/researchers` answers 410, pointing here.
 
 The mark lives on its channel (its meta); the Directory keeps the keeper's list beside it (`relay/src/support.ts`).
 
