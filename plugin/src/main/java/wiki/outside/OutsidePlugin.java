@@ -70,9 +70,9 @@ import net.runelite.api.events.GameObjectSpawned;
 // hub:end globe
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
-// hub:cut globe,year
+// hub:cut globe,year,contribution
 import net.runelite.api.events.HitsplatApplied;
-// hub:end globe,year
+// hub:end globe,year,contribution
 import net.runelite.api.events.ItemContainerChanged;
 import net.runelite.api.events.StatChanged;
 // hub:cut reports
@@ -2129,7 +2129,6 @@ public class OutsidePlugin extends Plugin
 			}
 			if (countsChanged)
 			// hub:end contribution
-			// hub:only if (counts.take(Text.removeTags(e.getMessage())))
 			{
 				configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "counts", gson.toJson(counts.json()));
 			}
@@ -5599,13 +5598,14 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
-		String npc = e.getActor().getName();
+		// (the game colours some names: the Nightmare's totems are "<col=00ffff>Totem</col>", seen in the local world)
+		String npc = e.getActor().getName() == null ? null : Text.removeTags(e.getActor().getName());
 		boolean nightmare = false;
 		if (npc != null && BossShare.NIGHTMARE.npcs.contains(npc))
 		{
 			for (NPC n : client.getTopLevelWorldView().npcs())
 			{
-				if ("The Nightmare".equals(n.getName()))
+				if (n.getName() != null && "The Nightmare".equals(Text.removeTags(n.getName())))
 				{
 					nightmare = true;
 					break;
@@ -5623,7 +5623,7 @@ public class OutsidePlugin extends Plugin
 	// hub:end contribution
 
 	// hub:cut globe,year,contribution
-	/** A hitsplat: a group boss's for the kill's share (shareHit), and their own fight's for the activity (activityHit). */
+	/** A hitsplat, anyone's: to each part that reads them (a group boss's kill's share, shareHit). */
 	@Subscribe
 	public void onHitsplatApplied(HitsplatApplied e)
 	{

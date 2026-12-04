@@ -133,10 +133,6 @@ final class Counts
 			return null;
 		}
 		// hub:end contribution
-		// hub:only if (kills.isEmpty() && clues.isEmpty())
-		// hub:only {
-		// hub:only 	return null;
-		// hub:only }
 		JsonObject o = new JsonObject(), k = new JsonObject(), c = new JsonObject();
 		kills.forEach(k::addProperty);
 		clues.forEach(c::addProperty);
