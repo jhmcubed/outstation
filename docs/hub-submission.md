@@ -662,20 +662,24 @@ switch starts on" (11/17/2026). On top of update 9 (eb6b59c), nothing else in it
 - `OutsideConfig.bank()` and `deathbank()` return false; their descriptions say "Off (to begin with). On, …", as the
   other off switches do. Their warnings are unchanged and now show the first time a player switches them on.
 - README.hub.md (the Hub's README): the On your page line and Never sent say they start off. README.md's two lines too.
-- **Players who have a page already:** RuneLite keeps only a setting that differs from its default, so anyone who never
-  touched Bank or Deathbank gets the new default: their bank comes off their page with their next update (the relay
-  takes it down, as switching it off always did) until they switch it on. Jace's own included.
+- **Players who have a page already keep them** (Jace: "i feel like existing pages should stay as they are ... people
+  wouldn't notice something they wanted on their profile has been gone for a while"). RuneLite keeps only a setting
+  that differs from its default, so `OutsidePlugin.keepBankForPages()`, once at the first start after the change: on a
+  RuneLite profile with a page (a `stationKey` for any account in `getRSProfiles()`, or one pasted), Bank and Deathbank
+  set on where never set; one switched off stays off. Then `bankKept` is set and it never runs again. A new install has
+  no page yet, so both start off.
 - Nothing on outside.wiki changes: a page with no bank already says the bank comes "with the Outside plugin's Bank
   setting on" (kitbank.js WHY).
 - No new data, no new switch, the Hub's `warning=` unchanged (it never named the bank).
 
 **To try** (local world, the exact cut, `-ea`): a fresh RuneLite profile shows Bank and Deathbank off; using the bank
 sends nothing of it (Show what's sent); switching Bank on shows its warning, and the next update after using the bank
-puts it on the page; off takes it down again. On a profile that had Bank on by default: after the update it's off and
-the page's bank goes with the next update.
+puts it on the page; off takes it down again. On a profile with a page that had Bank on by default (never touched):
+after the update both are still on and the bank stays on the page; on one where Bank was switched off: it stays off.
 
 Checks: the cut from outstation main reproduced eb6b59c byte for byte before the change; after it, the cut differs
-from eb6b59c only in OutsideConfig.java (two defaults, two descriptions) and README.md (two lines). `gradle test` and
+from eb6b59c only in OutsideConfig.java (two defaults, two descriptions), OutsidePlugin.java (keepBankForPages) and README.md (two
+lines); hub_check.py passes on both. `gradle test` and
 `start_check.py` couldn't run in the cloud session (repo.runelite.net is blocked there): GitHub's tests workflow runs
 them on the branch.
 
