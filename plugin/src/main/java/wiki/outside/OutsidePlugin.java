@@ -1134,12 +1134,10 @@ public class OutsidePlugin extends Plugin
 	private final List<String> clogNew = new ArrayList<>();
 	/** kill counts and clue counts as the chat says them, kept per account (Counts; 11/16/2026) */
 	private final Counts counts = new Counts();
-	// hub:cut nexshare
-	/** each Nex kill's share of the damage, for the page's dryness (NexShare; 12/04/2026) */
-	private final NexShare nexShare = new NexShare();
-	/** Nex's chamber, the Ancient Prison's (Presence's Nex) */
-	private static final int NEX_REGION = 11601;
-	// hub:end nexshare
+	// hub:cut contribution
+	/** each group boss kill's share of the drop chance, for the page's dryness (BossShare; 12/04/2026) */
+	private final BossShare bossShare = new BossShare();
+	// hub:end contribution
 
 	/** The item a chat line says was added to the collection log, or null. */
 	static String clogAdded(String line)
@@ -1763,13 +1761,13 @@ public class OutsidePlugin extends Plugin
 			}
 			// (kill counts and clue counts, as the chat last said each; kept on this RuneLite's profile)
 			JsonObject c = counts.json();
-			// hub:cut nexshare
-			// (the Nex contribution switch off: the shares kept here, not sent)
-			if (c != null && !config.nexShare())
+			// hub:cut contribution
+			// (the Group boss contribution switch off: the shares kept here, not sent)
+			if (c != null && !config.contribution())
 			{
 				c.remove("shares");
 			}
-			// hub:end nexshare
+			// hub:end contribution
 			if (c != null)
 			{
 				m.put("counts", c);
@@ -2110,28 +2108,27 @@ public class OutsidePlugin extends Plugin
 					clogNew.add(added);
 				}
 			}
-			// hub:cut nexshare
+			// hub:cut contribution
 			boolean countsChanged = counts.take(Text.removeTags(e.getMessage()));
-			// (a Nex kill closed, its share counted; or the MVP's line, its bonus added to the kill just closed)
-			if (config.nexShare())
+			// (a group boss's kill closed, its share counted; or Nex's MVP line, its bonus added to the kill just closed)
+			if (config.contribution())
 			{
-				String t = Text.removeTags(e.getMessage());
-				double v = nexShare.line(t, System.currentTimeMillis());
-				if (v >= 0)
+				BossShare.Kill k = bossShare.line(Text.removeTags(e.getMessage()), System.currentTimeMillis());
+				if (k != null)
 				{
-					if (NexShare.closedKill(t))
+					if (k.pet < 0)
 					{
-						counts.shareKill("Nex", v);
+						counts.shareMore(k.boss.name, k.share);
 					}
 					else
 					{
-						counts.shareMore("Nex", v);
+						counts.shareKill(k.boss.name, k.share, k.pet);
 					}
 					countsChanged = true;
 				}
 			}
 			if (countsChanged)
-			// hub:end nexshare
+			// hub:end contribution
 			// hub:only if (counts.take(Text.removeTags(e.getMessage())))
 			{
 				configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "counts", gson.toJson(counts.json()));
@@ -5580,16 +5577,20 @@ public class OutsidePlugin extends Plugin
 	}
 	// hub:end reports
 
-	// hub:cut nexshare
-	/** A hit on an NPC in Nex's chamber, anyone's: the kill's whole, and the player's own share of it (NexShare). */
-	private void nexHit(HitsplatApplied e)
+	// hub:cut contribution
+	/**
+	 * A hit on an NPC at a group boss's fight, anyone's: the kill's whole, and the player's own share of it (BossShare).
+	 * Nex's by her chamber; the Hueycoatl's and the Nightmare's by the NPC, the Nightmare's adds only while she's about;
+	 * the players about with it, for the Nightmare's team.
+	 */
+	private void shareHit(HitsplatApplied e)
 	{
-		if (!config.nexShare() || !(e.getActor() instanceof NPC))
+		if (!config.contribution() || !(e.getActor() instanceof NPC))
 		{
 			return;
 		}
 		Player me = client.getLocalPlayer();
-		if (me == null || me.getWorldLocation() == null || me.getWorldLocation().getRegionID() != NEX_REGION)
+		if (me == null || me.getWorldLocation() == null)
 		{
 			return;
 		}
@@ -5598,23 +5599,42 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
-		nexShare.hit(e.getHitsplat().getAmount(), e.getHitsplat().isMine(), System.currentTimeMillis());
+		String npc = e.getActor().getName();
+		boolean nightmare = false;
+		if (npc != null && BossShare.NIGHTMARE.npcs.contains(npc))
+		{
+			for (NPC n : client.getTopLevelWorldView().npcs())
+			{
+				if ("The Nightmare".equals(n.getName()))
+				{
+					nightmare = true;
+					break;
+				}
+			}
+		}
+		BossShare.Boss b = BossShare.forHit(npc, me.getWorldLocation().getRegionID(), nightmare);
+		if (b == null)
+		{
+			return;
+		}
+		int players = b.team ? (int) client.getTopLevelWorldView().players().stream().count() : 1;
+		bossShare.hit(b, e.getHitsplat().getAmount(), e.getHitsplat().isMine(), npc, players, System.currentTimeMillis());
 	}
-	// hub:end nexshare
+	// hub:end contribution
 
-	// hub:cut globe,year,nexshare
-	/** A hitsplat: Nex's chamber's for the kill's share (nexHit), and their own fight's for the activity (activityHit). */
+	// hub:cut globe,year,contribution
+	/** A hitsplat: a group boss's for the kill's share (shareHit), and their own fight's for the activity (activityHit). */
 	@Subscribe
 	public void onHitsplatApplied(HitsplatApplied e)
 	{
-		// hub:cut nexshare
-		nexHit(e);
-		// hub:end nexshare
+		// hub:cut contribution
+		shareHit(e);
+		// hub:end contribution
 		// hub:cut globe,year
 		activityHit(e);
 		// hub:end globe,year
 	}
-	// hub:end globe,year,nexshare
+	// hub:end globe,year,contribution
 
 	// hub:cut globe,year
 	/** A hit in their own fight: theirs on an NPC, or one on them (the activity's fighting, and which boss). */

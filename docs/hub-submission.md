@@ -653,19 +653,32 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
-## For update 10: Nex contribution (12/04/2026; the `nexshare` part, not submitted)
+## For update 10: Group boss contribution (12/04/2026; the `contribution` part, not submitted)
 
 Jace (12/04/2026): "i'm only doing mass nex and the actual drop rate is much different in mass than it is if you doing
 small team nex ... is there any possible way for us to calculate many nex kills together based on the contribution",
-then "don't hide nex from dry contribution but let's try to make it as accurate as possible". The switch "Nex
-contribution" (on): in Nex's chamber (region 11601) every hitsplat on an NPC counts towards the kill's whole and the
-player's own towards theirs; the game's "Your Nex kill count is:" line closes the kill, and "You were the MVP for this
-fight" adds 10 points to its share (`NexShare`, as the Nex Droprate Calculator plugin, BSD 2-Clause, reads them). Kept
-with the kill counts as `counts.shares` (docs/protocol.md). Hub review: a new kind of data (each Nex kill's share), so
+then "don't hide nex from dry contribution but let's try to make it as accurate as possible", and of three suggestions
+(the MVP's reading; the Hueycoatl and the Royal Titans; the Nightmare): "do all three, keep the mvp at +10 like the
+calculator"; asked whether a tracker for each
+boss is bloat: one class with a row a boss (`BossShare.BOSSES`), not code a boss. The switch "Group boss contribution"
+(on): each kill's share of the damage, the player's own hitsplats over everyone's, heals left out, closed at the game's
+"Your <boss> kill count is:" line:
+- Nex: every NPC hit in her chamber (region 11601); "You were the MVP for this fight" adds 10 points (as the Nex Droprate
+  Calculator plugin, BSD 2-Clause, reads the wiki's "10% boost").
+- The Hueycoatl: hits on her head, tail and body (by name; her area's open); under 25 of the player's own on the body, a
+  twentieth (the wiki: "reduced by 95%").
+- The Nightmare: hits on her and her totems, parasites, husks and sleepwalkers while she's about; the team, the players
+  about at the fight's first hit, gives the second roll's chance ((team − 5)%, 0 to 75) and the pet's (one over the
+  team, up to 5). Phosani's is fought alone: not counted.
+- The Royal Titans: not counted. The page doesn't overcount them now (their crowns and prayer scrolls aren't in its
+  rates, and Bran's 1/3,000 is "static and thus unaffected by contribution"); counting the crowns would need which titan
+  each kill was looted from (the player chooses) and their kill count line, neither known from here.
+Kept with the kill counts as `counts.shares` (docs/protocol.md). Hub review: a new kind of data (each kill's share), so
 the pull request's text names it. The relay and the page take it already; until the Hub has it, nothing changes on a
-Hub player's page. Built in the whole plugin: gradle test (250, NexShareTest's four), the cut leaves it out (`hub_cut.py
---check` matches update 9's 5e1c015). Not yet tried in the game: the local world can stage Nex's chamber for the line
-order (the MVP line before or after the count line, both handled) and the hitsplats.
+Hub player's page. Built in the whole plugin: gradle test (253, BossShareTest's seven), the cut leaves it out
+(`hub_cut.py --check` matches update 9's 5e1c015). Not yet tried in the game: the local world can stage each fight for
+the line order (Nex's MVP line before or after the count line, both handled), the hitsplats and the Nightmare's team;
+the Hueycoatl's and the Nightmare's count lines are as RuneLite and Dink quote them (EncounterBosses).
 
 ## Update 9: the Encounters tab organized, `!outside`, the bolt pouch and the music cape's count (12/03/2026; outside-plugin 5e1c015, not sent)
 

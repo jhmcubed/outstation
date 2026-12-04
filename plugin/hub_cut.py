@@ -56,9 +56,10 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
           names after, sent as they're read, never from anywhere dangerous; for players who don't use RuneProfile
   pbs     (update 7, 11/22/2026) "Send my personal bests", on: the personal bests RuneLite's Chat Commands plugin keeps,
           with the snapshot when they've changed
-  nexshare (12/04/2026, for update 10) "Nex contribution", on: each Nex kill's share of the damage in her chamber (the
-          player's own hitsplats on NPCs there over everyone's) and the MVP's line, kept with the kill counts as
-          counts.shares, so the page counts Nex's uniques by the player's share of each kill's chance (NexShare)
+  contribution (12/04/2026, for update 10) "Group boss contribution", on: each kill's share of the damage at Nex (her
+          chamber), the Hueycoatl and the Nightmare (the player's own hitsplats on their NPCs over everyone's), Nex's MVP
+          line and the Nightmare's team, kept with the kill counts as counts.shares, so the page counts their drops by
+          the player's share of each kill's chance (BossShare)
 
     python3 plugin/hub_cut.py ../outside-plugin           write the cut there (its .git and build left alone)
     python3 plugin/hub_cut.py --check ../outside-plugin   say whether it matches; write nothing
@@ -73,7 +74,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "nexshare"]
+PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution"]
 SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd"]   # (12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
@@ -91,7 +92,7 @@ PART_FILES = {
     "clog": [J + "Clog.java", J + "ClogButton.java", T + "ClogTest.java"],
     "pbs": [J + "Pbs.java", T + "PbsTest.java"],
     "logcmd": [J + "LogCommand.java", T + "LogCommandTest.java"],
-    "nexshare": [J + "NexShare.java", T + "NexShareTest.java"],
+    "contribution": [J + "BossShare.java", T + "BossShareTest.java"],
     "delve": [],   # (Delves.java, the levels a death lost, taken out 11/22/2026)
     "encounters": [J + "Encounters.java", J + "EncounterSnap.java", J + "EncounterFiles.java", J + "EncounterStrip.java",
                    J + "EncounterShelf.java", J + "EncounterMoment.java", J + "EncounterScene.java", J + "EncounterQueue.java",

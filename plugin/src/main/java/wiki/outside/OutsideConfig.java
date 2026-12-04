@@ -160,22 +160,23 @@ public interface OutsideConfig extends Config
 		return true;
 	}
 
-	// hub:cut nexshare
-	// (12/04/2026, Jace: mass Nex's uniques split by the damage each player did; NexShare. Position 3 with the slayer
-	// task and the music tracks: "Nex contribution" sorts between them)
+	// hub:cut contribution
+	// (12/04/2026, Jace: mass Nex's uniques split by the damage each player did, then the Hueycoatl and the Nightmare;
+	// BossShare. Position 3 with the slayer task and the music tracks)
 	@ConfigItem(
-		keyName = "nexShare",
-		name = "Nex contribution",
-		description = "Your share of each Nex kill's damage (and whether you were its MVP), so your page counts how dry you are"
-			+ " for Nex's uniques by your share of each kill's chance, as the game splits it, not as if you'd killed her alone",
+		keyName = "contribution",
+		name = "Group boss contribution",
+		description = "Your share of each kill's damage at Nex, the Hueycoatl and the Nightmare (with Nex's MVP and the"
+			+ " Nightmare's team size), so your page counts how dry you are for their drops by your share of each kill's"
+			+ " chance, as the game splits it, not as if you'd killed them alone",
 		position = 3,
 		section = shownSection
 	)
-	default boolean nexShare()
+	default boolean contribution()
 	{
 		return true;
 	}
-	// hub:end nexshare
+	// hub:end contribution
 
 	@ConfigItem(
 		keyName = "presence",

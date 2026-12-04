@@ -266,16 +266,44 @@ export function killsFor(counts: unknown, metric: string): [number, string] | nu
   return null;
 }
 
-/** (12/04/2026, Jace, of mass Nex: "the actual drop rate is much different in mass than it is if you doing small team nex")
- *  A boss whose uniques are split by contribution (Nex: "1/43 divided by contribution", Jagex, on the OSRS Wiki) counts
- *  each kill as its share: the plugin's `counts.shares` {boss: [kills measured, their shares added up]} (NexShare,
- *  "Nex contribution"). The kills it didn't measure (before the switch, or another computer) count at the measured
- *  kills' average share; with none measured, each kill whole, as before. The kills as counted, and the average share
- *  (null when none was measured). */
-export function sharedKills(counts: unknown, name: string, kills: number): [number, number | null] {
+/** (12/04/2026, Jace, of mass Nex: "the actual drop rate is much different in mass than it is if you doing small team nex";
+ *  then the Hueycoatl and the Nightmare) A boss whose drops are split by contribution counts each kill as its share: the
+ *  plugin's `counts.shares` {boss: [kills measured, their shares added up, their pet's]} (BossShare, "Group boss
+ *  contribution"). The kills it didn't measure (before the switch, or another computer) count at the measured kills'
+ *  average; with none measured, each kill whole, as before. What's counted by which (the OSRS Wiki's pages):
+ *  - Nex: every item by the share ("1/43 divided by contribution", Mod Arcane), the Nexling by the pet's (the same).
+ *  - The Hueycoatl: the unique table (the wand, the tome, the hide: "individual per player and is scaled by
+ *    contribution") by the share, Huberte by the pet's ("scaled by personal contribution"); the splinters, the soiled
+ *    pages and the huasca seeds are main-table drops whose quantity scales, not their chance: whole.
+ *  - The Nightmare: the uniques by the share (the damage's weighting and the team's second roll), the Little Nightmare
+ *    by the pet's (one over the team, up to 5); the Jar of dreams whole (its page says nothing of the team).
+ *  A boss with shares not named here counts every item by the share. */
+export const SHARED: Record<string, { pet?: number[]; whole?: number[] }> = {
+  Nex: { pet: [26348] },
+  Hueycoatl: { pet: [30152], whole: [28924, 30068, 30088] },
+  Nightmare: { pet: [24491], whole: [24495] },
+};
+/** the most a share can be (the Nightmare's second roll, in a big team, takes it a little past a whole kill) */
+export const SHARE_MOST = 2;
+
+/** How a boss's item is counted from its shares: by the share, the pet's, or whole. */
+export function shareKind(name: string, id?: number): "share" | "pet" | "whole" {
+  const t = SHARED[name];
+  if (!t || id === undefined) return "share";
+  if (t.whole?.includes(id)) return "whole";
+  return t.pet?.includes(id) ? "pet" : "share";
+}
+
+/** The kills as counted for an item (its id; none, by the share), and the average share (null when none was measured,
+ *  or the item's counted whole). */
+export function sharedKills(counts: unknown, name: string, kills: number, id?: number): [number, number | null] {
   const sh = isObj(counts) && isObj(counts.shares) ? counts.shares[name] : undefined;
   if (!Array.isArray(sh) || !(typeof sh[0] === "number" && sh[0] > 0) || !(typeof sh[1] === "number" && sh[1] >= 0)) return [kills, null];
-  const m = sh[0], sum = Math.min(sh[1], m), avg = sum / m;
+  const kind = shareKind(name, id);
+  if (kind === "whole") return [kills, null];
+  const m = sh[0];
+  const sum = kind === "pet" ? Math.min(typeof sh[2] === "number" && sh[2] >= 0 ? sh[2] : sh[1], m) : Math.min(sh[1], m * SHARE_MOST);
+  const avg = sum / m;
   return [sum + Math.max(0, kills - m) * avg, avg];
 }
 
@@ -284,7 +312,7 @@ export function sharedKills(counts: unknown, name: string, kills: number): [numb
  *  by play: true if it was. */
 export function retireUnshared(rec: BadgeRecord, counts: unknown): boolean {
   const sh = isObj(counts) && isObj(counts.shares) ? counts.shares : null;
-  if (!sh || !rec.dry?.items?.some((i) => i.share === undefined && i.from.some((f) => Array.isArray(sh[f])))) return false;
+  if (!sh || !rec.dry?.items?.some((i) => i.share === undefined && i.from.some((f) => Array.isArray(sh[f]) && shareKind(f, i.id) !== "whole"))) return false;
   delete rec.dry;
   return true;
 }
@@ -307,7 +335,7 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
       if (k === undefined) k = killsFor(counts, metric);
       if (!k) break;
       const e: { x: number; from: string[]; kills: number; share?: number } = lam.get(id) || { x: 0, from: [], kills: 0 };
-      const [counted, avg] = sharedKills(counts, k[1], k[0]);
+      const [counted, avg] = sharedKills(counts, k[1], k[0], id);
       e.x += counted * p;
       if (avg !== null) e.share = Math.round(avg * 10000) / 10000;
       if (!e.from.includes(k[1])) { e.from.push(k[1]); e.kills += k[0]; }

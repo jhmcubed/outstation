@@ -14,6 +14,7 @@
 // who hears what changed, and the saving. relay-py/relay.py's game_fields and Game, the same.
 
 import { oneLine, pyjson, wildernessBoss } from "./text";
+import { SHARE_MOST } from "./badges";
 
 // a message at most GAME_MESSAGE long, and GAME_A_SECOND a second (more are dropped); the kept state at most GAME_KEPT as
 // JSON (a message that would take it past is ignored), its dictionary of item names and prices at most GAME_ITEMS ids
@@ -203,13 +204,16 @@ export function gameFields(g: unknown): Fields {
       const n = whole(v, COUNT_TOP);
       if (CLUE_TIERS.includes(k) && n !== undefined) clues[k] = n;
     }
-    // (12/04/2026: a boss's kills whose share of the damage was measured and those shares added up, {boss: [m, sum]},
-    // the sum no more than m; badges.ts's sharedKills; the plugin's "Nex contribution")
-    let shares: Record<string, [number, number]> | undefined;
+    // (12/04/2026: a group boss's kills whose share was measured, those shares added up and their pet's, {boss: [m, sum,
+    // pet]}: the sum no more than SHARE_MOST times m (the Nightmare's second roll), the pet's no more than m, and the
+    // pet's the share's when it's left out; badges.ts's sharedKills; the plugin's "Group boss contribution")
+    let shares: Record<string, [number, number, number]> | undefined;
     if (isObj(g.counts.shares)) for (const [k, v] of Object.entries(g.counts.shares).slice(0, COUNTS_MOST)) {
       const boss = oneLine(k, 60), m = Array.isArray(v) ? whole(v[0], COUNT_TOP) : undefined;
-      const sum = Array.isArray(v) && typeof v[1] === "number" && Number.isFinite(v[1]) ? v[1] : -1;
-      if (boss && m && sum >= 0 && sum <= m && !wildernessBoss(boss)) (shares ??= {})[boss] = [m, Math.round(sum * 10000) / 10000];
+      const num = (x: unknown) => typeof x === "number" && Number.isFinite(x) ? x : -1;
+      const sum = Array.isArray(v) ? num(v[1]) : -1, pet = Array.isArray(v) ? (v.length > 2 ? num(v[2]) : Math.min(sum, m ?? 0)) : -1;
+      if (boss && m && sum >= 0 && sum <= m * SHARE_MOST && pet >= 0 && pet <= m && !wildernessBoss(boss))
+        (shares ??= {})[boss] = [m, Math.round(sum * 10000) / 10000, Math.round(pet * 10000) / 10000];
     }
     out.counts = shares ? { kills, clues, shares } : { kills, clues };
   }
