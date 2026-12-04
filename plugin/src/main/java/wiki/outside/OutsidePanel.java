@@ -637,7 +637,7 @@ public class OutsidePanel extends PluginPanel
 		fightHead.add(fightAgain, BorderLayout.EAST);
 		fightHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
 		fightTab.add(fightHead);
-		fightView.setToolTipText("<html><div style='width:220px'>Recent: the newest here. Kept for good: those you keep."
+		fightView.setToolTipText("<html><div style='width:220px'>Recent: the newest " + EncounterShelf.LISTED + " here, a trip's kills one. Kept for good: those you keep."
 			+ " Best times: each boss's quickest on your page, which it keeps by itself."
 			// hub:cut logcmd
 			+ " Collection log: the fights that added to your collection log, which your page keeps by itself too."

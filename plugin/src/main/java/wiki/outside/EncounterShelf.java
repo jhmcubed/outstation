@@ -36,7 +36,9 @@ import org.slf4j.LoggerFactory;
 final class EncounterShelf
 {
 	private static final Logger log = LoggerFactory.getLogger(EncounterShelf.class);
-	/** at most this many listed in the side tab (the folder keeps more, within its size cap) */
+	/** at most this many listed in the side tab's Recent, a trip counted once as its card is (the folder keeps more,
+	 *  within its size cap). Counted in recordings until 12/04/2026, when one long Nex trip of 25 kills left room for
+	 *  only two more cards ("why cannot i see all of my nex trips in the plugin that are on my outside.wiki profile?") */
 	static final int LISTED = 30;
 
 	/** A recording as the side tab shows it. */
@@ -398,7 +400,7 @@ final class EncounterShelf
 		}, null);
 	}
 
-	/** The rows, newest first (LISTED at most), summarizing any not yet summarized; and how many more the folder has. */
+	/** The rows, newest first (LISTED cards at most in Recent), summarizing any not yet summarized; and how many more the folder has. */
 	void list(Collection<String> busy, java.util.function.BiConsumer<List<Row>, Integer> rows, Consumer<String> problem)
 	{
 		run("reading the encounters", () ->
@@ -414,18 +416,25 @@ final class EncounterShelf
 					followed.add(str(en.getValue().getAsJsonObject(), "follows"));
 				}
 			}
-			int recent = 0;
+			// (Recent: the newest LISTED cards, a trip's recordings one card as the side tab draws them, and a trip begun
+			// in them listed whole; 12/04/2026)
+			int cards = 0;
+			Set<String> recentTrips = new HashSet<>();
+			boolean lastRecent = false;
 			for (Filepath f : all)
 			{
-				boolean newest = recent < LISTED;
-				if (!newest)
+				boolean room = cards < LISTED;
+				if (!room)
 				{
-					// (past the newest, only what the page keeps past its days: the side tab's Kept for good, Best times
-					// and Collection log show them however old; 11/30/2026, Jace: "my 'the fractured archive' encounter
-					// that i kept ... does not appear at the top")
+					// (past the newest, the rest of a trip begun in them, and only what the page keeps past its days: the
+					// side tab's Kept for good, Best times and Collection log show them however old; 11/30/2026, Jace:
+					// "my 'the fractured archive' encounter that i kept ... does not appear at the top")
 					JsonObject old = entry(f.getFileName());
-					if (old == null || !stays(old))
+					String oldTrip = old == null ? null : str(old, "trip");
+					boolean unread = lastRecent && (old == null || !old.has("tripRead"));
+					if (!(oldTrip != null && recentTrips.contains(oldTrip)) && !unread && (old == null || !stays(old)))
 					{
+						lastRecent = false;
 						continue;
 					}
 				}
@@ -454,9 +463,18 @@ final class EncounterShelf
 				{
 					r = withTicks(r, (int) chainSummary(dir(), f.getFileName())[1]);
 				}
+				boolean newest = room || r.trip != null && recentTrips.contains(r.trip);
+				lastRecent = newest;
+				if (!newest && !r.stays())
+				{
+					continue;
+				}
+				if (newest && (r.trip == null || recentTrips.add(r.trip)))
+				{
+					cards++;
+				}
 				r.recent = newest;
 				out.add(r);
-				recent += newest ? 1 : 0;
 			}
 			int files = out.size();
 			for (Map.Entry<String, JsonObject> en : pageOnly.entrySet())
