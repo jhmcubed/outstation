@@ -163,7 +163,7 @@ test("Nex's kills counted by the share measured: the rest at its average, none m
   const counts = { kills: { Nex: 1000 }, clues: {}, shares: { Nex: [100, 6] } };
   deepStrictEqual(sharedKills(counts, "Nex", 1000), [60, 0.06]);
   deepStrictEqual(sharedKills(counts, "Vorkath", 50), [50, null]);
-  deepStrictEqual(sharedKills({ kills: {}, shares: { Nex: [10, 20] } }, "Nex", 10), [10, 1]); // (never more than each kill whole)
+  deepStrictEqual(sharedKills({ kills: {}, shares: { Nex: [10, 30] } }, "Nex", 10), [20, 2]); // (never more than SHARE_MOST a kill)
   deepStrictEqual(sharedKills({ shares: { Nex: [300, 18] } }, "Nex", 200), [18, 0.06]);     // (more measured than counted)
   deepStrictEqual(dryFact(counts, CLOG, RATES), { n: 0.1, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 1000, share: 0.06 }] }); // (not 1.9: 60 kills' worth)
   const many = dryFact({ kills: { Nex: 20000 }, clues: {}, shares: { Nex: [1000, 50] } }, CLOG, RATES)!;
@@ -175,6 +175,28 @@ test("Nex's kills counted by the share measured: the rest at its average, none m
   strictEqual(rec.dry, undefined);
   const kept: BadgeRecord = { dry: { n: 1.9, at: T, items: many.items } };
   strictEqual(retireUnshared(kept, counts), false);
+});
+
+test("the Hueycoatl's and the Nightmare's items: the uniques by the share, the pets by the pet's, the rest whole", () => {
+  // (12/04/2026: 200 Hueycoatl kills, all measured at 10%, Huberte at 10% too; 300 Nightmare kills at a 12.5% share
+  // (10% and a 25% second roll), the pet at a fifth (a team of 5 or more))
+  const counts = { kills: { Hueycoatl: 200, Nightmare: 300 }, clues: {}, shares: { Hueycoatl: [200, 20, 20], Nightmare: [300, 37.5, 60] } };
+  deepStrictEqual(sharedKills(counts, "Hueycoatl", 200, 30070), [20, 0.1]);   // (the wand: the unique table)
+  deepStrictEqual(sharedKills(counts, "Hueycoatl", 200, 30152), [20, 0.1]);   // (Huberte)
+  deepStrictEqual(sharedKills(counts, "Hueycoatl", 200, 30068), [200, null]); // (soiled pages: whole)
+  deepStrictEqual(sharedKills(counts, "Nightmare", 300, 24419), [37.5, 0.125]);
+  deepStrictEqual(sharedKills(counts, "Nightmare", 300, 24491), [60, 0.2]);   // (the Little Nightmare: the team's fifth)
+  deepStrictEqual(sharedKills(counts, "Nightmare", 300, 24495), [300, null]); // (the Jar of dreams: whole)
+  // (the driest at the Little Nightmare: its kills the team's fifth, said so)
+  const pet = dryFact({ ...counts, kills: { Nightmare: 30000 } }, { ...CLOG, tabs: [...CLOG.tabs, { name: "Bosses 2", pages: [{ name: "The Nightmare", items: [24491] }] }], names: { ...CLOG.names, 24491: "Little nightmare" } }, { nightmare: { 24491: 1 / 800 } })!;
+  deepStrictEqual(pet.items, [{ id: 24491, name: "Little nightmare", from: ["Nightmare"], kills: 30000, share: 0.2, team: true }]);
+  // (the two-number form: the pet's the share's)
+  deepStrictEqual(sharedKills({ shares: { Nex: [100, 6] } }, "Nex", 100, 26348), [6, 0.06]);
+  // (a driest kept from an item counted whole isn't worked out again for the shares)
+  const whole: BadgeRecord = { dry: { n: 1, at: T, items: [{ id: 30068, name: "Soiled page", from: ["Hueycoatl"], kills: 200 }] } };
+  strictEqual(retireUnshared(whole, counts), false);
+  const wand: BadgeRecord = { dry: { n: 1, at: T, items: [{ id: 30070, name: "Dragon hunter wand", from: ["Hueycoatl"], kills: 200 }] } };
+  ok(retireUnshared(wand, counts));
 });
 
 test("the driest kept through a goal changed, a drop at last and fewer kills; a tie named beside it", () => {

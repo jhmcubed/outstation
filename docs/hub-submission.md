@@ -653,21 +653,41 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
-## For update 10: Nex contribution (12/04/2026; the `nexshare` part, not submitted)
+## Update 9 sent (12/04/2026): outside-plugin eb6b59ca330811fff1423d296231cb74db60c6dd
 
-Jace (12/04/2026): "i'm only doing mass nex and the actual drop rate is much different in mass than it is if you doing
-small team nex ... is there any possible way for us to calculate many nex kills together based on the contribution",
-then "don't hide nex from dry contribution but let's try to make it as accurate as possible". The switch "Nex
-contribution" (on): in Nex's chamber (region 11601) every hitsplat on an NPC counts towards the kill's whole and the
-player's own towards theirs; the game's "Your Nex kill count is:" line closes the kill, and "You were the MVP for this
-fight" adds 10 points to its share (`NexShare`, as the Nex Droprate Calculator plugin, BSD 2-Clause, reads them). Kept
-with the kill counts as `counts.shares` (docs/protocol.md). Hub review: a new kind of data (each Nex kill's share), so
-the pull request's text names it. The relay and the page take it already; until the Hub has it, nothing changes on a
-Hub player's page. Built in the whole plugin: gradle test (250, NexShareTest's four), the cut leaves it out (`hub_cut.py
---check` matches update 9's 5e1c015). Not yet tried in the game: the local world can stage Nex's chamber for the line
-order (the MVP line before or after the count line, both handled) and the hitsplats.
+Jace: "send it", on eb6b59c, after his test in the game passed (below, "Before every update, done so far", 4). The
+fork's `outside-update-9` (jhmcubed/plugin-hub a0b094e, from the Hub's master fc1d473) changes only `commit=`; the
+`warning=` stays as the reviewer wrote it. Jace opened runelite/plugin-hub#21840 from it the same day, with this text:
 
-## Update 9: the Encounters tab organized, `!outside`, the bolt pouch and the music cape's count (12/03/2026; outside-plugin 5e1c015, not sent)
+Title: `Update Outside: the Encounters tab organized, !outside, the bolt pouch, the music cape's count, group boss contribution`
+
+> Updates Outside from 650693e (update 8) to eb6b59c:
+> https://github.com/jhmcubed/outside-plugin/compare/650693e...eb6b59c
+>
+> - **The Encounters tab organized**: a dropdown of views (Recent, Kept for good, Best times, Collection log) with their
+>   counts, and a card's best time and new collection log slot marked.
+> - **`!outside` in the chat** (its own switch, "Answer !outside in the chat", on): when anyone types `!outside`
+>   (`!outside nex`, `!outside missing nex`, `!outside replay`), the plugin asks the Outside relay for that player's
+>   page, by the name that typed it, as RuneLite's Chat Commands plugin asks its own server for `!kc`, and shows the
+>   answer in place of the line. Only pages open to anyone and proven theirs answer.
+> - **New data sent**, each named in its switch's description:
+>   - `bolts`: the bolt pouch's four slots, read from its varbits as the pouch's own window reads them, under the
+>     existing "worn and carried" switch.
+>   - `music`: two numbers, the tracks unlocked and the tracks the music cape needs, under its own switch "Music
+>     tracks" (on).
+>   - Group boss contribution (its own switch, on): at Nex, the Hueycoatl and the Nightmare, each kill's share of the
+>     damage (the player's own hitsplats over everyone's on the boss), kept with the kill counts. Only the player's
+>     own share is sent, nothing about the other players.
+> - The Station key setting's description points at the side tab's Copy my station key.
+>
+> Tested: `gradle test`, a RuneLite start with the exact commit, and in the game with `-ea` (mass Nex kills, the
+> tab, the command, the pouch, the music count): nothing of the plugin's in the client log.
+
+**Until it's merged** (12/04/2026, Jace: "do i need to use this plugin build in the dev client for the nex tracking until
+update 9 is merged"): the Hub's update 8 doesn't know `counts.shares`, so its next kill count or clue line rewrites the
+counts without them, in the profile and on the relay: Jace plays with `Try the plugin.bat eb6b59c` until the merge.
+
+## Update 9: the Encounters tab organized, `!outside`, the bolt pouch, the music cape's count and group boss contribution (12/03/2026; outside-plugin eb6b59c, sent 12/04/2026)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
 update 9 carries this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its own
@@ -699,8 +719,34 @@ after the tab's, and (Jace, the same day) "yes include the bolt pouch too" and "
   12/03/2026, 061c054f), and
   the badge that reads it is that session's (outstation's claude/bold-johnson-5cjgrr, shipped 12/03/2026). Hub review: a
   new kind of data, so the pull request's text names it.
+- **Group boss contribution** (the `contribution` part; 12/04/2026). Jace (12/04/2026): "i'm only doing mass nex and the actual drop rate is much different in mass than it is if you doing
+  small team nex ... is there any possible way for us to calculate many nex kills together based on the contribution",
+  then "don't hide nex from dry contribution but let's try to make it as accurate as possible", and of three suggestions
+  (the MVP's reading; the Hueycoatl and the Royal Titans; the Nightmare): "do all three, keep the mvp at +10 like the
+  calculator"; asked whether a tracker for each
+  boss is bloat: one class with a row a boss (`BossShare.BOSSES`), not code a boss. The switch "Group boss contribution"
+  (on to begin with): each kill's share of the damage, the player's own hitsplats over everyone's, heals left out, closed at the game's
+  "Your <boss> kill count is:" line:
+  - Nex: every NPC hit in her chamber (region 11601); "You were the MVP for this fight" adds 10 points (as the Nex Droprate
+    Calculator plugin, BSD 2-Clause, reads the wiki's "10% boost").
+  - The Hueycoatl: hits on her head, tail and body (by name; her area's open); under 25 of the player's own on the body, a
+    twentieth (the wiki: "reduced by 95%").
+  - The Nightmare: hits on her and her totems, parasites, husks and sleepwalkers while she's about; the team, the players
+    about at the fight's first hit, gives the second roll's chance ((team − 5)%, 0 to 75) and the pet's (one over the
+    team, up to 5). Phosani's is fought alone: not counted.
+  - The Royal Titans: not counted. The page doesn't overcount them now (their crowns and prayer scrolls aren't in its
+    rates, and Bran's 1/3,000 is "static and thus unaffected by contribution"); counting the crowns would need which titan
+    each kill was looted from (the player chooses) and their kill count line, neither known from here.
+  Kept with the kill counts as `counts.shares` (docs/protocol.md). Hub review: a new kind of data (each kill's share), so
+  the pull request's text names it. The relay and the page take Nex's already (shipped 12/04/2026); the Hueycoatl's, the
+  Nightmare's and the pets' third number wait for the next ship (outstation 7c8389c and 9cdab6b, the relay; ghillie's
+  outside.js, the page). In update 9 since 12/04/2026 (Jace: "why dont wee put it in update 9? is update
+  9 already too big?", then "yes put it in update 9"): `contribution` in SUBMITTED (outstation 6c32c52). No overlay
+  (12/04/2026, Jace, of the Nex Droprate Calculator's sidebar: "maybe we shouldnt include the overlay in ours and just
+  use the kill info for tracking dryness"): that sidebar already shows each kill's contribution; the Hueycoatl's and the
+  Nightmare's live share could come later if he does them.
 
-The relay for all four is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
+The relay for the first four is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
 `?replay=`, the old best-with-kept switch answering 410), then the other session's deploys on top of it the same day,
 3be6a414 the bolt pouch (a6cb7e4), then 061c054f (`music` kept, a729aee). The cut is outside-plugin's
 `claude/serene-hypatia-c5iqt8` at **8080ad8** (23becf9, the tab and `!outside`; 82e45c5, the pouch; 9dc874c and 8080ad8,
@@ -709,8 +755,20 @@ settings box that wouldn't copy) the Station key setting's description ends "To 
 station key: this box won't let it be copied." (outstation 3f12be9): the cut is now outside-plugin's
 `claude/bold-johnson-5cjgrr` at **5e1c015**, 8080ad8 and that one change. On 5e1c015: `gradle test` 190 passed,
 `hub_check.py` passed, `start_check.py` passed. The local world's run on 23becf9 and 82e45c5 stands for the rest; the
-change is a setting's words, seen in RuneLite's settings panel. The alts plan, numbered update 9
-before this, is now update 10 (below).
+change is a setting's words, seen in RuneLite's settings panel. Then (12/04/2026, Jace: "yes put it in update 9") group
+boss contribution: the cut was **08d6df7**, 5e1c015 and that part (`gradle test` 197, `hub_check.py`, `hub_cut.py
+--check`, `start_check.py` passed). Jace's mass Nex on it (12/04/2026): five kills (236 to 241), the counts'
+`"Nex": [1, 0.0, 0.0]`, where the Nex Droprate Calculator had 4.60% to 10.08% a kill. Mass Nex is an instance (his
+recordings: `"instance": true`, regions 11345, 11601, 11857), and the share read the player's raw location, whose region
+isn't 11601 there (the presence reads the template's, so his page said Nex). His five recordings, replayed by the fixed
+rule (each NPC hitsplat but heals, his over all): 10.08%, 6.07%, 6.04%, 4.60% (350/7612) and 7.58% (483/6376), the
+calculator's own last kill, current kill and average (6.87%) to the hundredth. The fix (outstation 9d1c65e): the
+location read through the instance (`here()`). The cut is now **eb6b59c** (eb6b59ca330811fff1423d296231cb74db60c6dd), 08d6df7 and that
+fix. On eb6b59c: `gradle test` 197 passed (the whole plugin's 253), `hub_check.py` passed, `hub_cut.py --check`
+matches, `start_check.py` passed. Jace's next mass Nex trip on eb6b59c (12/04/2026): eight kills (241 to 249), every
+one an instance, all counted: `"Nex": [9, 0.5211, 0.5211]` (the one before, 0.0, from 08d6df7), and his eight recordings
+replayed by the same rule sum to 0.5211 exactly (3.26% to 6.73% a kill, and kill 246 his MVP, 8.47% and the 0.1). The MVP's line, from Jace's chat: "You were the MVP for this fight!" (what the plugin
+and the calculator match); everyone else is sent "The MVP for this fight was: <name>.". The alts plan, numbered update 9 before this, is now update 10 (below).
 
 **Before every update, done so far (12/03/2026):**
 
@@ -744,8 +802,26 @@ before this, is now update 10 (below).
      before it sent `[846, 846]`: RuneLite gives the table's two-value `variable` a value at a time (tuple 0 the varp's
      index, tuple 1 its bit), and read as a pair at 0 every track looked as if it had no varp, which the game counts
      unlocked. 8080ad8 reads it as RuneLite gives it, and a test reads the table through a client answering that way.
+   - Group boss contribution (12/04/2026, ghillie's stage `::stage shares`, on 6c32c52's cut; the hits staged as the
+     player's own, hitsplat type 16, and a man's as others', 17), `counts.shares` as saved in the profile:
+     - Nex: 20 of 200 each round and the MVP line two ticks after the count line: +0.2 (0.1 and the 0.1 bonus) to the
+       share and the pet. Then (eb6b59c) her chamber as an instance, as mass Nex is: 30 of 300, another's MVP: +0.1.
+     - The Hueycoatl: 30 on the body and 70 on the head of 400: +0.25; 10 on the body and 90 on the head: +0.0125 (a
+       twentieth of 0.25).
+     - The Nightmare, alone: a totem hit for 20 and her for 30, a man 50 on her: +0.5, the pet +1 (a team of one). A
+       totem hit at home first, with no Nightmare about: nothing. Its first run gave 0.375: the game names the totems
+       `<col=00ffff>Totem</col>`, so their hits were missed until the name was read without its tags (6c32c52).
+     - A team of 30 can't be staged with one player: BossShareTest has it.
    - The client log: nothing of the plugin's failing.
-4. Jace in the real game (next).
+4. Jace in the real game (12/04/2026, `Try the plugin.bat`, on 08d6df7 then eb6b59c, RuneLite 1.13.9 `--developer-mode`):
+   mass Nex, the instance bug found and fixed (above), then eight kills matching his recordings, an MVP kill among them;
+   the Encounters tab's four views (Recent 17, Kept for good 3, Best times 4, Collection log 0) and its cards ("yes
+   everything works with the encounters tab and the commands"); `!outside`, `!outside nex`, `!outside missing nex`,
+   `!outside replay`, `!outside replay nex` and `!outside replay zzz`, each answered as in the local world; the bolt
+   pouch on his page; the music: his tab "Unlocked: 841 / 868", the plugin `[821, 848]` (all 20 holiday tracks his, so
+   20 fewer each). His client.log for both runs: nothing of the plugin's failing (no `wiki.outside` warning, error or
+   stack frame; the exceptions in it are other plugins'). Not tried in the game: a new collection log slot and a new
+   best time (rare at mass Nex; the local world's run stands for them). Sent on his word ("Update 9 sent", above).
 
 **When the game sends the collection log line for a drop** (12/03/2026, Jace: "the collection log is added when the item
 drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
@@ -759,7 +835,7 @@ teal mark, from #72). 01dc8cc is on main since #71 (12/03/2026), so the relay, w
 the Hub, so update 9's entry can say a page's card gets the music cape badge once every non-holiday track is
 unlocked. The wording is Jace's.
 
-**What to try in the game (Jace, `Try the plugin.bat 5e1c015`):**
+**What to try in the game (Jace, `Try the plugin.bat eb6b59c`):**
 
 1. The Encounters tab on your account: the four views and their counts match your page (Best times: the Mad Angel, Duke
    Sucellus, the Fractured Archive as the page has them today).
@@ -780,7 +856,11 @@ unlocked. The wording is Jace's.
    come since). Unlock a track (or have one unlocked by walking in), press Update my page, and the first goes up by one.
    "Music tracks" off: Show what's sent has no `music` (the window leaves nulls out; the update sends `"music": null`,
    which takes it off the page).
-9. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
+9. A mass Nex kill (Jace: "i can do mass nex, not the other two at the moment"): before it, Show what's sent's
+   `counts.shares.Nex` (or none yet); after the kill's count line, its first number one more and the second up by your
+   share (your damage over everyone's, as the Nex Droprate Calculator plugin shows it, plus 0.1 if you were the MVP). The
+   Hueycoatl and the Nightmare are tried in the local world only.
+10. The client log (RuneLite's `-ea`, as `run.py` starts it) has nothing of the plugin's failing.
 
 ## The side tab's encounters, sorted (11/28/2026, for update 8): outside-plugin c63d689
 
