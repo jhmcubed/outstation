@@ -653,7 +653,7 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
-## Update 9: the Encounters tab organized, `!outside`, the bolt pouch and the music cape's count (12/03/2026; outside-plugin 8080ad8, not sent)
+## Update 9: the Encounters tab organized, `!outside`, the bolt pouch and the music cape's count (12/03/2026; outside-plugin 5e1c015, not sent)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
 update 9 carries this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its own
@@ -673,9 +673,8 @@ after the tab's, and (Jace, the same day) "yes include the bolt pouch too" and "
   sends the pouch's four slots as `bolts` (docs/protocol.md), read from the game's varbits (`XBOWS_POUCH_SLOT1`–`4`,
   `NUM1`–`4`) through the game's enum 336, as the pouch's own window does; under the "worn and carried" switch, as the
   seed box and the barrel went (its description names it). The relay keeps it (deployed 12/03/2026). Hub review: a new
-  kind of data, so the pull request's text names it. Its page side (the pouch's window in the page's inventory) is on
-  outside-wiki's claude/bold-johnson-5cjgrr with that session's badges and supporter mark, not merged yet: until it
-  is, the relay keeps `bolts` and the page doesn't show them.
+  kind of data, so the pull request's text names it. Its page side (the pouch's window in the page's inventory) is live on outside.wiki (merged
+  with the badges and the supporter mark, 12/03/2026).
 - **The music cape's count** (12/03/2026: the badges session asked for it for the page's music badge; Jace: "yes add the
   music cape to update 9"): in no cut part. The plugin sends `"music": [tracks unlocked, tracks the cape needs]`
   (docs/protocol.md), its own switch "Music tracks" on to begin with (`Progress.readMusic`). Counted as the game's music
@@ -691,7 +690,12 @@ The relay for all four is live: 770cb656 (12/03/2026: the fights' `slots` and `k
 `?replay=`, the old best-with-kept switch answering 410), then the other session's deploys on top of it the same day,
 3be6a414 the bolt pouch (a6cb7e4), then 061c054f (`music` kept, a729aee). The cut is outside-plugin's
 `claude/serene-hypatia-c5iqt8` at **8080ad8** (23becf9, the tab and `!outside`; 82e45c5, the pouch; 9dc874c and 8080ad8,
-the music count and its fix), on update 8 as merged (650693e). The alts plan, numbered update 9
+the music count and its fix), on update 8 as merged (650693e). Then (12/04/2026, Jace: "keep it secret, add the description wording to update 9", after his key was lost to a
+settings box that wouldn't copy) the Station key setting's description ends "To copy it, use the side tab's Copy my
+station key: this box won't let it be copied." (outstation 3f12be9): the cut is now outside-plugin's
+`claude/bold-johnson-5cjgrr` at **5e1c015**, 8080ad8 and that one change. On 5e1c015: `gradle test` 190 passed,
+`hub_check.py` passed, `start_check.py` passed. The local world's run on 23becf9 and 82e45c5 stands for the rest; the
+change is a setting's words, seen in RuneLite's settings panel. The alts plan, numbered update 9
 before this, is now update 10 (below).
 
 **Before every update, done so far (12/03/2026):**
@@ -741,7 +745,7 @@ teal mark, from #72). 01dc8cc is on main since #71 (12/03/2026), so the relay, w
 the Hub, so update 9's entry can say a page's card gets the music cape badge once every non-holiday track is
 unlocked. The wording is Jace's.
 
-**What to try in the game (Jace, `Try the plugin.bat 8080ad8`):**
+**What to try in the game (Jace, `Try the plugin.bat 5e1c015`):**
 
 1. The Encounters tab on your account: the four views and their counts match your page (Best times: the Mad Angel, Duke
    Sucellus, the Fractured Archive as the page has them today).
