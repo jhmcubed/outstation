@@ -1803,8 +1803,12 @@ has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badge
 - from the collection log kept (`keep:clog`): `log` (the slots filled, the game's count), `pets` (its All Pets page),
   `champ` (1: the champion's cape had) and `quiver` (1: Dizana's quiver had, item 28947);
 - `quiver` from the kill counts too (1: a Sol Heredit kill, the Fortis Colosseum done); `music` (1: every music track
-  unlocked) from the plugin's `music` field, `[unlocked, needed]`, once it sends one (the plugin's update 9; until
-  then it's never reached);
+  unlocked) from the plugin's `music` field, `[unlocked, needed]`, once it sends one (the plugin's update 9);
+- every other cape held as the quest point cape is (12/04/2026, `HELD_CAPES`): in `worn` or `inv` while the page
+  updates, any max cape gives `max` (a fire, infernal or Dizana's max cape its other badge too), a fire cape `caves` 1,
+  an infernal cape `caves` 2, Dizana's quiver `quiver`, the champion's cape `champ`, the achievement diary cape or hood
+  `diary`, the music cape or hood `music`; their broken and locked ones too. None can be traded and the game gives each
+  only for what its badge says, so a cape got before Outside could see counts;
 - `dry`: the driest the player has been for an item of their log they haven't had: the drops the OSRS Wiki's chance
   per kill says their kill counts would bring on average, over every boss it drops from (`relay/src/drop-rates.ts`,
   written by `relay/tools/drop_rates.py` from ghillie's `public/media/outside/drop-rates.json`); the highest, to a

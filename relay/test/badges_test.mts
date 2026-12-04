@@ -79,6 +79,24 @@ test("every quest (the miniquests aside), every diary, the combat achievements t
   strictEqual(progressFacts({ quests: newer, inv, worn }).quest, 0);
   strictEqual(progressFacts({ inv: "nonsense", worn: [[9813]] }).quest, 1);
   strictEqual(progressFacts({ inv: [null, ["9813", 1]] }).quest, undefined);
+  // (the other capes held the same way, 12/04/2026: a fire cape from years ago, the infernal over it, an infernal max cape
+  // for both the max and the inferno, the champion's, the quiver, the diary and music capes; a display copy isn't)
+  const holding = (id: number) => ({ inv: inv.map((x, i) => (i === 3 ? [id, 1] : x)) });
+  strictEqual(progressFacts(holding(6570)).caves, 1);
+  strictEqual(progressFacts({ ...holding(6570), counts: { kills: { "TzKal-Zuk": 1 } } }).caves, 2); // (never lowered by a cape)
+  strictEqual(progressFacts({ worn: worn.map((x, i) => (i === 1 ? [21295, 1] : x)) }).caves, 2);
+  deepStrictEqual([progressFacts(holding(21285)).caves, progressFacts(holding(21285)).max], [2, 1]);
+  deepStrictEqual([progressFacts(holding(13329)).caves, progressFacts(holding(13329)).max], [1, 1]);
+  deepStrictEqual([progressFacts(holding(28902)).quiver, progressFacts(holding(28902)).max], [1, 1]);
+  strictEqual(progressFacts(holding(13280)).max, 1);
+  strictEqual(progressFacts(holding(28951)).quiver, 1);
+  strictEqual(progressFacts(holding(21439)).champ, 1);
+  strictEqual(progressFacts(holding(19476)).diary, 1);
+  strictEqual(progressFacts({ ...holding(13069), diaries: { A0: [0, 0, 0, 0, 0, 40] } }).diary, 1);
+  strictEqual(progressFacts(holding(13222)).music, 1);
+  strictEqual(progressFacts({ ...holding(13221), music: [700, 750] }).music, 1);
+  strictEqual(progressFacts({ inv, worn }).caves, undefined);
+  strictEqual(progressFacts(holding(1052)).max, undefined); // (a cape, not one of these)
   const area = [1, 1, 1, 1, 40, 40], diaries = Object.fromEntries(Array.from({ length: 12 }, (_, i) => ["A" + i, area]));
   strictEqual(progressFacts({ diaries }).diary, 1);
   strictEqual(progressFacts({ diaries: { ...diaries, A3: [1, 1, 1, 0, 30, 40] } }).diary, 0);
