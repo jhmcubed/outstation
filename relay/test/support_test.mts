@@ -3,7 +3,7 @@
 //
 //   node test/support_test.mts   (or npm test)
 import { deepStrictEqual, strictEqual } from "node:assert";
-import { RESEARCH_FOR_MOST, researchList, researchShape, researchShown, supportList, supportShape, supportShown, today } from "../src/support.ts";
+import { FOUNDERS_MOST, founderNo, foundersFrom, RESEARCH_FOR_MOST, researchList, researchShape, researchShown, supportList, supportShape, supportShown, today } from "../src/support.ts";
 
 const NOW = Date.UTC(2026, 11, 3, 15, 0, 0); // 12/03/2026, 15:00 UTC
 let passed = 0;
@@ -75,6 +75,17 @@ test("a page shows since, and for when there's one; the keeper's list by name", 
     { channel: "ada", since: "2026-11-02", for: "bug report" },
     { channel: "zed", since: "2026-12-01", for: null },
   ]);
+});
+
+// founders (12/03/2026): the first hundred pages by when the relay first had each, numbered from 1
+test("founders: the oldest first, a tie by name, a hundred at most; a page's number or 0", () => {
+  const rows = [{ channel: "c", since: 30 }, { channel: "a", since: 10 }, { channel: "b", since: 30 }, { channel: "", since: 1 }, { channel: "d" }];
+  deepStrictEqual(foundersFrom(rows), ["d", "a", "b", "c"]);
+  const many = Array.from({ length: 130 }, (_, i) => ({ channel: "p" + i, since: 1000 + i }));
+  const list = foundersFrom(many);
+  strictEqual(list.length, FOUNDERS_MOST);
+  strictEqual(founderNo(list, "p0"), 1); strictEqual(founderNo(list, "p99"), 100); strictEqual(founderNo(list, "p100"), 0);
+  strictEqual(founderNo(["a", "", "c"], ""), 0); strictEqual(founderNo(["a", "", "c"], "c"), 3);
 });
 
 for (const [name, f] of tests) { f(); passed++; console.log("ok  " + name); }

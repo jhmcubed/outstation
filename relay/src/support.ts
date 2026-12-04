@@ -50,12 +50,9 @@ export function supportList(rows: Record<string, Support>, now: number): { chann
   }));
 }
 
-// The field researcher's mark (12/03/2026, Jace: "go with the field researcher teal mark"; docs/protocol.md "Field
-// researchers"): thanks, on a page, to someone who helped build Outside: tested an update before the Hub had it,
-// reported a bug that was fixed, gave an idea that shipped. The supporter's mark is for money; this one is for work,
-// and is never bought. The keeper sets it by hand (PUT /admin/researchers/<channel>), with `for`, a short line of what
-// they did, shown in its tip if given. It unlocks nothing, as the supporter's doesn't. It has no end: the keeper
-// takes it off (DELETE) if ever it should go.
+// The founder's line (12/03/2026; below, "Founders"): kept on the channel as the field researcher's mark was, when the
+// teal mark was that (Jace: "go with the field researcher teal mark"), before it became the founders' the same day. Only
+// `for` is shown now, on a founder's page: a short line of what they did, the keeper's (PUT /admin/founders/<channel>).
 
 export interface Research { since: string; for: string | null }
 
@@ -91,4 +88,23 @@ export function researchShown(r: Research | null | undefined): { since: string; 
 /** The keeper's list (the Directory's "researchers"): each channel's mark. */
 export function researchList(rows: Record<string, Research>): { channel: string; since: string; for: string | null }[] {
   return Object.keys(rows).sort().map((channel) => ({ channel, since: rows[channel].since, for: rows[channel].for ?? null }));
+}
+
+// Founders (12/03/2026, Jace: "maybe the teal badge could be a founder badge? ... maybe it could be expanded to early
+// adopters?", then "yes build it, go with founder"; docs/protocol.md "Founders"): the teal mark, once the field
+// researcher's, is the first FOUNDERS_MOST pages', numbered by when the relay first had each (the Directory's row's
+// `since`): every page there was then, the first time the list's read, then each new one as it's handed out or claimed,
+// until the hundredth. A number is kept for good: a page taken back leaves its place empty ("") and it isn't given
+// again. The keeper can give a founder a line of what they did (`for`, the field researcher's line kept on the channel).
+export const FOUNDERS_MOST = 100;
+
+/** The first FOUNDERS_MOST of the Directory's rows, oldest first (by since, then name, so a tie is always one order). */
+export function foundersFrom(rows: { channel: string; since?: number }[]): string[] {
+  return rows.filter((r) => r.channel).slice().sort((a, b) => (a.since ?? 0) - (b.since ?? 0) || (a.channel < b.channel ? -1 : 1))
+    .slice(0, FOUNDERS_MOST).map((r) => r.channel);
+}
+
+/** A page's founder number (1 to FOUNDERS_MOST), or 0. */
+export function founderNo(list: string[], channel: string): number {
+  return channel ? list.indexOf(channel) + 1 : 0;
 }

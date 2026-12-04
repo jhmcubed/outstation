@@ -31,7 +31,7 @@ import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
-import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -289,6 +289,9 @@ interface Meta {
   supporter?: Support;
   // the field researcher's mark (12/03/2026; support.ts): thanks for helping build Outside, set by the keeper
   researcher?: Research;
+  // the founder's number once the Directory's said it (12/03/2026; support.ts "Founders"): {no, since}; no 0 once the
+  // hundred are full without it (asked again until then: a page that's new may not be on the list the first time)
+  founder?: { no: number; since: string | null };
 }
 
 // One field report into a stream's summary (relay-py's fold, the same): what the stream's done so far, from Dink's numbers.
@@ -767,7 +770,7 @@ export class Channel extends DurableObject<Env> {
       // (to the page's own key, 11/17/2026: how many visitors' lines the register has after `seen`, the newest's id, for
       // the plugin's side tab, "3 new notes in your register")
       if (k && !this.meta.unproven && (await this.hash(k)) === this.meta.keyHash) {
-        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")), ...this.supportField(), ...this.researchField(), ...(await this.badgesField(true)) });
+        return json({ proof: this.meta.proven ? "proven" : "vouched", notes: this.notesSince(q.get("seen")), ...this.supportField(), ...(await this.founderField()), ...(await this.badgesField(true)) });
       }
       if (k && this.meta.unproven) {
         // (to the key's own, what its proof last did, in words: the plugin's side tab says it)
@@ -775,9 +778,9 @@ export class Channel extends DurableObject<Env> {
         if ((this.meta.challengers || []).some((c) => c.keyHash === h)) {
           return json({ proof: "challenging", ...(this.cwit[h]?.last ? { why: this.cwit[h].last } : {}) });
         }
-        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")), ...this.supportField(), ...this.researchField(), ...(await this.badgesField(true)) });
+        if (h === this.meta.keyHash) return json({ proof: "unproven", ...(this.wit.last ? { why: this.wit.last } : {}), notes: this.notesSince(q.get("seen")), ...this.supportField(), ...(await this.founderField()), ...(await this.badgesField(true)) });
       }
-      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched", ...this.supportField(), ...this.researchField(), ...(await this.badgesField(false)) });
+      return json({ proof: this.meta.proven ? "proven" : this.meta.unproven ? "unproven" : "vouched", ...this.supportField(), ...(await this.founderField()), ...(await this.badgesField(false)) });
     }
     if (role === "_status") {
       const live = this.live();
@@ -791,6 +794,7 @@ export class Channel extends DurableObject<Env> {
     if (role === "_support") return this.support(request);
     if (role === "_research") return this.research(request);
     if (role === "_badges") return this.badgesTold(request);
+    if (role === "_trips") return this.tripsPut(request);
     if (role === "_notice") {
       // the keeper's notice, set or taken down: to every desk here now
       const line = pyjson(await request.json());
@@ -3219,8 +3223,9 @@ export class Channel extends DurableObject<Env> {
     return shown ? { supporter: shown } : {};
   }
 
-  // the field researcher's mark (12/03/2026; support.ts): the keeper's, through index.ts's /admin/researchers. GET: the
-  // mark as stored; PUT {since?, for?}: set; DELETE: gone. Only for a channel handed out.
+  // the founder's line (12/03/2026; support.ts "Founders"; kept as the field researcher's mark was, whose `for` it is):
+  // the keeper's, through index.ts's /admin/founders. GET: as stored; PUT {for}: set; DELETE: gone. Only for a channel
+  // handed out.
   async research(request: Request): Promise<Response> {
     if (request.method === "GET") return json({ researcher: this.meta.researcher || null });
     if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
@@ -3239,10 +3244,22 @@ export class Channel extends DurableObject<Env> {
     return json({ researcher: got });
   }
 
-  /** The field researcher's mark as /proof shows it ({researcher: {since, for?}}), or nothing. */
-  researchField(): { researcher?: { since: string; for?: string } } {
-    const shown = researchShown(this.meta.researcher);
-    return shown ? { researcher: shown } : {};
+  /** The founder's mark as /proof shows it ({founder: {no, since, for?}}: the teal ✼ that was the field researcher's;
+   *  `for` the keeper's line, kept as the researcher's), or nothing for a page that isn't one of the first hundred. */
+  async founderField(): Promise<{ founder?: { no: number; since: string | null; for?: string } }> {
+    if (this.meta.keyHash === null) return {};
+    if (!this.meta.founder) {
+      try {
+        const dir = this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"));
+        const got = (await (await dir.fetch("https://dir/founder?channel=" + encodeURIComponent(this.name))).json()) as { no: number; since: string | null; full: boolean };
+        if (got.no > 0 || got.full) { this.meta.founder = { no: got.no, since: got.since }; this.saveMeta(); }
+        else return {};
+      } catch { return {}; }
+    }
+    const f = this.meta.founder;
+    if (!f || !(f.no > 0)) return {};
+    const line = researchShown(this.meta.researcher)?.for;
+    return { founder: { no: f.no, since: f.since, ...(line ? { for: line } : {}) } };
   }
 
   // ---- badges (badges.ts, 12/03/2026): kept here so they're only ever raised ----
@@ -3332,6 +3349,25 @@ export class Channel extends DurableObject<Env> {
     } catch { /* (never in a log's way) */ }
   }
 
+  /** PUT /_trips {"trips": [[fight id, …], …]}: the keeper's, from PUT /admin/trips/<channel> (12/03/2026; fights.ts's
+   *  tripsTold): fights sent before trips were, put into trips; answers {"trips": [{id, fights: [id, …]}]}. */
+  async tripsPut(request: Request): Promise<Response> {
+    if (request.method !== "PUT") return new Response(null, { status: 405 });
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    const body = await request.json().catch(() => null);
+    const got = tripsTold(await this.fightList(), body, newFightId);
+    if (!Array.isArray(got) || (got.length === 2 && typeof got[0] === "number")) {
+      const [st, why] = got as unknown as [number, string];
+      return json({ error: why }, st);
+    }
+    const trips = new Map<string, string[]>();
+    for (const f of got as Fight[]) {
+      await this.ctx.storage.put("fight:" + f.id, f);
+      const k = f.trip!.id; trips.set(k, [...(trips.get(k) || []), f.id]);
+    }
+    return json({ trips: [...trips].map(([id, fights]) => ({ id, fights })) });
+  }
+
   /** POST /_badges {"year": true}: index.ts, once a year's posted to the record (counted once in each year it is).
    *  PUT /_badges {"record": n}: the keeper's, from PUT /admin/badges/<channel> (12/03/2026): the encounters a player
    *  recorded before the page began counting them, raised by hand, never lowered; answers {"record": n} as now kept. */
@@ -3367,6 +3403,7 @@ export class Channel extends DurableObject<Env> {
     delete this.meta.pending; // (handed out again later, it's pending only if an invite hands it out)
     delete this.meta.supporter; // (the name's gone: its thanks go with it; index.ts takes it off the keeper's list)
     delete this.meta.researcher; // (and the field researcher's mark, likewise)
+    delete this.meta.founder; // (and its founder's number: the Directory leaves its place empty)
     delete this.meta.tends;
     delete this.meta.edits;
     this.saveMeta(); // (after the deletes, 12/03/2026: they went in memory only, till the next save)
