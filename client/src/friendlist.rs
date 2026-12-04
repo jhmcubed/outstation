@@ -150,7 +150,7 @@ impl FriendList {
 /// A change as the chat says it, as the game says "has logged in.": "<name>'s outstation is transmitting." or
 /// "<name>'s outstation has gone dark."
 pub fn line(c: &(String, bool)) -> String {
-    if c.1 { format!("{}'s outstation is transmitting.", c.0) } else { format!("{}'s outstation has gone dark.", c.0) }
+    if c.1 { format!("{}'s outstation is rolling.", c.0) } else { format!("{}'s outstation has gone dark.", c.0) }
 }
 
 /// Why a name can't be added (the game's own words, near enough), or the name as it's kept.
@@ -203,7 +203,7 @@ mod tests {
         assert!(f.changes(&s).is_empty()); // (the first read tells nothing)
         *f.seen.lock().unwrap() = Some(Ok(HashMap::from([("mossfern".to_string(), seen(false)), ("birchbark".to_string(), seen(true))])));
         assert_eq!(f.changes(&s), vec![("Moss Fern".to_string(), false), ("Birch Bark".to_string(), true)]);
-        assert_eq!(line(&("Birch Bark".to_string(), true)), "Birch Bark's outstation is transmitting.");
+        assert_eq!(line(&("Birch Bark".to_string(), true)), "Birch Bark's outstation is rolling.");
         assert_eq!(line(&("Moss Fern".to_string(), false)), "Moss Fern's outstation has gone dark.");
         assert_eq!(f.state("Birch Bark"), State::Live(seen(true)));
         assert_eq!(f.state("Moss Fern"), State::OffAir);

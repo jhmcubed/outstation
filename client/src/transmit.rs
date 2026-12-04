@@ -174,7 +174,7 @@ fn run(settings: Shared, status: Arc<Mutex<Status>>, paused: Arc<AtomicBool>) {
         // capture, nothing sent, the frames only into the replay buffer for clips
         if (!s.on_air || !s.attached()) && s.taping_dark() {
             if !told_off && s.attached() {
-                log("off air: the stream's ended (go live from the outstation's window)");
+                log("off air: the stream's ended (go live from the trail camera's window)");
                 told_off = true;
             }
             log("dark, the tape rolling: clips only, nothing sent");
@@ -222,8 +222,8 @@ fn run(settings: Shared, status: Arc<Mutex<Status>>, paused: Arc<AtomicBool>) {
             }
         };
         failures = 0;
-        log(&format!("transmitting on {} as {} (the Pause key pauses)", s.relay, s.channel));
-        say(&status, |st| { st.connected = true; st.note = "transmitting".into(); });
+        log(&format!("rolling on {} as {} (the Pause key pauses)", s.relay, s.channel));
+        say(&status, |st| { st.connected = true; st.note = "rolling".into(); });
         let mut ws = Out::Relay(ws);
         let closed = live(&settings, &status, &paused, &mut ws, &mut gpu, &mut gdi);
         ws.close();

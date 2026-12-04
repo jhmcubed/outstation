@@ -228,7 +228,7 @@ pub fn asking_line(players: &[String]) -> Option<String> {
 
 /// What to send them with the code (the words are placeholders, Jace's to change; friends.py's message).
 pub fn message(channel: &str, code: &str) -> String {
-    format!("your station key:\n\n{}\n\nopen {}, paste it, and press transmit. your outstation opens at {}{}\n\
+    format!("your station key:\n\n{}\n\nopen {}, paste it, and press roll. your outstation opens at {}{}\n\
              (keep the key to yourself: it opens your outstation, nothing else)", code, crate::settings::NAME, SITE, channel)
 }
 
@@ -369,7 +369,7 @@ impl Keeper {
         let (note, rows) = (self.note.clone(), self.rows.clone());
         std::thread::spawn(move || {
             *note.lock().unwrap() = match take(&player) {
-                Ok(ch) => format!("{}: stood down · its key refused, its transmission cut off (observers stay, dark)", ch),
+                Ok(ch) => format!("{}: stood down · its key refused, its feed cut off (observers stay, dark)", ch),
                 Err(e) => e,
             };
             if let Ok(l) = listing() { *rows.lock().unwrap() = Some(Ok(l)); }

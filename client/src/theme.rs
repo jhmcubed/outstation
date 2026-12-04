@@ -76,7 +76,7 @@ pub const ROLES: &[(&str, &str, &str)] = &[
     ("dim", "the quiet words", "labels and explanations"),
     ("lime", "the lettering", "titles, values, buttons and what's on"),
     ("teal", "the hover", "whatever the hand is over"),
-    ("pink", "the accent", "transmitting, warnings and what matters"),
+    ("pink", "the accent", "rolling, warnings and what matters"),
     ("cyan", "observers' names", "names in the chat"),
 ];
 

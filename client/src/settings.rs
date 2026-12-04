@@ -345,7 +345,7 @@ pub fn enc(s: &str) -> String {
 }
 
 /// The program's own name, as Windows and the window show it (its files and folders are plain `outstation`).
-pub const NAME: &str = "⊂λ,ｍ⊙ outstation";
+pub const NAME: &str = "⊂λ,ｍ⊙ trail camera";
 
 /// The key's prefix (11/06/2026: the attach code is the station's key now, "outstation1:"); a key from before,
 /// "portal1:", is the same inside and still read.

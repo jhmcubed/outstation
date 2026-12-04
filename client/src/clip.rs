@@ -177,7 +177,7 @@ pub fn write_to(items: &[(Instant, Vec<u8>)], file: &std::path::Path, max_w: Opt
         if &m[4..6] == b"AU" { sounds.push((stamp, m)); } else if m[4] == 0xFF && m[5] == 0xD8 { frames.push((stamp, &m[4..])); }
     }
     if frames.is_empty() {
-        return Err("no frames on the tape (is it on, and is the outstation transmitting?)".into());
+        return Err("no frames on the tape (is it on, and is the trail camera rolling?)".into());
     }
     let base = frames[0].0;
     let mut pics: Vec<(i64, &[u8])> = frames.iter().map(|(s, j)| (rel(*s, base), *j)).collect();
@@ -292,7 +292,7 @@ pub fn still_and_strip(items: &[(Instant, Vec<u8>)], moment: Instant) -> Result<
     use std::time::Duration;
     let frames = frames_of(items);
     if frames.is_empty() {
-        return Err("no frames round the moment (was the outstation transmitting?)".into());
+        return Err("no frames round the moment (was the trail camera rolling?)".into());
     }
     let near = |at: Instant| frames.iter().min_by_key(|(t, _)| if *t > at { *t - at } else { at - *t }).unwrap().1;
     let (srgb, sw, sh) = small(near(moment)).ok_or("the moment's frame wouldn't decode")?;

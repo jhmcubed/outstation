@@ -42,7 +42,7 @@ const TITLE_H: f32 = 30.0;
 const PINGS: [(u8, &str, &str); 3] = [
     (0, "off", "observers' clicks on the picture go nowhere"),
     (1, "the site", "a ring on every observer's page where someone pointed"),
-    (2, "the site + my screen", "on observers' pages, and a ring over your RuneLite too: only on this PC, never in the transmission (unless the picture falls back to the screen)"),
+    (2, "the site + my screen", "on observers' pages, and a ring over your RuneLite too: only on this PC, never in the feed (unless the picture falls back to the screen)"),
 ];
 const EDGE: f32 = 6.0;
 const CURSOR_SWITCH: &str = "my cursor in the picture";
@@ -491,7 +491,7 @@ impl App {
                 Ok(mut st) => { st.refresh(true); (Some(st), None) }
                 Err(e) => (None, Some(format!("the field station's file wouldn't read: {}", e))),
             },
-            None => (None, Some("no launcher.json found up from here (--station <file>): the outstation alone".to_string())),
+            None => (None, Some("no launcher.json found up from here (--station <file>): the trail camera alone".to_string())),
         };
         #[cfg(feature = "station")]
         let (tray, tray_items, station_tray) = make_tray(&settings.get(), station.as_ref());
@@ -554,7 +554,7 @@ impl App {
             std::thread::spawn(move || if let Err(e) = crate::shortcut::make(&p) { crate::transmit::log(&format!("the Start menu's shortcut: {}", e)); });
         }
         if let Some(what) = crate::crash::last_time() {
-            app.note(format!("the outstation stopped unexpectedly last time ({}). \"report an anomaly\" (at the foot of the window) sends what happened to the listening post", what));
+            app.note(format!("the trail camera stopped unexpectedly last time ({}). \"report an anomaly\" (at the foot of the window) sends what happened to the listening post", what));
         }
         if !s.attached() {
             if let Some(code) = win::paste_text().filter(|c| crate::settings::is_key(c)) {
@@ -751,12 +751,12 @@ impl App {
         // so a transmission waiting on the relay can be called off too; it had gone live by itself when the relay came)
         if s.on_air {
             let _ = self.settings.update(|s| s.on_air = false);
-            self.note(if self.up && self.live { "the transmission's ended: Outside shows the outstation dark" } else { "not transmitting after all" });
+            self.note(if self.up && self.live { "the feed's ended: Outside shows your outstation dark" } else { "not rolling after all" });
         } else if !s.attached() {
             self.note("attach a station key first");
         } else {
             if let Err(e) = self.settings.update(|s| s.on_air = true) {
-                self.note(format!("couldn't transmit: {}", e));
+                self.note(format!("couldn't roll: {}", e));
             }
             self.started = Instant::now();
         }
@@ -774,21 +774,21 @@ impl App {
                    else { ("clips only · the tape starts when RuneLite's open".into(), GREY()) };
         }
         if !self.up {
-            return if self.started.elapsed().as_secs() < 8 { ("starting the outstation…".into(), GREY()) }
+            return if self.started.elapsed().as_secs() < 8 { ("starting the trail camera…".into(), GREY()) }
                    else { ("the relay isn't answering (it keeps trying)".into(), GREY()) };
         }
         if !s.on_air && tx.taping {
             ("dark · the tape's rolling: clips save themselves, nothing's sent".into(), GREY())
         } else if !s.on_air {
-            ("dark · the transmission's ended".into(), GREY())
+            ("dark · the feed's ended".into(), GREY())
         } else if self.live && self.open {
-            (format!("transmitting · {} observing", self.viewers), PINK())
+            (format!("rolling · {} observing", self.viewers), PINK())
         } else if self.live && self.static_on {
             (format!("static · observers see \"signal obscured\", the sound going on (the static key) · {} observing", self.viewers), TEAL())
         } else if self.live {
             (format!("no signal · RuneLite minimised or closed · {} observing", self.viewers), TEAL())
         } else {
-            ("starting to transmit: looking for RuneLite…".into(), GREY())
+            ("starting to roll: looking for RuneLite…".into(), GREY())
         }
     }
 
@@ -890,7 +890,7 @@ impl App {
         }
         let Some(items) = &self.tray_items else { return };
         let s = self.settings.get();
-        items.live.set_text(if s.on_air { "go dark" } else { "transmit" });
+        items.live.set_text(if s.on_air { "go dark" } else { "roll" });
         items.live.set_enabled(s.attached() && !s.clips_mode());
         for (m, i) in &items.modes {
             i.set_checked(*m == sound::mode_of(&s.sound));
@@ -898,11 +898,11 @@ impl App {
         if let Some(t) = &self.tray {
             #[cfg(feature = "station")]
             let _ = t.set_tooltip(Some(match &self.station {
-                Some(st) => format!("⊂λ,ｍ⊙ field station\nthe outstation · {}\n{}", self.status_line().0, st.tooltip()),
-                None => format!("the outstation · {}", self.status_line().0),
+                Some(st) => format!("⊂λ,ｍ⊙ field station\nthe trail camera · {}\n{}", self.status_line().0, st.tooltip()),
+                None => format!("the trail camera · {}", self.status_line().0),
             }));
             #[cfg(not(feature = "station"))]
-            let _ = t.set_tooltip(Some(format!("the outstation · {}", self.status_line().0)));
+            let _ = t.set_tooltip(Some(format!("the trail camera · {}", self.status_line().0)));
         }
     }
 }
@@ -937,8 +937,8 @@ type SoundItems = Vec<(String, tray_icon::menu::CheckMenuItem)>;
 /// the portal's own part of the tray's menu: open it, go live, the sound
 fn tray_menu(_s: &Settings) -> (tray_icon::menu::Menu, tray_icon::menu::MenuItem, tray_icon::menu::MenuItem, SoundItems, &'static str) {
     use tray_icon::menu::{CheckMenuItem, Menu, MenuItem, Submenu};
-    let open = MenuItem::new("open the outstation", true, None);
-    let live = MenuItem::new("transmit", true, None);
+    let open = MenuItem::new("open the trail camera", true, None);
+    let live = MenuItem::new("roll", true, None);
     let modes: Vec<(String, CheckMenuItem)> =
         LABELS.iter().map(|(m, l)| (m.to_string(), CheckMenuItem::new(*l, true, false, None))).collect();
     let snd = Submenu::new("sound", true);
@@ -954,7 +954,7 @@ fn tray_finish(menu: tray_icon::menu::Menu, open: tray_icon::menu::MenuItem, liv
                quit: tray_icon::menu::MenuItem) -> (Option<tray_icon::TrayIcon>, Option<TrayItems>) {
     let (rgba, w, h) = tray_frame(None, false);
     let icon = tray_icon::Icon::from_rgba(rgba, w, h).ok();
-    let mut b = tray_icon::TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("the outstation");
+    let mut b = tray_icon::TrayIconBuilder::new().with_menu(Box::new(menu)).with_tooltip("the trail camera");
     if let Some(i) = icon {
         b = b.with_icon(i);
     }
@@ -1036,7 +1036,7 @@ fn friends_drawer(app: &mut App, ui: &mut egui::Ui) {
             }
             let has = app.keeper.has_token();
             if button(ui, if has { "a new token" } else { "make a token" }, true, None)
-                .on_hover_text(tip("a new admin token, kept in Documents\\ghillie portal\\admin.json and copied: Cloudflare needs the same one (in the outstation repository's relay folder: npx wrangler secret put ADMIN_TOKEN, and paste it). A new one stops the old one working once Cloudflare has it.")).clicked() {
+                .on_hover_text(tip("a new admin token, kept in Documents\\ghillie portal\\admin.json and copied: Cloudflare needs the same one (in the trail camera repository's relay folder: npx wrangler secret put ADMIN_TOKEN, and paste it). A new one stops the old one working once Cloudflare has it.")).clicked() {
                 match app.keeper.make_token() {
                     Ok(t) => { win::copy_text(&t); app.note("a new admin token is on the clipboard: give Cloudflare the same one (npx wrangler secret put ADMIN_TOKEN)"); }
                     Err(e) => app.note(e),
@@ -1158,7 +1158,7 @@ fn friends_drawer(app: &mut App, ui: &mut egui::Ui) {
     // asked first
     if let Some((taking, ch)) = app.keeper.confirm.clone() {
         ui.add_space(6.0);
-        let words = if taking { format!("stand {} down? its key is refused and its transmission cut off (observers stay, dark)", ch) }
+        let words = if taking { format!("stand {} down? its key is refused and its feed cut off (observers stay, dark)", ch) }
                     else { format!("{} has a key already: re-keying makes a new one, and their old key stops working", ch) };
         ui.label(wrapped(&words, 14.0, PINK(), ui.available_width()));
         ui.horizontal(|ui| {
@@ -1184,11 +1184,11 @@ fn friends_drawer(app: &mut App, ui: &mut egui::Ui) {
         Some(Ok(rows)) if rows.is_empty() => { ui.label(rich("none yet", 14.0, GREY())); }
         Some(Ok(rows)) => {
             let total: u64 = rows.iter().map(|r| r.live_s).sum();
-            ui.label(rich(&format!("this month: {} transmitting in all", hours(total)), 14.0, GREY()))
-                .on_hover_text(tip("every channel's time transmitting since the 1st (UTC), as the relay counts it: Cloudflare's bill follows it (claude/outstation.md, \"Hosting, checked again\")"));
+            ui.label(rich(&format!("this month: {} rolling in all", hours(total)), 14.0, GREY()))
+                .on_hover_text(tip("every channel's time rolling since the 1st (UTC), as the relay counts it: Cloudflare's bill follows it (claude/outstation.md, \"Hosting, checked again\")"));
             for r in rows {
                 ui.horizontal(|ui| {
-                    let words = if r.live { format!("{} · transmitting · {} observing", r.channel, r.viewers) } else { format!("{} · dark", r.channel) };
+                    let words = if r.live { format!("{} · rolling · {} observing", r.channel, r.viewers) } else { format!("{} · dark", r.channel) };
                     ui.label(rich(&words, 14.0, if r.live { PINK() } else { TEXT() }));
                     if !r.title.is_empty() { ui.label(rich(&r.title, 14.0, GREY())); }
                     if !r.client.is_empty() { ui.label(rich(&format!("v{}", r.client), 13.0, QUIET())); }
@@ -1539,11 +1539,11 @@ impl SettingsPanel {
                 Err(why) => self.status = (format!("no sample: {}. The numbers below wait for one (open RuneLite, then take a new sample).", why), QUIET()),
             }
         }
-        ui.label(rich("the transmission's settings", 16.0, LIME()));
+        ui.label(rich("the feed's settings", 16.0, LIME()));
         if self.values() != self.saved {
             ui.label(rich("not saved", 14.0, PINK()));
         } else {
-            ui.label(rich("what the outstation sends, and what it costs", 16.0, QUIET()));
+            ui.label(rich("what the trail camera sends, and what it costs", 16.0, QUIET()));
         }
         ui.add_space(8.0);
         bar(ui, "frames a second", "a second", 1, 60, 1, &mut self.fps, "how many pictures a second observers get: more is smoother, and each one costs upload (on your own relay, for every observer)");
@@ -1579,13 +1579,13 @@ impl SettingsPanel {
                     // (on Cloudflare the relay sends each viewer their copy: this PC sends one, however many watch)
                     let ceiling = capture::SHARED_CEILING_MBIT;
                     let over = if mbit > ceiling {
-                        format!("\npast the shared relay's ceiling of {:.0} Mbit/s for one transmission: about {:.0} a second would go. a lower width or quality keeps them all",
+                        format!("\npast the shared relay's ceiling of {:.0} Mbit/s for one feed: about {:.0} a second would go. a lower width or quality keeps them all",
                                 ceiling, (self.fps as f64 * ceiling / mbit).floor().max(1.0))
                     } else { String::new() };
                     format!("{} × {}, about {:.1} KB a frame{}\n{} a second: about {:.0} KB/s, {:.1} Mbit/s up from this PC, once, however many observe: the relay server sends each of your observers their own copy{}",
                             w, h, kb, capped, self.fps, kb * self.fps as f64, mbit, over)
                 } else {
-                    format!("{} × {}, about {:.1} KB a frame{}\n{} a second: about {:.0} KB/s, {:.1} Mbit/s up for each observer: this outstation is on a relay of its own ({}), which sends every copy from this PC's upload\n{} observing at most: about {:.1} Mbit/s up in all (on Cloudflare's relay it would be {:.1}, once)",
+                    format!("{} × {}, about {:.1} KB a frame{}\n{} a second: about {:.0} KB/s, {:.1} Mbit/s up for each observer: this trail camera is on a relay of its own ({}), which sends every copy from this PC's upload\n{} observing at most: about {:.1} Mbit/s up in all (on Cloudflare's relay it would be {:.1}, once)",
                             w, h, kb, capped, self.fps, kb * self.fps as f64, mbit, settings.get().relay, self.viewers, mbit * self.viewers as f64, mbit)
                 };
             }
@@ -1625,7 +1625,7 @@ impl SettingsPanel {
         let s = settings.get();
         let mut replay = s.replay_seconds.min(30);
         let top = ui.cursor().top();
-        let changed = bar(ui, "the tape", "s kept", 0, 30, 1, &mut replay, "the last few seconds of what the outstation sent, always rolling, kept in memory only, so the clip key can save them. 0 keeps nothing.");
+        let changed = bar(ui, "the tape", "s kept", 0, 30, 1, &mut replay, "the last few seconds of what the trail camera sent, always rolling, kept in memory only, so the clip key can save them. 0 keeps nothing.");
         if self.find_replay {
             self.find_replay = false;
             let r = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top());
@@ -1636,7 +1636,7 @@ impl SettingsPanel {
             let _ = settings.update(|x| x.replay_seconds = replay);
             self.status = (if replay == 0 { "the tape: off".into() } else { format!("the tape: the last {} s, always rolling (the clip key, or \"clip\", saves them)", replay) }, LIME());
         }
-        ui.label(rich("hotkeys", 16.0, LIME())).on_hover_text(tip("keys that work wherever you are, RuneLite included. The outstation is told of these keys only (Windows' RegisterHotKey), never anything else you type."));
+        ui.label(rich("hotkeys", 16.0, LIME())).on_hover_text(tip("keys that work wherever you are, RuneLite included. The trail camera is told of these keys only (Windows' RegisterHotKey), never anything else you type."));
         const HOTKEYS: [(&str, &str); 4] = [("static key", "shows observers static, the sound going on"),
                                             ("sound key", "the sound: off, the game, game + desktop"),
                                             ("clip key", "saves the tape as a clip"),
@@ -1869,21 +1869,21 @@ fn more(ui: &mut egui::Ui, settings: &Shared) {
             .on_hover_text(tip("when RuneLite's window comes back black both other ways, send nothing, rather than that part of the screen (which shows whatever's over RuneLite: a browser, Discord, a notification)"));
         tick(ui, &mut s.check_updates, rich("look for a newer version on GitHub when this opens", 16.0, GREY()))
             .on_hover_text(tip("once, as it opens: asks GitHub's public page of releases for the newest version's number, and says so in the chat if there's a newer one. Nothing of yours is sent (GitHub sees what any web visit shows: your IP address). It never downloads or installs anything."));
-        tick(ui, &mut s.auto_live, rich("transmit by itself whenever RuneLite opens", 16.0, GREY()))
-            .on_hover_text(tip("when RuneLite opens (or is already open as the outstation starts), the outstation transmits by itself; ticked with RuneLite open, within a second. If you press go dark while RuneLite's open, the outstation stays dark: it only transmits again the next time RuneLite opens."));
+        tick(ui, &mut s.auto_live, rich("roll by itself whenever RuneLite opens", 16.0, GREY()))
+            .on_hover_text(tip("when RuneLite opens (or is already open as the trail camera starts), the trail camera rolls by itself; ticked with RuneLite open, within a second. If you press go dark while RuneLite's open, the trail camera stays dark: it only rolls again the next time RuneLite opens."));
         ui.add_enabled_ui(s.auto_live, |ui| {
             tick(ui, &mut s.auto_end, rich("…and go dark when RuneLite closes", 16.0, GREY()))
-                .on_hover_text(tip("RuneLite gone for 30 s (time for it to restart after an update) and the outstation goes dark, so a forgotten one doesn't keep transmitting"));
+                .on_hover_text(tip("RuneLite gone for 30 s (time for it to restart after an update) and the trail camera goes dark, so a forgotten one doesn't keep rolling"));
         });
-        if button(ui, "the first-time setup again", true, None).on_hover_text(tip("the Outside plugin and your station key for it, the clips, Dink, Discord, the Start menu: the steps a new outstation goes through, again")).clicked() {
+        if button(ui, "the first-time setup again", true, None).on_hover_text(tip("the Outside plugin and your station key for it, the clips, Dink, Discord, the Start menu: the steps a new trail camera goes through, again")).clicked() {
             s.setup_step = Some(0);
         }
         tick(ui, &mut s.ready_check, rich("the station check above the title, while dark", 16.0, GREY()))
             .on_hover_text(tip("RuneLite open, logged in, the relay answering, Dink heard and the sound's mode, each ticked or not"));
-        tick(ui, &mut s.minimize_to_tray, rich("minimising puts it in the tray (the transmission goes on)", 16.0, GREY()))
+        tick(ui, &mut s.minimize_to_tray, rich("minimising puts it in the tray (the feed goes on)", 16.0, GREY()))
             .on_hover_text(tip("the window goes to the ✼ by the clock; a click on it brings the window back"));
         tick(ui, &mut s.only_logged_in, rich("nothing while logged out (needs RuneLite's \"username in title\")", 16.0, GREY()))
-            .on_hover_text(tip("the picture stops at the login screen (your username never shows): RuneLite has to put it in its title for the outstation to tell"));
+            .on_hover_text(tip("the picture stops at the login screen (your username never shows): RuneLite has to put it in its title for the trail camera to tell"));
         tick(ui, &mut s.sound_with_picture, rich("the sound stops with the picture", 16.0, GREY()))
             .on_hover_text(tip("while RuneLite's minimised, closed, or logged out (with \"nothing while logged out\" on), no sound goes either, nor onto the tape. Static still keeps the sound going, as it always has."));
         ui.horizontal(|ui| {
@@ -1902,7 +1902,7 @@ fn more(ui: &mut egui::Ui, settings: &Shared) {
             ui.add(egui::DragValue::new(&mut s.upload_mbit).range(1.0..=10000.0).suffix(" Mbit/s"));
         });
         ui.horizontal(|ui| {
-            ui.label(rich("RuneLite's title starts:", 16.0, GREY())).on_hover_text(tip("the outstation finds RuneLite's window by its title: change it only if yours is renamed"));
+            ui.label(rich("RuneLite's title starts:", 16.0, GREY())).on_hover_text(tip("the trail camera finds RuneLite's window by its title: change it only if yours is renamed"));
             field(ui, &mut s.title, 140.0, "RuneLite", false);
         });
         ui.add_space(6.0);
@@ -1913,7 +1913,7 @@ fn more(ui: &mut egui::Ui, settings: &Shared) {
         });
         // (who sees the page: the Outside plugin's, read from the relay; 11/17/2026, whosees.rs)
         ui.label(rich(&format!("who sees it: {}", if s.code.is_empty() { "anyone with your Outside page" } else { "friends only (with your friends' link)" }), 16.0, GREY()))
-            .on_hover_text(tip("set in the Outside plugin's side tab in RuneLite (\"Who sees it\": make it friends only, or open it to anyone); the outstation reads it from the relay"));
+            .on_hover_text(tip("set in the Outside plugin's side tab in RuneLite (\"Who sees it\": make it friends only, or open it to anyone); the trail camera reads it from the relay"));
         ui.label(rich(&format!("relay {} · channel {}", s.relay, s.channel), 14.0, QUIET()));
         // (for the Outside plugin's settings, 11/07/2026: the key it attached with, made again)
         if s.attached() {
@@ -1940,7 +1940,7 @@ fn more(ui: &mut egui::Ui, settings: &Shared) {
         if old_key.is_some() || old_dir.is_dir() {
             ui.add_space(8.0);
             ui.label(rich("your old year record", 16.0, GREY()))
-                .on_hover_text(tip("the year this outstation kept before v0.2.0. The Outside plugin keeps your year now; this is what's left of the old one, on this PC and (if you kept a copy) on the relay."));
+                .on_hover_text(tip("the year this trail camera kept before v0.2.0. The Outside plugin keeps your year now; this is what's left of the old one, on this PC and (if you kept a copy) on the relay."));
             ui.horizontal_wrapped(|ui| {
                 if let Some(k) = &old_key {
                     if button(ui, "open it ▸", true, None).on_hover_text(tip("the relay's encrypted copy, on Outside.wiki, its key in the address's fragment (after #), which your browser never sends to any server")).clicked() {
@@ -2022,7 +2022,7 @@ fn more(ui: &mut egui::Ui, settings: &Shared) {
                 *LOG_COPIED.lock().unwrap() = Some(Instant::now());
             }
             let copied = LOG_COPIED.lock().unwrap().is_some_and(|t| t.elapsed() < Duration::from_secs(5));
-            ui.label(rich(if copied { "on the clipboard (keys and codes taken out)" } else { "what the outstation did, for a bug report" }, 14.0, if copied { TEAL() } else { QUIET() }));
+            ui.label(rich(if copied { "on the clipboard (keys and codes taken out)" } else { "what the trail camera did, for a bug report" }, 14.0, if copied { TEAL() } else { QUIET() }));
         });
         ui.label(wrapped(&format!("the station log: {}", settings.path.with_file_name("outstation.log").display()), 13.0, QUIET(), ui.available_width()));
         ui.add_space(8.0);
@@ -2081,7 +2081,7 @@ fn invites_ui(app: &mut App, ui: &mut egui::Ui) {
             ui.label(wrapped(&code, 13.0, TEXT(), w));
             ui.horizontal(|ui| {
                 if button(ui, "copy the invite", true, None)
-                    .on_hover_text(tip("a link to the outstation's page carrying the key and that it's from you (their commission card shows \"through\" your channel, and the download), the official download named, and the key on its own")).clicked() {
+                    .on_hover_text(tip("a link to the trail camera's page carrying the key and that it's from you (their commission card shows \"through\" your channel, and the download), the official download named, and the key on its own")).clicked() {
                     let by = app.settings.get().channel;
                     win::copy_text(&crate::invites::message(&code, &by));
                     app.note(format!("{}'s invite is on the clipboard", ch));
@@ -2114,7 +2114,7 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
     });
     ui.add_space(6.0);
     if s.friends.is_empty() {
-        ui.label(wrapped("no friends yet. add friend puts a player here, and whether their outstation is transmitting.", 14.0, GREY(), ui.available_width()));
+        ui.label(wrapped("no friends yet. add friend puts a player here, and whether their outstation is rolling.", 14.0, GREY(), ui.available_width()));
     }
     let mut delete: Option<String> = None;
     let mut message: Option<(String, String)> = None;
@@ -2145,7 +2145,7 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
         let st = app.friendlist.state(name);
         let (words, colour, about) = match &st {
             State::Live(x) => {
-                let w = if x.static_on { "Transmitting · static".to_string() } else if !x.open { "Transmitting · no signal".to_string() } else { format!("Transmitting · {}", x.viewers) };
+                let w = if x.static_on { "Rolling · static".to_string() } else if !x.open { "Rolling · no signal".to_string() } else { format!("Rolling · {}", x.viewers) };
                 let t = if x.title.is_empty() { String::new() } else { format!("“{}”\n", x.title) };
                 (w, LIME(), format!("{}{} observing · click: their outstation on their Outside page", t, x.viewers))
             }
@@ -2179,7 +2179,7 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
             });
             if r.clicked() && !win::open_page(&url) { app.note(format!("couldn't open {}", url)); }
             r.context_menu(|ui| {
-                if ui.button(format!("message {}", name)).on_hover_text(tip("station to station: a message to their outstation's window (not their transmission): it opens a tab of its own over your chat")).clicked() {
+                if ui.button(format!("message {}", name)).on_hover_text(tip("station to station: a message to their outstation's window (not their feed): it opens a tab of its own over your chat")).clicked() {
                     message = Some((ch.clone(), name.clone()));
                     ui.close();
                 }
@@ -2254,12 +2254,12 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
     ui.label(wrapped("a name's state comes from the relay's open outstations, read every 20 s while this is open and every minute otherwise. right-click a name to message them or delete them.", 13.0, QUIET(), ui.available_width()));
     ui.add_space(10.0);
     let mut tell = s.friends_tell;
-    if tick(ui, &mut tell, rich("say in the chat when a friend starts transmitting or goes dark", 14.0, GREY())).changed() {
+    if tick(ui, &mut tell, rich("say in the chat when a friend starts rolling or goes dark", 14.0, GREY())).changed() {
         let _ = app.settings.update(|x| x.friends_tell = tell);
     }
     let mut toast = s.friends_toast;
     let can = crate::shortcut::exists();
-    if tick(ui, &mut toast, rich("and a Windows notification when one starts transmitting", 14.0, GREY()))
+    if tick(ui, &mut toast, rich("and a Windows notification when one starts rolling", 14.0, GREY()))
         .on_hover_text(tip("Windows' own, in the corner and then the notification centre; a click on it opens their outstation")).changed() {
         let _ = app.settings.update(|x| x.friends_toast = toast);
     }
@@ -2267,7 +2267,7 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
         ui.label(wrapped("(Windows shows a program's notifications only when it's in the Start menu: settings, then more, then \"put it in the Start menu\")", 13.0, QUIET(), ui.available_width()));
     }
     let all = ui.add(egui::Label::new(rich("every open outstation ↗", 14.0, TEAL())).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand)
-        .on_hover_text(tip("ghillie.wiki/portals: everyone's open outstations, transmitting ones first"));
+        .on_hover_text(tip("ghillie.wiki/portals: everyone's open outstations, rolling ones first"));
     if all.clicked() { win::open_page("https://ghillie.wiki/portals"); }
     // the invites under a line of their own, so the friends list's notes above are plainly the list's (11/07/2026)
     if s.attached() {
@@ -2287,11 +2287,11 @@ fn dink_drawer(app: &mut App, ui: &mut egui::Ui) {
     let w = ui.available_width();
     ui.label(rich("Dink: clips by themselves", 16.0, LIME()));
     forward_note_ui(ui, &mut s);
-    ui.label(wrapped("Dink (a RuneLite plugin) tells the outstation when something big happens, so a clip saves itself.", 14.0, GREY(), w));
+    ui.label(wrapped("Dink (a RuneLite plugin) tells the trail camera when something big happens, so a clip saves itself.", 14.0, GREY(), w));
     // (the Dink trim, 11/17/2026: field reports go from Dink to the page directly, through the Outside plugin's address)
-    ui.label(wrapped("your field reports (levels, kills, drops, pets…) go to your Outside page from Dink directly: in RuneLite, the Outside plugin's side tab, \"Copy my address for Dink\", on a line of its own in Dink. The outstation doesn't pass them on.", 14.0, QUIET(), w));
+    ui.label(wrapped("your field reports (levels, kills, drops, pets…) go to your Outside page from Dink directly: in RuneLite, the Outside plugin's side tab, \"Copy my address for Dink\", on a line of its own in Dink. The trail camera doesn't pass them on.", 14.0, QUIET(), w));
     ui.add_space(8.0);
-    ui.label(rich("point Dink at the outstation too", 16.0, LIME()));
+    ui.label(rich("point Dink at the trail camera too", 16.0, LIME()));
     dink_address_ui(app, ui, &mut s, &st);
     ui.add_space(10.0);
     auto_clips_ui(app, ui, &mut s, false);
@@ -2308,7 +2308,7 @@ fn auto_clips_ui(app: &mut App, ui: &mut egui::Ui, s: &mut crate::settings::Sett
     ui.horizontal_wrapped(|ui| {
         let colour = if s.dink.auto_clip { TEXT() } else { GREY() };
         tick(ui, &mut s.dink.auto_clip, rich("save a clip when something big comes: a pet, a new collection log slot, a 99, or a drop worth", 16.0, colour))
-            .on_hover_text(tip("Dink's post comes, and a few seconds later the tape is saved as a clip named for it (\"clip … pet vorki.mp4\"), into the clips folder. While transmitting, or while dark with \"and while dark too\" on (the tape rolls then too, sent nowhere)."));
+            .on_hover_text(tip("Dink's post comes, and a few seconds later the tape is saved as a clip named for it (\"clip … pet vorki.mp4\"), into the clips folder. While rolling, or while dark with \"and while dark too\" on (the tape rolls then too, sent nowhere)."));
         ui.add(egui::DragValue::new(&mut s.dink.clip_gp).range(0..=2_147_483_647u64).speed(10000.0).suffix(" gp"));
         ui.label(rich("or more", 16.0, GREY()));
     });
@@ -2340,7 +2340,7 @@ fn auto_clips_ui(app: &mut App, ui: &mut egui::Ui, s: &mut crate::settings::Sett
     // station check sends people here for it; 11/17/2026)
     let colour = if s.tape_dark { TEXT() } else { GREY() };
     tick(ui, &mut s.tape_dark, rich("and while dark too (the tape keeps rolling, nothing's sent)", 16.0, colour))
-        .on_hover_text(tip("dark but recording: while you're not transmitting, the outstation still keeps the tape (the same capture, sent nowhere), so a pet or a big drop still saves its clip, and the clip key still has the last seconds, to this PC and Discord (never to your Outside page while dark). It uses a little of the PC while RuneLite's open, as transmitting does."));
+        .on_hover_text(tip("dark but recording: while you're not rolling, the trail camera still keeps the tape (the same capture, sent nowhere), so a pet or a big drop still saves its clip, and the clip key still has the last seconds, to this PC and Discord (never to your Outside page while dark). It uses a little of the PC while RuneLite's open, as rolling does."));
     // (11/10/2026, Jace: the list of what's on the page was here, "kind of hidden away and not very accessible": it's
     // the clips drawer's now, and this one line goes there)
     if !in_clips {
@@ -2375,7 +2375,7 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
     let step = step.min(steps - 1);
     let w = ui.available_width();
     ui.add_space(16.0);
-    ui.label(RichText::new("⊂λ,ｍ⊙ ✼ the outstation").font(title_font(24.0)).color(LIME()));
+    ui.label(RichText::new("⊂λ,ｍ⊙ ✼ the trail camera").font(title_font(24.0)).color(LIME()));
     ui.label(rich(&format!("first-time setup · {} of {}", step + 1, steps), 14.0, QUIET()));
     ui.add_space(10.0);
     let mut next: Option<Option<u8>> = None; // (Some(None): finished)
@@ -2391,11 +2391,11 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
             }
             ui.add_space(8.0);
             ui.label(wrapped(if s.clips_mode() { "clips only: the clips themselves, Dink, Discord, then the Start menu. Each can be skipped, and each is there again later (clips ▸, dink ▸ and settings ▸)." }
-                             else { "a few things before your first transmission: the Outside plugin, the clips, Dink, Discord for clips, and the Start menu. Each can be skipped, and each is there again later (clips ▸, dink ▸ and settings ▸)." }, 16.0, GREY(), w));
+                             else { "a few things before your first feed: the Outside plugin, the clips, Dink, Discord for clips, and the Start menu. Each can be skipped, and each is there again later (clips ▸, dink ▸ and settings ▸)." }, 16.0, GREY(), w));
         }
         Part::Plugin => {
             ui.label(rich("the Outside plugin", 18.0, LIME()));
-            ui.label(wrapped("the Outside plugin for RuneLite puts what you wear and carry, your stats, quests, bank and more on your Outside page, beside your transmission, each time you press Update my page in its side tab and once an hour while you play. In RuneLite: the Plugin Hub ▸ search \"Outside\" ▸ install. Skip this if you don't want it.", 14.0, GREY(), w));
+            ui.label(wrapped("the Outside plugin for RuneLite puts what you wear and carry, your stats, quests, bank and more on your Outside page, beside your feed, each time you press Update my page in its side tab and once an hour while you play. In RuneLite: the Plugin Hub ▸ search \"Outside\" ▸ install. Skip this if you don't want it.", 14.0, GREY(), w));
             ui.add_space(6.0);
             ui.label(rich("give it this outstation's key", 16.0, LIME()));
             ui.label(wrapped("so it puts them on this outstation's page, not a page of its own: copy the key, then in RuneLite the Outside plugin's settings ▸ Advanced ▸ Station key, paste it. Its side tab then shows this page. (Don't press Make my Outside page there: this outstation's page is already yours.)", 14.0, GREY(), w));
@@ -2408,12 +2408,12 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
                 flash_show(ui, "setup key");
             });
             ui.add_space(6.0);
-            ui.label(wrapped("who sees your page is set there too: its side tab ▸ Page ▸ Who sees it (anyone, or friends only). The outstation follows it.", 14.0, QUIET(), w));
+            ui.label(wrapped("who sees your page is set there too: its side tab ▸ Page ▸ Who sees it (anyone, or friends only). The trail camera follows it.", 14.0, QUIET(), w));
         }
         Part::Clips => {
             ui.label(rich("clips", 18.0, LIME()));
-            ui.label(wrapped(if s.clips_mode() { "the outstation keeps a tape: the last few seconds of RuneLite, always rolling, kept in memory and sent nowhere. The clip key (Insert) saves what just happened as a video, and with Dink (the next step) one saves itself when something big comes: a pet, a new collection log slot, a 99 or a big drop." }
-                             else { "while you're transmitting, the outstation can keep a tape: the last few seconds of what it's sent, always rolling. The clip key (Insert) saves what just happened as a video, and with Dink (the next step) one saves itself when something big comes: a pet, a new collection log slot, a 99 or a big drop." }, 14.0, GREY(), w));
+            ui.label(wrapped(if s.clips_mode() { "the trail camera keeps a tape: the last few seconds of RuneLite, always rolling, kept in memory and sent nowhere. The clip key (Insert) saves what just happened as a video, and with Dink (the next step) one saves itself when something big comes: a pet, a new collection log slot, a 99 or a big drop." }
+                             else { "while you're rolling, the trail camera can keep a tape: the last few seconds of what it's sent, always rolling. The clip key (Insert) saves what just happened as a video, and with Dink (the next step) one saves itself when something big comes: a pet, a new collection log slot, a 99 or a big drop." }, 14.0, GREY(), w));
             let mut replay = s.replay_seconds.min(30);
             if bar(ui, "the tape", "s kept", 0, 30, 1, &mut replay, "how many of the last seconds the tape holds, always rolling, for a clip of what just happened (in memory only). 0 holds nothing.") {
                 s.replay_seconds = replay;
@@ -2429,8 +2429,8 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
                 if !s.clips_mode() {
                     ui.add_space(6.0);
                     let colour = if s.tape_dark { TEXT() } else { GREY() };
-                    tick(ui, &mut s.tape_dark, rich("keep recording while dark (not transmitting)", 16.0, colour))
-                        .on_hover_text(tip("the tape keeps rolling between transmissions, sent nowhere, so a pet or a big drop still saves its clip and posts it to Discord. Never to your Outside page while dark."));
+                    tick(ui, &mut s.tape_dark, rich("keep recording while dark (not rolling)", 16.0, colour))
+                        .on_hover_text(tip("the tape keeps rolling between feeds, sent nowhere, so a pet or a big drop still saves its clip and posts it to Discord. Never to your Outside page while dark."));
                     ui.label(wrapped("clips still save and post to Discord when you're not live; nothing is sent anywhere else.", 14.0, QUIET(), w));
                 }
             }
@@ -2442,16 +2442,16 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
         Part::Dink => {
             ui.label(rich("Dink", 18.0, LIME()));
             forward_note_ui(ui, &mut s);
-            ui.label(wrapped("Dink (a RuneLite plugin, on the Plugin Hub) tells the outstation when something big happens, so it knows when to save a clip. Without Dink, the clip key (Insert) still saves the last seconds.", 14.0, GREY(), w));
+            ui.label(wrapped("Dink (a RuneLite plugin, on the Plugin Hub) tells the trail camera when something big happens, so it knows when to save a clip. Without Dink, the clip key (Insert) still saves the last seconds.", 14.0, GREY(), w));
             if !selfsave {
-                ui.label(wrapped("clips that save themselves are off (the step before), so the outstation doesn't need Dink: skip this, or turn them on there.", 14.0, PINK(), w));
+                ui.label(wrapped("clips that save themselves are off (the step before), so the trail camera doesn't need Dink: skip this, or turn them on there.", 14.0, PINK(), w));
             }
             ui.add_space(6.0);
-            ui.label(rich("point Dink at the outstation", 16.0, LIME()));
+            ui.label(rich("point Dink at the trail camera", 16.0, LIME()));
             dink_address_ui(app, ui, &mut s, &st);
             if !s.clips_mode() {
                 ui.add_space(6.0);
-                ui.label(wrapped("your field reports (levels, kills, drops, pets…) go to your Outside page from Dink directly, not through the outstation: in RuneLite, the Outside plugin's side tab ▸ Page ▸ Copy my address for Dink, and that on a line of its own in Dink's Primary Webhook URLs too.", 14.0, QUIET(), w));
+                ui.label(wrapped("your field reports (levels, kills, drops, pets…) go to your Outside page from Dink directly, not through the trail camera: in RuneLite, the Outside plugin's side tab ▸ Page ▸ Copy my address for Dink, and that on a line of its own in Dink's Primary Webhook URLs too.", 14.0, QUIET(), w));
             }
         }
         Part::Discord => {
@@ -2470,14 +2470,14 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
             ui.label(rich("done", 18.0, LIME()));
             // (11/06/2026, Jace: the box and the line under it read as one, as if ticking it went live)
             let clips = s.clips_mode();
-            if !clips { tick(ui, &mut s.auto_live, rich("transmit by itself whenever RuneLite opens", 16.0, GREY()))
-                .on_hover_text(tip("from now on, opening RuneLite starts your transmission. If you press go dark while RuneLite's open, the outstation stays dark: it only transmits again the next time RuneLite opens."));
+            if !clips { tick(ui, &mut s.auto_live, rich("roll by itself whenever RuneLite opens", 16.0, GREY()))
+                .on_hover_text(tip("from now on, opening RuneLite starts your feed. If you press go dark while RuneLite's open, the trail camera stays dark: it only rolls again the next time RuneLite opens."));
             if s.auto_live {
-                ui.label(wrapped("RuneLite open now? Then finishing the setup starts transmitting straight away.", 14.0, PINK(), w));
+                ui.label(wrapped("RuneLite open now? Then finishing the setup starts rolling straight away.", 14.0, PINK(), w));
             } }
             if s.start_menu.is_none() {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(rich("put the outstation in your Start menu?", 16.0, GREY()));
+                    ui.label(rich("put the trail camera in your Start menu?", 16.0, GREY()));
                     if button(ui, "yes", true, None).clicked() {
                         match crate::shortcut::make(&app.settings.path) {
                             Ok(()) => s.start_menu = Some(true),
@@ -2492,8 +2492,8 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
             flash_show(ui, "start menu");
             ui.add_space(14.0);
             ui.label(rich("then", 16.0, LIME()));
-            ui.label(wrapped(if clips { "the outstation keeps its tape while RuneLite's open and saves the big moments by themselves. Insert saves the last seconds whenever you like. To transmit too, the window has \"a channel too ▸\"." }
-                             else { "in the main window, transmit starts your transmission and go dark ends it. Pause hides the picture (before a bank PIN). The settings have the rest." }, 14.0, GREY(), w));
+            ui.label(wrapped(if clips { "the trail camera keeps its tape while RuneLite's open and saves the big moments by themselves. Insert saves the last seconds whenever you like. To roll too, the window has \"a channel too ▸\"." }
+                             else { "in the main window, roll starts your feed and go dark ends it. Pause hides the picture (before a bank PIN). The settings have the rest." }, 14.0, GREY(), w));
         }
     }
     ui.add_space(14.0);
@@ -2501,7 +2501,7 @@ fn setup_screen(app: &mut App, ui: &mut egui::Ui, step: u8) {
         if step > 0 && button(ui, "◂ back", false, None).clicked() { next = Some(Some(step - 1)); }
         if step + 1 < steps {
             if button(ui, if step == 0 { "start" } else { "next ▸" }, false, None).clicked() { next = Some(Some(step + 1)); }
-            if button(ui, "skip the setup", true, None).on_hover_text(tip("straight to the outstation: everything here is in dink ▸, clips ▸ and settings ▸, and settings ▸ more runs this again")).clicked() {
+            if button(ui, "skip the setup", true, None).on_hover_text(tip("straight to the trail camera: everything here is in dink ▸, clips ▸ and settings ▸, and settings ▸ more runs this again")).clicked() {
                 next = Some(None);
             }
         } else if button(ui, "finish", false, None).clicked() {
@@ -2526,7 +2526,7 @@ fn settings_dir(settings: &crate::settings::Shared) -> std::path::PathBuf {
 fn forward_note_ui(ui: &mut egui::Ui, s: &mut crate::settings::Settings) {
     if s.extra.get("forward_note").and_then(|v| v.as_bool()) != Some(true) { return; }
     let w = ui.available_width();
-    ui.label(wrapped("this outstation used to pass Dink's posts on, to your Discord and your Outside page. It doesn't now: in RuneLite, add your Discord webhook to Dink's Primary Webhook URLs, and the Outside plugin's Dink address (its side tab ▸ Page ▸ Copy my address for Dink), each on a line of its own. The clips keep going to your Discord from here.", 14.0, PINK(), w));
+    ui.label(wrapped("this trail camera used to pass Dink's posts on, to your Discord and your Outside page. It doesn't now: in RuneLite, add your Discord webhook to Dink's Primary Webhook URLs, and the Outside plugin's Dink address (its side tab ▸ Page ▸ Copy my address for Dink), each on a line of its own. The clips keep going to your Discord from here.", 14.0, PINK(), w));
     if button(ui, "got it", true, None).clicked() { s.extra.remove("forward_note"); }
     ui.add_space(6.0);
 }
@@ -2654,7 +2654,7 @@ fn emotes_ui(app: &mut App, ui: &mut egui::Ui) {
         ui.label(wrapped("your own emotes go on your channel: attach to one first.", 14.0, QUIET(), w));
         return;
     }
-    ui.label(wrapped(&format!("your own, for your transmission's chat: an observer types :name: (or picks it from the chat bar's emote menu) and everyone sees the picture. Drop a PNG, JPG or GIF on this window to add one: {} at most, {} KB each.",
+    ui.label(wrapped(&format!("your own, for your feed's chat: an observer types :name: (or picks it from the chat bar's emote menu) and everyone sees the picture. Drop a PNG, JPG or GIF on this window to add one: {} at most, {} KB each.",
         crate::emotes::MOST, crate::emotes::BYTES / 1024), 14.0, GREY(), w));
     // a picture dropped on the window, while this drawer's open
     let dropped = ctx.input(|i| i.raw.dropped_files.clone());
@@ -2802,7 +2802,7 @@ fn page_footage_ui(app: &mut App, ui: &mut egui::Ui, s: &crate::settings::Settin
         let why = if s.clips_mode() {
             "no Outside page while it's clips only: there's no channel to put them on. They stay on this PC (below), and go to Discord if you've set that up; \"a channel too ▸\" at the top adds one."
         } else {
-            "no Outside page while the outstation isn't attached to a channel: the clips on this PC are below."
+            "no Outside page while the trail camera isn't attached to a channel: the clips on this PC are below."
         };
         ui.label(wrapped(why, 14.0, QUIET(), w));
         return;
@@ -2810,7 +2810,7 @@ fn page_footage_ui(app: &mut App, ui: &mut egui::Ui, s: &crate::settings::Settin
     if !(s.dink.auto_clip && s.dink.clips_up) {
         ui.label(wrapped("nothing new goes up: \"and put them on my Outside page\" (above) is off. What's there already stays till it's old.", 14.0, QUIET(), w));
     } else if !s.on_air {
-        ui.label(wrapped("dark: new clips go to this PC (and Discord) only, until you transmit again.", 14.0, QUIET(), w));
+        ui.label(wrapped("dark: new clips go to this PC (and Discord) only, until you roll again.", 14.0, QUIET(), w));
     }
     if open_page && !win::open_page(&page) { app.note(format!("couldn't open {}", page)); }
     if read_again || app.page_clips.read_at.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
@@ -2975,7 +2975,7 @@ const JAGEX: &str = "Created using intellectual property belonging to Jagex Limi
 const SAFE: &[&str] = &[
     "it never touches RuneLite or the game: it isn't a plugin, and never opens RuneLite's process",
     "it can't press a key or click for you",
-    "it sees only what RuneLite's window draws (nearly always its game area alone), as OBS or Discord's screen share would (press Pause before a bank PIN, and log in before you transmit)",
+    "it sees only what RuneLite's window draws (nearly always its game area alone), as OBS or Discord's screen share would (press Pause before a bank PIN, and log in before you roll)",
     "it never asks for your login, and never reads what RuneLite and Jagex say to each other",
     "it doesn't watch your keyboard: Windows tells it only when one of its own four keys is pressed (Pause, Scroll Lock, Insert and End, to begin with)",
     "it sends only to the listening post's relay (or your own, if you run one), to your Discord webhook if you set one, and to GitHub to look for a newer version: a key request or an anomaly report only when you press its button",
@@ -2985,10 +2985,10 @@ const SAFE: &[&str] = &[
 
 fn attach_screen(app: &mut App, ui: &mut egui::Ui) {
     ui.add_space(24.0);
-    ui.label(RichText::new("⊂λ,ｍ⊙ ✼ the outstation").font(title_font(26.0)).color(LIME()));
+    ui.label(RichText::new("⊂λ,ｍ⊙ ✼ the trail camera").font(title_font(26.0)).color(LIME()));
     let _ = rich;
     ui.add_space(10.0);
-    ui.label(rich("this outstation is not attached to a channel yet.", 16.0, GREY()));
+    ui.label(rich("this trail camera is not attached to a channel yet.", 16.0, GREY()));
     ui.label(rich(&format!("paste your station key (from the listening post, a friend's invite, or a card: it starts {}).", settings::KEY_PREFIX), 16.0, GREY()));
     ui.add_space(8.0);
     ui.add(egui::TextEdit::multiline(&mut app.attach_code).desired_rows(3).desired_width(f32::INFINITY).font(body(14.0)));
@@ -3037,8 +3037,8 @@ fn attach_screen(app: &mut App, ui: &mut egui::Ui) {
     // no key, no channel, straight to Dink, Discord and the clips)
     ui.add_space(14.0);
     ui.label(rich("only here for the clips?", 16.0, LIME()));
-    ui.label(wrapped("no channel and no key needed: the outstation keeps a tape of RuneLite (sent nowhere), and when Dink tells of something big (a pet, a new collection log slot, a 99, a big drop) it saves the clip to this PC and sends it to your Discord under Dink's post.", 14.0, GREY(), ui.available_width()));
-    if button(ui, "clips only ▸", false, None).on_hover_text(tip("a short setup (the clips, Dink, Discord), then the outstation as a recorder. A channel can be added any time.")).clicked() {
+    ui.label(wrapped("no channel and no key needed: the trail camera keeps a tape of RuneLite (sent nowhere), and when Dink tells of something big (a pet, a new collection log slot, a 99, a big drop) it saves the clip to this PC and sends it to your Discord under Dink's post.", 14.0, GREY(), ui.available_width()));
+    if button(ui, "clips only ▸", false, None).on_hover_text(tip("a short setup (the clips, Dink, Discord), then the trail camera as a recorder. A channel can be added any time.")).clicked() {
         let _ = app.settings.update(|s| {
             s.clips_only = true;
             s.on_air = false;
@@ -3084,17 +3084,17 @@ fn anomaly_ui(app: &mut App, ui: &mut egui::Ui) {
     let w = ui.available_width();
     let req = app.report.requisition;
     ui.horizontal_wrapped(|ui| {
-        if button(ui, "an anomaly", true, Some(!req)).on_hover_text(tip("something wrong with the outstation (a bug)")).clicked() { app.report.requisition = false; }
-        if button(ui, "a requisition", true, Some(req)).on_hover_text(tip("something you'd like the outstation to do (a feature request)")).clicked() { app.report.requisition = true; }
+        if button(ui, "an anomaly", true, Some(!req)).on_hover_text(tip("something wrong with the trail camera (a bug)")).clicked() { app.report.requisition = false; }
+        if button(ui, "a requisition", true, Some(req)).on_hover_text(tip("something you'd like the trail camera to do (a feature request)")).clicked() { app.report.requisition = true; }
     });
     let req = app.report.requisition;
     ui.add_space(4.0);
     if req {
         ui.label(rich("file a requisition", 18.0, LIME()));
-        ui.label(wrapped("something you'd like the outstation to do? ask the listening post for it.", 14.0, GREY(), w));
+        ui.label(wrapped("something you'd like the trail camera to do? ask the listening post for it.", 14.0, GREY(), w));
     } else {
         ui.label(rich("report an anomaly", 18.0, PINK()));
-        ui.label(wrapped("something wrong with the outstation? tell the listening post what happened. the station log goes with it, its keys, codes and webhook addresses taken out first.", 14.0, GREY(), w));
+        ui.label(wrapped("something wrong with the trail camera? tell the listening post what happened. the station log goes with it, its keys, codes and webhook addresses taken out first.", 14.0, GREY(), w));
     }
     ui.add_space(6.0);
     ui.label(rich(if req { "what you'd like it to do, and when you'd use it" } else { "what happened, and what you were doing" }, 14.0, GREY()));
@@ -3102,8 +3102,8 @@ fn anomaly_ui(app: &mut App, ui: &mut egui::Ui) {
         .hint_text(if req { "a way to…" } else { "the tape stopped after i went dark…" }));
     ui.add_space(10.0);
     ui.label(rich("1 · to the listening post", 16.0, LIME()));
-    ui.label(wrapped(if req { "sent from here, only when you press it: your words, your chat name and this version (with your channel and its key, when the outstation's attached to the listening post's relay)." }
-                     else { "sent from here, only when you press it: your words, your chat name, the station log and this version (with your channel and its key, when the outstation's attached to the listening post's relay)." }, 14.0, QUIET(), w));
+    ui.label(wrapped(if req { "sent from here, only when you press it: your words, your chat name and this version (with your channel and its key, when the trail camera's attached to the listening post's relay)." }
+                     else { "sent from here, only when you press it: your words, your chat name, the station log and this version (with your channel and its key, when the trail camera's attached to the listening post's relay)." }, 14.0, QUIET(), w));
     let busy = *app.report.busy.lock().unwrap();
     if pink_button(ui, if busy { "sending…" } else { "send to the listening post" }, !busy).clicked() && !busy {
         if app.report.note.trim().is_empty() {
@@ -3122,8 +3122,8 @@ fn anomaly_ui(app: &mut App, ui: &mut egui::Ui) {
     }
     ui.add_space(10.0);
     ui.label(rich("2 · on GitHub", 16.0, LIME()));
-    ui.label(wrapped(if req { "the outstation's \"A requisition\" form opens in your browser (it needs a GitHub account)." }
-                     else { "the station log goes on the clipboard and the outstation's \"Something went wrong\" form opens in your browser: paste the log in its last box (it needs a GitHub account)." }, 14.0, QUIET(), w));
+    ui.label(wrapped(if req { "the trail camera's \"A requisition\" form opens in your browser (it needs a GitHub account)." }
+                     else { "the station log goes on the clipboard and the trail camera's \"Something went wrong\" form opens in your browser: paste the log in its last box (it needs a GitHub account)." }, 14.0, QUIET(), w));
     if button(ui, "open the form ↗", true, None).clicked() {
         if !req { win::copy_text(&crate::crash::log_for_sending()); }
         app.report.hint = if !win::open_page(&crate::report::issue_url(req)) { format!("couldn't open {}", crate::report::ISSUE_PAGE) }
@@ -3150,7 +3150,7 @@ fn start_menu_offer(app: &mut App, ui: &mut egui::Ui) {
     if app.settings.get().start_menu.is_some() { return; }
     ui.add_space(12.0);
     ui.horizontal_wrapped(|ui| {
-        ui.label(rich("put the outstation in your Start menu?", 16.0, GREY()))
+        ui.label(rich("put the trail camera in your Start menu?", 16.0, GREY()))
             .on_hover_text(tip("a shortcut in your own Start menu, with the ✼: nothing else. It still doesn't start with Windows, and settings ▸ more takes it out."));
         if button(ui, "yes", true, None).clicked() {
             match crate::shortcut::make(&app.settings.path) {
@@ -3173,7 +3173,7 @@ fn ask_section(app: &mut App, ui: &mut egui::Ui) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(a.at);
         ui.label(wrapped(&format!("requested: a station key for {}, {} ago · waiting on the listening post", a.player,
                                   ago(Duration::from_secs(now.saturating_sub(a.at)))), 16.0, TEXT(), w));
-        ui.label(wrapped("this screen attaches by itself when the key is issued: it looks every 20 s while the outstation is open", 14.0, QUIET(), w));
+        ui.label(wrapped("this screen attaches by itself when the key is issued: it looks every 20 s while the trail camera is open", 14.0, QUIET(), w));
         if button(ui, "never mind (take the request back)", true, None).clicked() { app.asker.cancel(&app.settings); }
     } else {
         let open = app.asker.open;
@@ -3297,7 +3297,7 @@ impl eframe::App for App {
                 if let Some(line) = crate::keeper::anomaly_line(&who, req) { self.note(line); }
             }
         }
-        crate::stuck::at("the frame: transmitting by itself");
+        crate::stuck::at("the frame: rolling by itself");
         if crate::autolive::WENT_LIVE.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.started = Instant::now();
         }
@@ -3524,7 +3524,7 @@ impl App {
         let p = ui.painter();
         pixel_star(p, egui::pos2(rect.left() + 8.0, rect.center().y), LIME());
         let room = rect.width() - 24.0 - 3.0 * 32.0;
-        let words = if p.layout_no_wrap(TITLE.to_string(), title_font(20.0), LIME()).size().x <= room { TITLE } else { "outstation" };
+        let words = if p.layout_no_wrap(TITLE.to_string(), title_font(20.0), LIME()).size().x <= room { TITLE } else { "trail camera" };
         let title = p.layout_no_wrap(words.to_string(), title_font(20.0), LIME());
         // (lime lettering over RuneScape's shadow, as jute's titles)
         let at = egui::pos2(rect.left() + 22.0, rect.center().y - title.size().y / 2.0);
@@ -3541,7 +3541,7 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!maxed));
         }
         let tray = self.tray.is_some() && self.settings.get().minimize_to_tray;
-        let min = if tray { "into the tray (the transmission goes on)" } else { "minimise" };
+        let min = if tray { "into the tray (the feed goes on)" } else { "minimise" };
         if control(&mut child, 0, false).on_hover_text(rich(min, 14.0, GREY())).clicked() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
         }
@@ -3643,7 +3643,7 @@ impl App {
         let watching = format!("observers: {} {}", self.viewers, if open { "▾" } else { "▸" });
         let live = self.friendlist.live_count(&self.settings.get());
         let friends_words = match (live, self.drawer == Drawer::FriendList) { (0, true) => "friends ◂".to_string(), (0, false) => "friends ▸".to_string(),
-                                                                                (n, true) => format!("friends · {} transmitting ◂", n), (n, false) => format!("friends · {} transmitting ▸", n) };
+                                                                                (n, true) => format!("friends · {} rolling ◂", n), (n, false) => format!("friends · {} rolling ▸", n) };
         let gap = ui.spacing().item_spacing.x;
         let mut need = button_w(ui, &watching) + button_w(ui, "settings ▸") + button_w(ui, "dink ▸") + button_w(ui, "clips ▸") + button_w(ui, &friends_words) + gap * 6.0;
         #[cfg(feature = "station")]
@@ -3687,7 +3687,7 @@ impl App {
                     }
                     2 => {
                         if button(ui, &friends_words, true, None)
-                            .on_hover_text(tip("your friends list: who's transmitting, and a click on a name opens their Outside page")).clicked() {
+                            .on_hover_text(tip("your friends list: who's rolling, and a click on a name opens their Outside page")).clicked() {
                             this.open_drawer(&ctx, Drawer::FriendList);
                         }
                     }
@@ -3738,7 +3738,7 @@ impl App {
             }
             let (text, colour) = self.status_line();
             let ending = on;
-            let go = if ending { "go dark" } else { "transmit" };
+            let go = if ending { "go dark" } else { "roll" };
             let bw = ui.painter().layout_no_wrap(go.to_string(), body(16.0), LIME()).size().x + 14.0 + 10.0;
             let w = (ui.available_width() - bw).max(40.0);
             ui.allocate_ui_with_layout(Vec2::new(w, 18.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
@@ -3769,7 +3769,7 @@ impl App {
             let mbit = |b: Option<u64>| b.map(|b| format!("{:.1}", b as f64 / 1e6)).unwrap_or_else(|| "…".into());
             let mut parts = Vec::new();
             if self.up && self.portal_bps.is_some() {
-                let who = if s.relay.starts_with("wss://") { "the relay sends" } else { "the outstation" };
+                let who = if s.relay.starts_with("wss://") { "the relay sends" } else { "the trail camera" };
                 parts.push(format!("{} {}", who, mbit(self.portal_bps)));
             }
             parts.push(format!("this PC {} of {} Mbit/s", mbit(pc), cap));
@@ -3777,7 +3777,7 @@ impl App {
             let text = format!("upload: {}", parts.join(" · "));
             if text_w(ui, &text, 14.0) > ui.available_width() { ui.end_row(); }
             ui.add(egui::Label::new(wrapped(&text, 14.0, if share > 0.8 { PINK() } else { GREY() }, ui.available_width())))
-                .on_hover_text(tip("lime: what the outstation sends; teal: the rest of this PC's upload; pink: past 80% of your upload (its speed is set in settings ▸ more)"));
+                .on_hover_text(tip("lime: what the trail camera sends; teal: the rest of this PC's upload; pink: past 80% of your upload (its speed is set in settings ▸ more)"));
         });
         // how much of your frame rate is going out (11/17/2026, Jace: "show a meter or a fluctuating number that shows
         // the percentage at which you are streaming at your full selected settings to know when the stream is being
@@ -3797,7 +3797,7 @@ impl App {
                 };
                 if text_w(ui, &text, 14.0) > ui.available_width() { ui.end_row(); }
                 ui.add(egui::Label::new(wrapped(&text, 14.0, if full >= 0.9 { GREY() } else { colour }, ui.available_width())))
-                    .on_hover_text(tip("how much of the frame rate you chose (settings) is going out to observers, the last few seconds. When the line to the relay can't keep up, the outstation sends fewer frames for a while instead of choking, then climbs back to all of them once it clears; every frame is still kept for clips"));
+                    .on_hover_text(tip("how much of the frame rate you chose (settings) is going out to observers, the last few seconds. When the line to the relay can't keep up, the trail camera sends fewer frames for a while instead of choking, then climbs back to all of them once it clears; every frame is still kept for clips"));
             });
         }
         self.live_view(ui);
@@ -3862,7 +3862,7 @@ impl App {
                 let c_open = self.drawer == Drawer::Clips;
                 if button(ui, if c_open { "clips ◂" } else { "clips ▸" }, true, None).on_hover_text(tip(CLIPS_TIP)).clicked() { self.open_drawer(&ctx, Drawer::Clips); }
                 if button(ui, "a channel too ▸", true, None)
-                    .on_hover_text(tip("transmit as well: a station key from the listening post (the first screen again; your clips and Dink stay as they are)")).clicked() {
+                    .on_hover_text(tip("roll as well: a station key from the listening post (the first screen again; your clips and Dink stay as they are)")).clicked() {
                     let _ = self.settings.update(|x| x.clips_only = false);
                 }
             });
@@ -3890,7 +3890,7 @@ impl App {
         let items = [
             ("RuneLite", Some(self.ready_seen.1.is_some()), "RuneLite's window, found by its title (settings ▸ more)"),
             ("Dink", if dink.last.is_some() { Some(true) } else if dink.error.is_some() { Some(false) } else { None },
-             "Dink pointed at the outstation (dink ▸): it tells the outstation when something big happens"),
+             "Dink pointed at the trail camera (dink ▸): it tells the trail camera when something big happens"),
             ("Discord", Some(discord), "a Discord webhook for the clips (dink ▸: \"save a clip when something big comes\", then \"and send them to Discord\")"),
         ];
         ui.horizontal_wrapped(|ui| {
@@ -3926,7 +3926,7 @@ impl App {
         let mut items: Vec<(String, Option<bool>, String)> = Vec::new();
         items.push(match &title {
             Some(t) => ("RuneLite".into(), Some(true), format!("found: {}", t)),
-            None => ("RuneLite".into(), Some(false), format!("no RuneLite window: open RuneLite (the outstation looks for a window whose title starts \"{}\": settings ▸ more)", s.title)),
+            None => ("RuneLite".into(), Some(false), format!("no RuneLite window: open RuneLite (the trail camera looks for a window whose title starts \"{}\": settings ▸ more)", s.title)),
         });
         if s.only_logged_in {
             let ok = title.as_deref().is_some_and(|t| win::logged_in(t, &s.title));
@@ -3937,7 +3937,7 @@ impl App {
                    else { ("the relay".into(), Some(false), "the relay isn't answering: check the internet here, or the station key".into()) });
         items.push(match (&dink.last, &dink.listening, &dink.error) {
             (Some((kind, at, _)), _, _) => ("Dink".into(), Some(true), format!("heard from Dink {} ago ({})", ago(at.elapsed()), kind)),
-            (None, _, Some(e)) => ("Dink".into(), Some(false), format!("Dink can't reach the outstation: {}", e)),
+            (None, _, Some(e)) => ("Dink".into(), Some(false), format!("Dink can't reach the trail camera: {}", e)),
             _ => ("Dink".into(), None, "not heard from Dink yet: dink ▸ has the address to add to Dink in RuneLite (for the clips that save themselves)".into()),
         });
         // the Outside plugin (11/07/2026): optional, so a dot till it's there
@@ -3970,17 +3970,17 @@ impl App {
         let saved = self.settings.get().stream_title;
         ui.horizontal(|ui| {
             ui.label(rich("title:", 14.0, GREY()))
-                .on_hover_text(tip("the transmission's title, beside ✼ outstation on your Outside page (and on the outstations page): it scrolls slowly when it's too long to fit. Enter sends it; empty: none."));
+                .on_hover_text(tip("the feed's title, beside ✼ outstation on your Outside page (and on the outstations page): it scrolls slowly when it's too long to fit. Enter sends it; empty: none."));
             let w = ui.available_width();
             let r = ui.add(egui::TextEdit::singleline(&mut self.title_edit).desired_width(w).char_limit(100)
-                .hint_text(rich("untitled · a title for this transmission (Enter sends it)", 14.0, WHEN()))
+                .hint_text(rich("untitled · a title for this feed (Enter sends it)", 14.0, WHEN()))
                 .font(body(14.0)).text_color(Color32::from_rgb(0xee, 0xee, 0xee)));
             let typed = self.title_edit.trim().to_string();
             if r.lost_focus() || (r.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter))) {
                 if typed != saved.trim() {
                     match self.settings.update(|s| s.stream_title = typed.clone()) {
-                        Ok(()) => self.note(if typed.is_empty() { "the transmission's title taken down".to_string() }
-                                            else { format!("the transmission's title: {}", typed) }),
+                        Ok(()) => self.note(if typed.is_empty() { "the feed's title taken down".to_string() }
+                                            else { format!("the feed's title: {}", typed) }),
                         Err(e) => self.note(format!("couldn't save the title: {}", e)),
                     }
                 }
@@ -4117,7 +4117,7 @@ impl App {
         let beside = words.as_ref().is_some_and(|(t, _)| check_w(ui, "the monitor") + gap + text_w(ui, t, 14.0) <= ui.available_width());
         let toggle = |ui: &mut egui::Ui, feed_tex: &mut Option<(egui::TextureHandle, Instant)>| {
             let mut on = s.live_view;
-            if tick(ui, &mut on, rich("the monitor", 14.0, GREY())).on_hover_text(tip("the outstation as the site gets it, through the relay as an observer's page would (off: not connected at all, so it costs nothing)")).changed() {
+            if tick(ui, &mut on, rich("the monitor", 14.0, GREY())).on_hover_text(tip("the trail camera as the site gets it, through the relay as an observer's page would (off: not connected at all, so it costs nothing)")).changed() {
                 let _ = self.settings.update(|x| x.live_view = on);
                 if !on { *feed_tex = None; }
             }
@@ -4180,14 +4180,14 @@ impl App {
         let mut close: Option<String> = None;
         let ctx = ui.ctx().clone();
         ui.horizontal_wrapped(|ui| {
-            if button(ui, "transmission chat", true, Some(self.tab.is_none())).on_hover_text(tip("your transmission's chat: what observers say, and your lines to them")).clicked() {
+            if button(ui, "feed chat", true, Some(self.tab.is_none())).on_hover_text(tip("your feed's chat: what observers say, and your lines to them")).clicked() {
                 self.tab = None;
             }
             // the aether (11/07/2026): everyone's room, joined when it's first opened
             let on = self.tab.as_deref() == Some(crate::aether::TAB);
             let words = if self.aether.unread > 0 && !on { format!("the aether ({})", self.aether.unread) } else { "the aether".to_string() };
             if button(ui, &words, true, Some(on))
-                .on_hover_text(tip("the aether: one room for every outstation and everyone on Outside. Lines of several rows keep their shape (ASCII art): Shift+Enter starts a new row. Nothing here reaches your transmission's chat.")).clicked() {
+                .on_hover_text(tip("the aether: one room for every outstation and everyone on Outside. Lines of several rows keep their shape (ASCII art): Shift+Enter starts a new row. Nothing here reaches your feed's chat.")).clicked() {
                 self.tab = Some(crate::aether::TAB.to_string());
                 self.aether.unread = 0;
                 let c = ctx.clone();
@@ -4197,7 +4197,7 @@ impl App {
                 let on = self.tab.as_deref() == Some(t.channel.as_str());
                 let words = if t.unread > 0 && !on { format!("{} ({})", t.name, t.unread) } else { t.name.clone() };
                 let r = button(ui, &words, true, Some(on))
-                    .on_hover_text(tip(&format!("station to station: messages with {}'s outstation, only between your outstations (never on either transmission). Right-click to close.", t.name)));
+                    .on_hover_text(tip(&format!("station to station: messages with {}'s outstation, only between your outstations (never on either feed). Right-click to close.", t.name)));
                 if r.clicked() { self.tab = Some(t.channel.clone()); t.unread = 0; }
                 r.context_menu(|ui| {
                     if ui.button(format!("close {}", t.name)).clicked() { close = Some(t.channel.clone()); ui.close(); }
@@ -4246,7 +4246,7 @@ impl App {
                 egui::ScrollArea::vertical().id_salt(("dm", ch.clone())).stick_to_bottom(true).auto_shrink([false, false]).show(ui, |ui| {
                     if let Some(t) = self.threads.iter().find(|t| t.channel == ch) {
                         if t.lines.is_empty() {
-                            ui.label(wrapped(&format!("✼ station to station: a message to {}'s outstation shows in their outstation's window, not on their transmission", t.name), size, GREY(), ui.available_width()));
+                            ui.label(wrapped(&format!("✼ station to station: a message to {}'s outstation shows in their outstation's window, not on their feed", t.name), size, GREY(), ui.available_width()));
                         }
                         for l in &t.lines {
                             let mut job = egui::text::LayoutJob::default();
@@ -4380,7 +4380,7 @@ impl App {
         let to = self.tab.clone().and_then(|c| self.threads.iter().find(|t| t.channel == c).map(|t| (c, t.name.clone())));
         // (11/17/2026: the page shows its chat only while the outstation's live; said while dark, it's there the next time)
         let hint = match &to { Some((_, n)) => format!("a message to {}", n),
-                               None if !(self.settings.get().on_air && self.live) => "say something (observers see it when you next transmit)".to_string(),
+                               None if !(self.settings.get().on_air && self.live) => "say something (observers see it when you next roll)".to_string(),
                                None => "say something".to_string() };
         if narrow {
             line = Some(field(ui, &mut self.entry, ui.available_width(), &hint, false));
@@ -4425,12 +4425,12 @@ impl App {
             // (a second click closes it, as the other buttons' drawers do: 11/14/2026, Jace: "clicking 'file a requisition'
             // a 2nd time does not minimize the drawer like the other buttons do")
             if button(ui, if open && self.report.requisition { "file a requisition ◂" } else { "file a requisition ▸" }, false, None)
-                .on_hover_text(tip("something you'd like the outstation to do? ask the listening post for it (a feature request): from here, on GitHub, or by email")).clicked() {
+                .on_hover_text(tip("something you'd like the trail camera to do? ask the listening post for it (a feature request): from here, on GitHub, or by email")).clicked() {
                 if open && self.report.requisition { self.open_drawer(&ctx, Drawer::Report); }
                 else { self.report.requisition = true; if !open { self.open_drawer(&ctx, Drawer::Report); } }
             }
             if pink_button(ui, if open && !self.report.requisition { "report an anomaly ◂" } else { "report an anomaly ▸" }, true)
-                .on_hover_text(tip("something wrong with the outstation? report it to the listening post (your words and the station log, keys and codes taken out), on GitHub, or by email")).clicked() {
+                .on_hover_text(tip("something wrong with the trail camera? report it to the listening post (your words and the station log, keys and codes taken out), on GitHub, or by email")).clicked() {
                 if open && !self.report.requisition { self.open_drawer(&ctx, Drawer::Report); }
                 else { self.report.requisition = false; if !open { self.open_drawer(&ctx, Drawer::Report); } }
             }
@@ -4652,7 +4652,7 @@ impl App {
     fn close_modal(&mut self, ctx: &egui::Context) {
         egui::Modal::new(egui::Id::unique("closing")).frame(egui::Frame::new().fill(ABYSS()).stroke(Stroke::new(1.0, LIME()))
             .inner_margin(egui::Margin::same(16))).show(ctx, |ui| {
-            ui.label(rich("the outstation is transmitting.", 16.0, LIME()));
+            ui.label(rich("the trail camera is rolling.", 16.0, LIME()));
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 if button(ui, "go dark and close", false, None).clicked() {
@@ -4683,7 +4683,7 @@ impl App {
         let Some((l, t, r, b)) = frame_rect(&s) else { return };
         let ppp = ctx.pixels_per_point();
         let (x, y, wide, tall) = over_place(&s, (l, t, r, b), ppp);
-        let mut builder = egui::ViewportBuilder::default().with_title("outstation ✼ chat over the game").with_decorations(false)
+        let mut builder = egui::ViewportBuilder::default().with_title("trail camera ✼ chat over the game").with_decorations(false)
             .with_transparent(true).with_always_on_top().with_taskbar(false)
             .with_resizable(false).with_inner_size(Vec2::new(wide, tall));
         if !self.moving_placed {
@@ -4800,7 +4800,7 @@ impl App {
         let Some((l, t, r, b)) = frame_rect(&s) else { self.editing_masks = false; return };
         let ppp = ctx.pixels_per_point();
         let (w, h) = ((r - l) as f32 / ppp, (b - t) as f32 / ppp);
-        let builder = egui::ViewportBuilder::default().with_title("outstation ✼ redactions").with_decorations(false)
+        let builder = egui::ViewportBuilder::default().with_title("trail camera ✼ redactions").with_decorations(false)
             .with_transparent(true).with_always_on_top().with_taskbar(false).with_resizable(false)
             .with_position(egui::pos2(l as f32 / ppp, t as f32 / ppp)).with_inner_size(Vec2::new(w, h));
         let mut masks = s.masks.clone();
@@ -4877,7 +4877,7 @@ impl App {
             // window's own "done")
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_center_size(egui::pos2(rect.center().x, below), Vec2::new(90.0, 28.0)))
                 .layout(egui::Layout::left_to_right(egui::Align::Center)));
-            if button(&mut child, "done", false, Some(true)).on_hover_text(tip("the redactions are right: back to the outstation (Enter does the same)")).clicked() {
+            if button(&mut child, "done", false, Some(true)).on_hover_text(tip("the redactions are right: back to the trail camera (Enter does the same)")).clicked() {
                 done = true;
             }
             crate::cursor::follow(ui.ctx(), crate::cursor::still());
