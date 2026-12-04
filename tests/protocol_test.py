@@ -1453,6 +1453,45 @@ class Summary(ReportData):
         self.assertEqual(back["since"], since)                              # (back within 15 minutes: the same stream)
         self.assertNotIn("ended", back)
 
+    async def test_with_the_plugin_a_session_runs_from_its_login_to_its_logout_whatever_streams(self):
+        # (12/04/2026, Jace: "maybe a session should mean logged in?": the kills and levels the plugin's game says since
+        # the login, the field reports folded in, ended by the logout and carried on by a quick login; a stream's on and
+        # off don't touch it. The sessions before come to a socket joining.)
+        g = await self.connect("game", "key=%s&v=0.0.1" % self.key)
+        v = await self.watch()
+        await self.pause()
+        state = {"name": "Sburb", "off": False, "counts": {"kills": {"Nex": 240}, "clues": {}},
+                 "skills": {"Fletching": [99, 99, 13034431], "Attack": [99, 99, 13034431]}}
+        await g.send(json.dumps({"game": state}))
+        sm = await self.last_summary(v)
+        self.assertNotIn("kc", sm)
+        self.assertNotIn("base", sm)                                      # (the relay's own, never sent)
+        since = sm["since"]
+        await g.send(json.dumps({"game": {"counts": {"kills": {"Nex": 243}, "clues": {}}, "skills": {"Fletching": [100, 100, 13100000], "Attack": [99, 99, 13034431]}}}))
+        await self.dink({"type": "LOOT", "content": "", "extra": {"source": "Nex", "category": "NPC",
+                         "items": [{"id": 26372, "name": "Nihil horn", "quantity": 1, "priceEach": 9000000}]}})
+        sm = await self.last_summary(v)
+        self.assertEqual(sm["kc"]["nex"], {"name": "Nex", "first": 240, "last": 243})
+        self.assertEqual((sm["levels"], sm["total"], sm["loot"]), ({"Fletching": 100}, 199, 9000000))
+        tx = await self.tx()                                              # (a stream on and off: the session as it was)
+        tx.close()
+        await asyncio.sleep(0.5)
+        await g.send(json.dumps({"game": {"off": True}}))
+        ended = await self.last_summary(v)
+        self.assertEqual((ended["since"], ended["kc"]["nex"]["last"]), (since, 243))
+        self.assertIn("ended", ended)
+        await g.send(json.dumps({"game": dict(state, counts={"kills": {"Nex": 243}, "clues": {}})}))
+        back = await self.last_summary(v)
+        self.assertEqual(back["since"], since)                              # (back within 15 minutes: the same session)
+        self.assertNotIn("ended", back)
+        late = await self.watch()
+        first = None
+        while first is None:
+            k, line = await late.recv(timeout=5)
+            if k == "text" and line.startswith('{"summary"'):
+                first = json.loads(line)
+        self.assertEqual((first["summary"]["since"], first["sessions"]), (since, []))
+
 
 def array_read(query=""):
     """(status, headers, JSON or None) of GET /array/events, as outside.wiki's front page reads it."""
