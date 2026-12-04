@@ -3633,6 +3633,14 @@ class Kept(Base):
         await self.dink({"type": "KILL_COUNT", "content": "", "extra": {"boss": "Giant Mole", "count": 77}})
         await self.dink({"type": "PET", "content": "", "extra": {"petName": "Baby mole"}})
         mine = await self.mine(2)
+        # (the channel tells the Directory what it's doing after it answers, waitUntil: until it has, the globe and the
+        # list read a moment apart can each have a different row for it; 12/04/2026, main red twice on this)
+        end = time.monotonic() + 4.0
+        while time.monotonic() < end:
+            rows = {c["channel"]: c for c in http("GET", "/channels")[1]["channels"]}
+            if rows.get(self.ch, {}).get("doing") == {"boss": "Giant Mole", "kc": 77}:
+                break
+            await asyncio.sleep(0.15)
         status, _, events = await asyncio.to_thread(array_read, "?since=%d" % self.since)
         self.assertEqual(status, 200)
         status, headers, globe = await asyncio.to_thread(globe_read, "?since=%d" % self.since)
