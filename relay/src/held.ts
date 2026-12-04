@@ -9,6 +9,8 @@
 //   GET /array/fights    30 s   (each limit and boss its own)
 //   GET /stars           30 s   (read every 2 minutes)
 //   GET /almanac         60 s   (its sources are fetched every 5 minutes at most)
+//   GET /aether          10 s   (12/04/2026: the globe read it every 20 s, each straight to the aether's object)
+//   GET /globe            5 s   (12/04/2026, below: the Directory's one answer, each since answered from its feed)
 //
 // A Worker's memory is per isolate, so this is a ceiling per isolate, not for the whole relay: a page that loops at
 // one Cloudflare location reaches the Directory a few times a minute instead of thousands. Only plain values are kept
@@ -18,9 +20,18 @@
 // Free plan's other 100,000 a day): a held answer is still a request to the Worker, only not to the Directory.
 // HELD_SECONDS (a var) puts every hold at that many seconds instead; "0" holds nothing (the protocol tests, which read
 // what they've just changed).
+//
+// The globe's one read (12/04/2026, after Cloudflare's 90% email; Jace: "fix cloudflare"). A held answer is still a
+// request to the Worker, and an open globe asked five things on five timers (the events every 8 s, the aether every
+// 20 s, the list every 30 s, the stars every 60 s, the almanac every 2 minutes): about 840 Worker requests an hour, and
+// as many to Durable Objects, since one viewer's reads are each past the last one's hold. GET /globe?since= answers the
+// list, the events after since and, when asked (&stars=1, &almanac=1, &aether=1), the rest, in one request: the
+// Directory's part in one request to it (its GET /globe), the aether's in one to the aether. The globe reads it every
+// 15 s while it's looked at, every minute once nobody's touched it for a while, and never while it's hidden.
+// The old routes stay as they were, for pages still on the old globe and for everything else that reads them.
 
 /** How long each route's answer is held (ms). */
-export const HOLD_MS = { channels: 10_000, events: 5_000, fights: 30_000, stars: 30_000, almanac: 60_000 } as const;
+export const HOLD_MS = { channels: 10_000, events: 5_000, fights: 30_000, stars: 30_000, almanac: 60_000, aether: 10_000, globe: 5_000 } as const;
 export type Route = keyof typeof HOLD_MS;
 
 /** The most kept at once (the fights' limit and boss make keys of their own; past this, the oldest go). */

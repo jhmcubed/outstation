@@ -1329,6 +1329,21 @@ relay-py's `array_events` and `ArrayFeed`.
 
     GET <relay>/array/events                  the last 50 at most: {"events": [...], "next": <cursor>}
     GET <relay>/array/events?since=<cursor>   the ones after the cursor, 100 at most, oldest first
+    GET <relay>/array/events?since=<cursor>&channel=<channel>
+                                              (12/04/2026) only that channel's (compared without case), every one
+                                              still kept after the cursor, in one read; "next" the newest id given,
+                                              "channel" the one asked (lower case)
+
+**The globe's one read** (12/04/2026, `relay/src/held.ts`): everything outside.wiki's globe reads on a timer, in one
+request instead of five, so an open globe costs the Free plan's daily requests about a quarter of what it did:
+
+    GET <relay>/globe?since=<cursor>[&stars=1][&almanac=1][&aether=1]
+      {"channels", "pending", "events": {"events", "next"}, "stars", "almanac", "aether"}
+
+`channels` and `pending` as `GET /channels`; `events` as `GET /array/events?since=` (without since, the last 50);
+`stars` (the list), `almanac` and `aether` as `GET /stars`, `/almanac` and `/aether` answer, each only when asked (`null`
+when the aether's object didn't answer). Held up to 5 seconds (the aether's part 10). A since that isn't a cursor: 400.
+The old routes answer as before.
 
 **An event** is `{"id", "at", "channel", "kind", ...}`: `id` (below, "The cursor"), `at` when the relay took it (ms),
 `channel` the outstation's, and with each `kind` its own fields:

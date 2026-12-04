@@ -1506,6 +1506,19 @@ def array_read(query=""):
             return e.code, e.headers, None
 
 
+def globe_read(query=""):
+    """(status, headers, JSON or None) of GET /globe, as outside.wiki's globe reads it (12/04/2026)."""
+    try:
+        with urllib.request.urlopen(http_url() + "/globe" + query, timeout=10) as r:
+            return r.status, r.headers, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try:
+            return e.code, e.headers, json.loads(raw) if raw else None
+        except ValueError:
+            return e.code, e.headers, None
+
+
 def array_since(since):
     """Every event after the cursor, page by page."""
     out = []
@@ -3610,6 +3623,42 @@ class Kept(Base):
         self.assertEqual(body, {"events": after, "next": after[0]["id"]})
         await self.forget()
         self.assertEqual(await self.mine(wait=0), before + after)
+
+    async def test_the_globes_one_read_answers_as_each_route_does(self):
+        """GET /globe (12/04/2026, relay/src/held.ts "The globe's one read"): the list, the events after since and, when
+        asked, the stars, the almanac and the aether, each as its own route answers it; and GET /array/events?channel=,
+        one channel's events in one read (the profile's field reports)."""
+        await self.tx()
+        await self.pause()
+        await self.dink({"type": "KILL_COUNT", "content": "", "extra": {"boss": "Giant Mole", "count": 77}})
+        await self.dink({"type": "PET", "content": "", "extra": {"petName": "Baby mole"}})
+        mine = await self.mine(2)
+        status, _, events = await asyncio.to_thread(array_read, "?since=%d" % self.since)
+        self.assertEqual(status, 200)
+        status, headers, globe = await asyncio.to_thread(globe_read, "?since=%d" % self.since)
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("access-control-allow-origin"), "*")
+        self.assertEqual(sorted(globe), ["channels", "events", "pending"])     # (nothing more unless it's asked)
+        self.assertEqual(globe["events"], events)
+        listed = http("GET", "/channels")[1]
+        self.assertEqual({"channels": globe["channels"], "pending": globe["pending"]}, listed)
+        self.assertIn(self.ch, [c["channel"] for c in globe["channels"]])
+        # (without since: the last few, as GET /array/events; a since that isn't a cursor: 400, as there)
+        self.assertEqual((await asyncio.to_thread(globe_read))[2]["events"], (await asyncio.to_thread(array_read))[2])
+        self.assertEqual((await asyncio.to_thread(globe_read, "?since=soon"))[0], 400)
+        # (the rest when asked: as GET /stars, /almanac and /aether answer)
+        status, _, more = await asyncio.to_thread(globe_read, "?since=%d&stars=1&almanac=1&aether=1" % self.since)
+        self.assertEqual(status, 200)
+        self.assertEqual(more["stars"], http("GET", "/stars")[1]["stars"])
+        self.assertEqual(sorted(more["aether"]), sorted(http("GET", "/aether")[1]))
+        self.assertEqual(sorted(more["almanac"]), sorted(almanac_read()[2]))
+        # (one channel's events: only its own, every one after since, in one read; a name it can't be, 400)
+        status, _, only = await asyncio.to_thread(array_read, "?since=%d&channel=%s" % (self.since, self.ch.upper()))
+        self.assertEqual(status, 200)
+        self.assertEqual(only["events"], mine)
+        self.assertGreaterEqual(only["next"], mine[-1]["id"])
+        self.assertEqual((await asyncio.to_thread(array_read, "?since=%d&channel=%s" % (only["next"], self.ch)))[2]["events"], [])
+        self.assertEqual((await asyncio.to_thread(array_read, "?channel=no%20such"))[0], 400)
 
     async def test_ten_a_minute_holds_through_a_sleep(self):
         await self.tx()
