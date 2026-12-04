@@ -657,8 +657,7 @@ outside-plugin's main, the repository's front page, is still at 14721a5 (update 
 
 Jace: "send it", on eb6b59c, after his test in the game passed (below, "Before every update, done so far", 4). The
 fork's `outside-update-9` (jhmcubed/plugin-hub a0b094e, from the Hub's master fc1d473) changes only `commit=`; the
-`warning=` stays as the reviewer wrote it. Jace opens the pull request from it
-(https://github.com/jhmcubed/plugin-hub/pull/new/outside-update-9, into runelite/plugin-hub's master), with this text:
+`warning=` stays as the reviewer wrote it. Jace opened runelite/plugin-hub#21840 from it the same day, with this text:
 
 Title: `Update Outside: the Encounters tab organized, !outside, the bolt pouch, the music cape's count, group boss contribution`
 
@@ -683,6 +682,10 @@ Title: `Update Outside: the Encounters tab organized, !outside, the bolt pouch, 
 >
 > Tested: `gradle test`, a RuneLite start with the exact commit, and in the game with `-ea` (mass Nex kills, the
 > tab, the command, the pouch, the music count): nothing of the plugin's in the client log.
+
+**Until it's merged** (12/04/2026, Jace: "do i need to use this plugin build in the dev client for the nex tracking until
+update 9 is merged"): the Hub's update 8 doesn't know `counts.shares`, so its next kill count or clue line rewrites the
+counts without them, in the profile and on the relay: Jace plays with `Try the plugin.bat eb6b59c` until the merge.
 
 ## Update 9: the Encounters tab organized, `!outside`, the bolt pouch, the music cape's count and group boss contribution (12/03/2026; outside-plugin eb6b59c, sent 12/04/2026)
 
