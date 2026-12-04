@@ -31,6 +31,9 @@
 //           the quiver (12/03/2026, Jace: "a milestone for pvm'ers")
 //   music   1 once every music track the cape asks for is unlocked: the game's own count, `music: [unlocked, needed]`
 //           (sent from the plugin's update 9; Jace: "we can add the music cape to update 9")
+//   And every other cape held as the quest cape is (12/04/2026, HELD_CAPES): the max cape (any of them), the fire and
+//   infernal capes, Dizana's quiver, the champion's, the achievement diary and music capes, worn or carried at an
+//   update, each untradeable and the game's own proof, so one done before Outside could see is had.
 // (12/03/2026, Jace: the badges as the game's own items, each badge on a ladder of them; ghillie's badge-ladder.html.)
 // The page dims a cape the game has taken back for now (a new quest, a new skill), from what it reads now; kept here,
 // the badge is never lost.
@@ -119,6 +122,27 @@ export function skillFacts(skills: unknown): Facts {
  *  costume room's display one. */
 export const QUEST_CAPES = [9813, 9814, 13068];
 
+/** (12/04/2026, Jace, after the quest cape's hint: "do the same thing for the other capes and badges that dont have
+ *  hints") Every other cape a badge stands for, held the same way: none of them can be traded, and the game hands each
+ *  only to a player who's done what its badge says, so one worn or carried at an update says it, though it was done
+ *  before Outside could see (a fire cape from years ago, a log Outside never read). RuneLite's ItemID names; the broken
+ *  and locked (l) ones too (still the player's, a death or a lock away), never a costume room's display copy.
+ *  The max capes, each one that's made from the max cape, also stand for its other cape (the fire, infernal, Dizana's). */
+const MAX_PLAIN = [13280, 13281, 13331, 13333, 13335, 13337, 20760, 21776, 21780, 21784, 21898, 21916, 24135,
+  24232, 24233, 24234, 24238, 24242, 24246, 24855, 27361, 27363, 27365, 34625, 34629];
+const FIRE_MAX = [13329, 20447, 21186, 24134];
+const INFERNAL_MAX = [21284, 21285, 21289, 24133, 33496, 33498];
+const DIZANA_MAX = [28830, 28902, 28906, 33532, 33533];
+export const HELD_CAPES: Partial<Record<BadgeId, { ids: number[]; n: number }[]>> = {
+  max: [{ ids: [...MAX_PLAIN, ...FIRE_MAX, ...INFERNAL_MAX, ...DIZANA_MAX], n: 1 }],
+  // (the fight caves, then the inferno: the higher stands)
+  caves: [{ ids: [6570, 10566, 20445, 24223, ...FIRE_MAX], n: 1 }, { ids: [21295, 21297, 21287, 23622, 24224, 33500, 33502, ...INFERNAL_MAX], n: 2 }],
+  quiver: [{ ids: [28947, 28949, 28951, 28953, 28826, 33524, 33526, ...DIZANA_MAX], n: 1 }],
+  champ: [{ ids: [21439], n: 1 }],
+  diary: [{ ids: [19476, 13069, 13070], n: 1 }],
+  music: [{ ids: [13221, 13222, 13223], n: 1 }],
+};
+
 /** Whether any slot of these (game.ts's worn or inv: [id, how many] or null each) holds one of the items. */
 export function holds(lists: unknown[], ids: number[]): boolean {
   return lists.some((l) => Array.isArray(l) && l.some((x) => Array.isArray(x) && ids.indexOf(x[0] as number) >= 0));
@@ -157,6 +181,10 @@ export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?:
   }
   const m = g.music;
   if (Array.isArray(m) && m.length === 2 && Number.isInteger(m[0]) && Number.isInteger(m[1]) && m[1] > 0) out.music = m[0] >= m[1] ? 1 : 0;
+  // (the other capes held, as the quest cape is: HELD_CAPES; never lowering what the game's own parts said)
+  for (const id of Object.keys(HELD_CAPES) as BadgeId[]) for (const r of HELD_CAPES[id] || []) {
+    if (holds([g.worn, g.inv], r.ids) && !((out[id] as number) >= r.n)) out[id] = r.n;
+  }
   return out;
 }
 
