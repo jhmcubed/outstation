@@ -186,6 +186,19 @@ public class OutsidePanel extends PluginPanel
 
 		/** "Copy the folder's place": where the recordings are, for a file manager. */
 		void copyEncountersFolder();
+
+		// hub:cut discord
+		/** "Post my fights to Discord" opened (update 10, 12/04/2026): the page's own Discord setting read (GET
+		 *  /fights/<channel>?discord=1), the same one Edit my page shows. Only on that press. */
+		void discordOpened();
+
+		/** "Save": the webhook pasted (null: left as it is; "": taken away) and the four ticks, to the relay (POST
+		 *  ?discord=1). The webhook goes to the relay only, never into RuneLite's settings. */
+		void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept);
+
+		/** "Send a test": a test message to the webhook now (POST ?discord=1&test=1). */
+		void discordTest();
+		// hub:end discord
 		// hub:end encounters
 	}
 
@@ -295,6 +308,20 @@ public class OutsidePanel extends PluginPanel
 	private String fightViewOn = VIEW_RECENT;
 	private boolean fightViewQuiet;
 	private final java.util.Set<String> putting = new java.util.HashSet<>();
+	// hub:cut discord
+	// (update 10, 12/04/2026: the page's Discord posts, set here as on Edit my page, one setting on the relay)
+	private final JButton discordOpen = new JButton("Post my fights to Discord");
+	private final JPanel discordBox = new JPanel();
+	private final javax.swing.JPasswordField discordHook = new javax.swing.JPasswordField();
+	private final javax.swing.JCheckBox discordBest = new javax.swing.JCheckBox("Personal bests");
+	private final javax.swing.JCheckBox discordSlots = new javax.swing.JCheckBox("Collection log slots");
+	private final javax.swing.JCheckBox discordKept = new javax.swing.JCheckBox("Kept for good");
+	private final javax.swing.JCheckBox discordAll = new javax.swing.JCheckBox("Every fight");
+	private final JButton discordTest = new JButton("Send a test");
+	private final JButton discordForget = new JButton("Remove");
+	private final JLabel discordLine = small(" ");
+	private boolean discordSet;
+	// hub:end discord
 	// hub:end encounters
 
 	public OutsidePanel(Hooks hooks)
@@ -669,6 +696,66 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(fightList);
 		fightTab.add(Box.createVerticalStrut(8));
 		fightTab.add(wide(button("Copy the folder's place", hooks::copyEncountersFolder)));
+		// hub:cut discord
+		fightTab.add(Box.createVerticalStrut(12));
+		discordOpen.setToolTipText("<html><div style='width:220px'>Your page's fights posted to your own Discord channel"
+			+ " by the Outside relay, through a webhook you make in Discord. The same setting as Edit my page on your"
+			+ " Outside page.</div></html>");
+		discordOpen.addActionListener(e ->
+		{
+			boolean open = !discordBox.isVisible();
+			discordBox.setVisible(open);
+			if (open)
+			{
+				discordLine.setText("reading your page's setting…");
+				hooks.discordOpened();
+			}
+			revalidate();
+		});
+		fightTab.add(wide(discordOpen));
+		discordBox.setLayout(new BoxLayout(discordBox, BoxLayout.Y_AXIS));
+		discordBox.setVisible(false);
+		discordBox.add(left(small("<html><div style='width:155px'>The relay posts each fight's Outside link to your"
+			+ " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
+			+ " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
+			+ " never in RuneLite's settings, and never shown again.</div></html>")));
+		discordHook.setToolTipText("a Discord webhook: https://discord.com/api/webhooks/…");
+		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		discordBox.add(discordHook);
+		for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll})
+		{
+			c.setEnabled(false);
+			// (a tick saves at once, the webhook left as it is)
+			c.addActionListener(e -> saveDiscord(false));
+			discordBox.add(left(c));
+		}
+		discordBest.setToolTipText("a fight with a new personal best, as the game said it");
+		discordSlots.setToolTipText("a fight that added to your collection log");
+		discordKept.setToolTipText("a fight you keep for good on your page");
+		discordAll.setToolTipText("every fight that goes up, shown to anyone");
+		JPanel discordRow = new JPanel(new GridLayout(1, 3, 4, 0));
+		discordRow.add(button("Save", () -> saveDiscord(true)));
+		discordTest.setEnabled(false);
+		discordTest.addActionListener(e ->
+		{
+			discordLine.setText("sending a test…");
+			hooks.discordTest();
+		});
+		discordRow.add(discordTest);
+		discordForget.setEnabled(false);
+		discordForget.setToolTipText("stop posting: the webhook taken off your page");
+		discordForget.addActionListener(e ->
+		{
+			discordLine.setText("taking it off…");
+			hooks.discordSave("", discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected());
+		});
+		discordRow.add(discordForget);
+		discordRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+		discordBox.add(discordRow);
+		discordLine.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		discordBox.add(left(discordLine));
+		fightTab.add(discordBox);
+		// hub:end discord
 		MaterialTab fightsTab = new MaterialTab("Encounters", tabs, fightTab);
 		fightsTab.setOnSelectEvent(() ->
 		{
@@ -1291,6 +1378,55 @@ public class OutsidePanel extends PluginPanel
 			revalidate();
 		});
 	}
+
+	// hub:cut discord
+	/** "Save", or a tick: the webhook only when one's pasted and Save pressed, cleared from the box at once. */
+	private void saveDiscord(boolean withHook)
+	{
+		String hook = withHook ? new String(discordHook.getPassword()).trim() : null;
+		discordHook.setText("");
+		if (withHook && hook.isEmpty())
+		{
+			hook = null;
+			if (!discordSet)
+			{
+				discordLine.setText("<html><div style='width:155px'>paste a Discord webhook first</div></html>");
+				return;
+			}
+		}
+		discordLine.setText("saving…");
+		hooks.discordSave(hook, discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected());
+	}
+
+	/** The page's Discord setting as the relay has it: whether a webhook's set, the four ticks, why it stopped (Discord
+	 *  deleted the webhook) and how many fights went; or, with {@code set} null, only {@code words} (it couldn't be read). */
+	public void discordState(Boolean set, boolean all, boolean best, boolean slots, boolean kept, String broken, int posted, String words)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (set != null)
+			{
+				discordSet = set;
+				discordAll.setSelected(all);
+				discordBest.setSelected(best);
+				discordSlots.setSelected(slots);
+				discordKept.setSelected(kept);
+				for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll})
+				{
+					c.setEnabled(true);
+				}
+				discordTest.setEnabled(set);
+				discordForget.setEnabled(set);
+			}
+			String line = words != null ? words
+				: broken != null ? "stopped: " + broken + ". Paste a new webhook to start again."
+				: Boolean.TRUE.equals(set) ? "posting to your webhook" + (posted > 0 ? ", " + posted + " fight" + (posted == 1 ? "" : "s") + " so far" : "")
+				: "no webhook set: nothing's posted";
+			discordLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
+			revalidate();
+		});
+	}
+	// hub:end discord
 
 	/** A put under way (its button waits), or done. */
 	public void putting(String file, boolean on)

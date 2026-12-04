@@ -60,6 +60,9 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
           chamber), the Hueycoatl and the Nightmare (the player's own hitsplats on their NPCs over everyone's), Nex's MVP
           line and the Nightmare's team, kept with the kill counts as counts.shares, so the page counts their drops by
           the player's share of each kill's chance (BossShare)
+  discord (12/04/2026, update 10) "Post my fights to Discord" in the Encounters tab: the page's Discord webhook and its
+          four ticks (personal bests, collection log slots, kept for good, every fight) read and saved on the relay
+          (?discord=1, the same setting as Edit my page), on the player's press only; the webhook never kept in RuneLite
 
     python3 plugin/hub_cut.py ../outside-plugin           write the cut there (its .git and build left alone)
     python3 plugin/hub_cut.py --check ../outside-plugin   say whether it matches; write nothing
@@ -74,8 +77,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution"]
-SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution"]   # (12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
+PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord"]
+SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord"]   # (12/04/2026, update 10: "discord", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
 J = "src/main/java/wiki/outside/"
@@ -94,9 +97,9 @@ PART_FILES = {
     "logcmd": [J + "LogCommand.java", T + "LogCommandTest.java"],
     "contribution": [J + "BossShare.java", T + "BossShareTest.java"],
     "delve": [],   # (Delves.java, the levels a death lost, taken out 11/22/2026)
-    "encounters": [J + "Encounters.java", J + "EncounterSnap.java", J + "EncounterFiles.java", J + "EncounterStrip.java",
+    "encounters": [J + "Encounters.java", J + "EncounterSnap.java", J + "EncounterFiles.java", J + "EncounterStrip.java", J + "EncounterTimes.java",
                    J + "EncounterShelf.java", J + "EncounterMoment.java", J + "EncounterScene.java", J + "EncounterQueue.java",
-                   T + "EncounterStripTest.java", T + "EncounterFilesTest.java", T + "EncountersTest.java",
+                   T + "EncounterStripTest.java", T + "EncounterTimesTest.java", T + "EncounterFilesTest.java", T + "EncountersTest.java",
                    T + "EncounterMomentTest.java", T + "EncounterQueueTest.java", T + "RunsTest.java", "NOTICE",
                    # (the boss audit's table, its test and write-up, 11/22/2026)
                    J + "EncounterBosses.java", T + "EncounterBossesTest.java", "docs/encounter-bosses.md"],

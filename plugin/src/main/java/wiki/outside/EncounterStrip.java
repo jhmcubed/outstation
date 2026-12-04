@@ -79,6 +79,9 @@ final class EncounterStrip
 		String trip;
 		int tripNo;
 		String tripEnd;
+		/** (not strip.js's; update 10, 12/04/2026) the game's kill times in it, as the relay's FightTime (EncounterTimes),
+		 *  or null for none read, so the owner's page reads them as before */
+		List<Object> times;
 		// hub:cut logcmd
 		/** (not strip.js's; 12/03/2026, the chat's !outside) the collection log slots the game said it added in it ("New
 		 *  item added to your collection log: …"), in order, at most SLOTS_MOST, and the kill count the game gave with
@@ -490,6 +493,8 @@ final class EncounterStrip
 		private final Map<Object, Double> dealtTo = new LinkedHashMap<>();
 		// (this plugin's own: the NPCs that died in it, by id)
 		private final Set<Object> deadIds = new LinkedHashSet<>();
+		// (update 10: the kill times its chat lines give)
+		private final EncounterTimes times = new EncounterTimes();
 
 		void line(String line)
 		{
@@ -577,6 +582,12 @@ final class EncounterStrip
 			{
 				deadIds.add(key(Js.get(who, "id")));
 			}
+			// (update 10: a kill's time and personal best, from the game's own line)
+			if ("chat".equals(e) && Js.get(o, "text") instanceof String)
+			{
+				Object type = Js.get(o, "type");
+				times.chat((int) Js.toInt32(Js.get(o, "t")), type instanceof String ? (String) type : null, (String) Js.get(o, "text"));
+			}
 			// hub:cut logcmd
 			if ("chat".equals(e) && "GAMEMESSAGE".equals(Js.get(o, "type")) && Js.get(o, "text") instanceof String)
 			{
@@ -626,6 +637,7 @@ final class EncounterStrip
 				byName.put(n, (was == null || was == 0 || was.isNaN() ? 0 : was) + en.getValue());
 				idsByName.computeIfAbsent(n, x -> new ArrayList<>()).add(en.getKey());
 			}
+			s.times = times.forUpload();
 			String named = foes(byName);
 			s.foe = !named.isEmpty() ? named : Js.truthy(s.label) ? s.label : "a fight";
 			// hub:cut logcmd
@@ -696,6 +708,11 @@ final class EncounterStrip
 				t.put("end", s.tripEnd);
 			}
 			o.put("trip", t);
+		}
+		if (s.times != null)
+		{
+			// (update 10: its kill times, so a personal best reaches the owner's Discord as it goes up: relay/src/discord.ts)
+			o.put("times", new ArrayList<Object>(s.times));
 		}
 		// hub:cut logcmd
 		if (!s.slots.isEmpty())
