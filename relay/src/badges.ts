@@ -68,7 +68,7 @@ export const DIARY_AREAS_ALL = 12;
  *  worked out again once (retireUnits). Kept beside the record as "badges-v". */
 export const BADGES_V = 2;
 
-export interface DryItem { id: number; name: string; from: string[]; kills: number; got?: true; share?: number }
+export interface DryItem { id: number; name: string; from: string[]; kills: number; got?: true; share?: number; team?: true }
 export interface Kept { n: number; at: number; items?: DryItem[]; years?: number[] }
 export type BadgeRecord = Partial<Record<BadgeId, Kept>>;
 export type Facts = Partial<Record<BadgeId, number | { n: number; items: DryItem[] }>>;
@@ -276,12 +276,13 @@ export function killsFor(counts: unknown, metric: string): [number, string] | nu
  *    contribution") by the share, Huberte by the pet's ("scaled by personal contribution"); the splinters, the soiled
  *    pages and the huasca seeds are main-table drops whose quantity scales, not their chance: whole.
  *  - The Nightmare: the uniques by the share (the damage's weighting and the team's second roll), the Little Nightmare
- *    by the pet's (one over the team, up to 5); the Jar of dreams whole (its page says nothing of the team).
+ *    by the pet's (one over the team, up to 5; `team`: the words say it's the team's); the Jar of dreams whole (its page
+ *    says nothing of the team).
  *  A boss with shares not named here counts every item by the share. */
-export const SHARED: Record<string, { pet?: number[]; whole?: number[] }> = {
+export const SHARED: Record<string, { pet?: number[]; whole?: number[]; team?: true }> = {
   Nex: { pet: [26348] },
   Hueycoatl: { pet: [30152], whole: [28924, 30068, 30088] },
-  Nightmare: { pet: [24491], whole: [24495] },
+  Nightmare: { pet: [24491], whole: [24495], team: true },
 };
 /** the most a share can be (the Nightmare's second roll, in a big team, takes it a little past a whole kill) */
 export const SHARE_MOST = 2;
@@ -325,7 +326,7 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
   if (!ps.length) return null;
   const had = hadSet(c), inLog = new Set<number>();
   for (const p of ps) for (const id of p.items) inLog.add(id);
-  const lam = new Map<number, { x: number; from: string[]; kills: number; share?: number }>();
+  const lam = new Map<number, { x: number; from: string[]; kills: number; share?: number; team?: true }>();
   for (const [metric, items] of Object.entries(rates)) {
     if (CLUE_METRIC.test(metric)) continue; // (bosses only)
     let k: [number, string] | null | undefined;
@@ -334,10 +335,11 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
       if (!(p > 0 && p < 0.5) || had.has(id) || !inLog.has(id)) continue;
       if (k === undefined) k = killsFor(counts, metric);
       if (!k) break;
-      const e: { x: number; from: string[]; kills: number; share?: number } = lam.get(id) || { x: 0, from: [], kills: 0 };
+      const e: { x: number; from: string[]; kills: number; share?: number; team?: true } = lam.get(id) || { x: 0, from: [], kills: 0 };
       const [counted, avg] = sharedKills(counts, k[1], k[0], id);
       e.x += counted * p;
       if (avg !== null) e.share = Math.round(avg * 10000) / 10000;
+      if (avg !== null && SHARED[k[1]]?.team && shareKind(k[1], id) === "pet") e.team = true;
       if (!e.from.includes(k[1])) { e.from.push(k[1]); e.kills += k[0]; }
       lam.set(id, e);
     }
@@ -347,7 +349,7 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
   if (!(top > 0)) return null;
   const names = isObj(c.names) ? c.names : {};
   const items = [...lam.entries()].filter(([, e]) => tenth(e.x) === top).sort((a, b) => b[1].x - a[1].x || a[0] - b[0]).slice(0, DRY_ITEMS)
-    .map(([id, e]) => ({ id, name: typeof names[id] === "string" ? (names[id] as string) : "item " + id, from: e.from, kills: e.kills, ...(e.share !== undefined ? { share: e.share } : {}) }));
+    .map(([id, e]) => ({ id, name: typeof names[id] === "string" ? (names[id] as string) : "item " + id, from: e.from, kills: e.kills, ...(e.share !== undefined ? { share: e.share } : {}), ...(e.team ? { team: true as const } : {}) }));
   return { n: top, items };
 }
 

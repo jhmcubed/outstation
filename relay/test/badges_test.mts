@@ -187,6 +187,9 @@ test("the Hueycoatl's and the Nightmare's items: the uniques by the share, the p
   deepStrictEqual(sharedKills(counts, "Nightmare", 300, 24419), [37.5, 0.125]);
   deepStrictEqual(sharedKills(counts, "Nightmare", 300, 24491), [60, 0.2]);   // (the Little Nightmare: the team's fifth)
   deepStrictEqual(sharedKills(counts, "Nightmare", 300, 24495), [300, null]); // (the Jar of dreams: whole)
+  // (the driest at the Little Nightmare: its kills the team's fifth, said so)
+  const pet = dryFact({ ...counts, kills: { Nightmare: 30000 } }, { ...CLOG, tabs: [...CLOG.tabs, { name: "Bosses 2", pages: [{ name: "The Nightmare", items: [24491] }] }], names: { ...CLOG.names, 24491: "Little nightmare" } }, { nightmare: { 24491: 1 / 800 } })!;
+  deepStrictEqual(pet.items, [{ id: 24491, name: "Little nightmare", from: ["Nightmare"], kills: 30000, share: 0.2, team: true }]);
   // (the two-number form: the pet's the share's)
   deepStrictEqual(sharedKills({ shares: { Nex: [100, 6] } }, "Nex", 100, 26348), [6, 0.06]);
   // (a driest kept from an item counted whole isn't worked out again for the shares)
