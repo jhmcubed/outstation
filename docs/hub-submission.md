@@ -687,6 +687,11 @@ Title: `Update Outside: the Encounters tab organized, !outside, the bolt pouch, 
 update 9 is merged"): the Hub's update 8 doesn't know `counts.shares`, so its next kill count or clue line rewrites the
 counts without them, in the profile and on the relay: Jace plays with `Try the plugin.bat eb6b59c` until the merge.
 
+**Merged 12/04/2026** (Jace: "and the plugin", after the ship of sessions by login), as sent: the Hub has eb6b59c, so
+Jace is back on the Hub's plugin in his own RuneLite, and the test build is no longer needed. Its revision log entry is
+outside.wiki's revision 82 (81 is sessions by login, shipped just before it); it says the music cape badge comes once
+every track but the holiday ones is unlocked, as revision 73 left room for.
+
 ## Update 9: the Encounters tab organized, `!outside`, the bolt pouch, the music cape's count and group boss contribution (12/03/2026; outside-plugin eb6b59c, sent 12/04/2026)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
