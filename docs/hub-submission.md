@@ -653,7 +653,7 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
-## Update 9: the Encounters tab organized, `!outside`, the bolt pouch, the music cape's count and group boss contribution (12/03/2026; outside-plugin 08d6df7, not sent)
+## Update 9: the Encounters tab organized, `!outside`, the bolt pouch, the music cape's count and group boss contribution (12/03/2026; outside-plugin eb6b59c, not sent)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
 update 9 carries this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its own
@@ -722,9 +722,17 @@ station key: this box won't let it be copied." (outstation 3f12be9): the cut is 
 `claude/bold-johnson-5cjgrr` at **5e1c015**, 8080ad8 and that one change. On 5e1c015: `gradle test` 190 passed,
 `hub_check.py` passed, `start_check.py` passed. The local world's run on 23becf9 and 82e45c5 stands for the rest; the
 change is a setting's words, seen in RuneLite's settings panel. Then (12/04/2026, Jace: "yes put it in update 9") group
-boss contribution: the cut is now **08d6df7** (08d6df752da7b73f2fbca532ce1684fa301b8af0), 5e1c015 and that part. On
-08d6df7: `gradle test` 197 passed (the whole plugin's 253), `hub_check.py` passed, `hub_cut.py --check` matches,
-`start_check.py` passed. The alts plan, numbered update 9 before this, is now update 10 (below).
+boss contribution: the cut was **08d6df7**, 5e1c015 and that part (`gradle test` 197, `hub_check.py`, `hub_cut.py
+--check`, `start_check.py` passed). Jace's mass Nex on it (12/04/2026): five kills (236 to 241), the counts'
+`"Nex": [1, 0.0, 0.0]`, where the Nex Droprate Calculator had 4.60% to 10.08% a kill. Mass Nex is an instance (his
+recordings: `"instance": true`, regions 11345, 11601, 11857), and the share read the player's raw location, whose region
+isn't 11601 there (the presence reads the template's, so his page said Nex). His five recordings, replayed by the fixed
+rule (each NPC hitsplat but heals, his over all): 10.08%, 6.07%, 6.04%, 4.60% (350/7612) and 7.58% (483/6376), the
+calculator's own last kill, current kill and average (6.87%) to the hundredth. The fix (outstation 9d1c65e): the
+location read through the instance (`here()`). The cut is now **eb6b59c** (eb6b59ca330811fff1423d296231cb74db60c6dd), 08d6df7 and that
+fix. On eb6b59c: `gradle test` 197 passed (the whole plugin's 253), `hub_check.py` passed, `hub_cut.py --check`
+matches, `start_check.py` passed. The MVP's line, from Jace's chat: "You were the MVP for this fight!" (what the plugin
+and the calculator match); everyone else is sent "The MVP for this fight was: <name>.". The alts plan, numbered update 9 before this, is now update 10 (below).
 
 **Before every update, done so far (12/03/2026):**
 
@@ -761,7 +769,7 @@ boss contribution: the cut is now **08d6df7** (08d6df752da7b73f2fbca532ce1684fa3
    - Group boss contribution (12/04/2026, ghillie's stage `::stage shares`, on 6c32c52's cut; the hits staged as the
      player's own, hitsplat type 16, and a man's as others', 17), `counts.shares` as saved in the profile:
      - Nex: 20 of 200 each round and the MVP line two ticks after the count line: +0.2 (0.1 and the 0.1 bonus) to the
-       share and the pet.
+       share and the pet. Then (eb6b59c) her chamber as an instance, as mass Nex is: 30 of 300, another's MVP: +0.1.
      - The Hueycoatl: 30 on the body and 70 on the head of 400: +0.25; 10 on the body and 90 on the head: +0.0125 (a
        twentieth of 0.25).
      - The Nightmare, alone: a totem hit for 20 and her for 30, a man 50 on her: +0.5, the pet +1 (a team of one). A
@@ -783,7 +791,7 @@ teal mark, from #72). 01dc8cc is on main since #71 (12/03/2026), so the relay, w
 the Hub, so update 9's entry can say a page's card gets the music cape badge once every non-holiday track is
 unlocked. The wording is Jace's.
 
-**What to try in the game (Jace, `Try the plugin.bat 08d6df7`):**
+**What to try in the game (Jace, `Try the plugin.bat eb6b59c`):**
 
 1. The Encounters tab on your account: the four views and their counts match your page (Best times: the Mad Angel, Duke
    Sucellus, the Fractured Archive as the page has them today).
