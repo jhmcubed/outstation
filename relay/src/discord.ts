@@ -1,0 +1,116 @@
+// A page's fights posted to its owner's own Discord (12/04/2026; ghillie's claude/outstation.md; Jace: "people should be
+// able to filter which ones get posted to Discord, like recordings for PB's or clogs rather than all of them. Still allow
+// for all of them to be posted if the user decides for that").
+//
+// The owner pastes a Discord webhook (Server Settings → Integrations → Webhooks → Copy Webhook URL) into Edit my page and
+// ticks which fights go: every fight, personal bests, collection log slots, or the ones they keep for good. The relay
+// posts the fight's outside.wiki link there, which Discord unfurls as the fight (outside.wiki's fightPreview). Nothing
+// new from the plugin: the relay already has every fight, its slots (update 9) and, once a page has read them, its times.
+//
+//   GET  /fights/<channel>?discord=1               the owner's: {"discord": {set, all, best, slots, kept, broken?, posted}}
+//                                                  (the webhook itself is never sent back: only whether one is set)
+//   POST /fights/<channel>?discord=1               the owner's: {"url"?: a webhook, or "" to take it away, "all"?, "best"?,
+//                                                  "slots"?, "kept"?: booleans}; anything left out stays as it was
+//   POST /fights/<channel>?discord=1&test=1        the owner's: a test message to the webhook now
+//
+// When a fight goes (channel.ts discordMaybe), once each, newest first, only one shown to anyone (never one kept to
+// themselves nor an unlisted one, whose link the owner keeps to themselves):
+//   - put up: with "all"; with "slots" when it filled a collection log slot; with "best" when its meta carried a
+//     personal best;
+//   - its times read (?times=1, the owner's page reading the recording): with "best" when they hold a personal best.
+//     The plugin doesn't read times itself, so a PB goes when the owner's page (or the fight page) has read it;
+//   - kept for good (?kept=1): with "kept";
+//   - shown to anyone after being kept to themselves (?public=1): whatever it would have gone for when it was put up.
+// The webhook's own answer: a 404 or 401 means it was deleted in Discord, so it's let go and Edit my page says why
+// (broken); a 429 or a failure is let go for that fight alone. Discord allows a webhook about 30 messages a minute;
+// the relay takes at most FIGHTS_AN_HOUR fights an hour, so a page never comes near it.
+//
+// Only Discord's own webhook addresses are taken (WEBHOOK), so the relay can't be pointed at anything else.
+
+import type { Fight } from "./fights";
+
+export const WEBHOOK = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/(\d{15,22})\/([A-Za-z0-9_-]{30,100})$/;
+export const POSTED_MOST = 200;
+
+export interface DiscordSet {
+  url: string;
+  all: boolean;
+  best: boolean;
+  slots: boolean;
+  kept: boolean;
+  broken?: string; // why it stopped (the webhook deleted in Discord), until a new one's pasted
+}
+
+export const DISCORD_NONE: DiscordSet = { url: "", all: false, best: true, slots: true, kept: true };
+
+/** What the owner sent, put over what was set: [status, reason] when it won't do. */
+export function discordAsked(had: DiscordSet, body: unknown): DiscordSet | [number, string] {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return [400, "send {url, all, best, slots, kept}"];
+  const b = body as Record<string, unknown>;
+  const next: DiscordSet = { ...had };
+  if (b.url !== undefined) {
+    if (typeof b.url !== "string") return [400, "the webhook is a Discord webhook's address"];
+    const u = b.url.trim();
+    if (u && !WEBHOOK.test(u)) return [400, "that isn't a Discord webhook: in Discord, Server Settings, Integrations, Webhooks, Copy Webhook URL"];
+    if (u !== had.url) delete next.broken;
+    next.url = u;
+  }
+  for (const k of ["all", "best", "slots", "kept"] as const) {
+    if (b[k] === undefined) continue;
+    if (typeof b[k] !== "boolean") return [400, k + " is true or false"];
+    next[k] = b[k] as boolean;
+  }
+  return next;
+}
+
+/** What the owner's page is told: never the webhook itself. */
+export function discordShown(s: DiscordSet, posted: number): Record<string, unknown> {
+  return { set: !!s.url, all: s.all, best: s.best, slots: s.slots, kept: s.kept, ...(s.broken ? { broken: s.broken } : {}), posted };
+}
+
+export type DiscordWhy = "put" | "times" | "kept" | "shown";
+
+/** Why this fight goes to Discord now, or null: what the owner ticked, and what just happened to it. */
+export function discordReason(s: DiscordSet, f: Fight, why: DiscordWhy): "fight" | "best" | "slots" | "kept" | null {
+  if (!s.url || s.broken || f.public !== true) return null;
+  const best = !!f.times?.some((t) => t.best), slots = !!f.slots?.length;
+  if (why === "kept") return s.kept && f.kept ? "kept" : null;
+  if (why === "times") return s.best && best ? "best" : null;
+  // put up, or shown to anyone now
+  if (s.best && best) return "best";
+  if (s.slots && slots) return "slots";
+  if (s.all) return "fight";
+  if (why === "shown" && s.kept && f.kept) return "kept";
+  return null;
+}
+
+/** "1:48" → "1:48"; ticks → m:ss when the game gave no time. */
+export function fightLength(f: Fight): string {
+  const t = f.times?.find((x) => x.best) ?? f.times?.[f.times.length - 1];
+  if (t) return t.time;
+  const s = Math.round(f.ticks * 0.6);
+  return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+}
+
+/** The message: one line in Discord's markdown, and the fight's link on its own (Discord unfurls it as the fight). */
+export function discordMessage(name: string, channel: string, f: Fight, reason: "fight" | "best" | "slots" | "kept" | "test"): Record<string, unknown> {
+  const clean = (s: string) => s.replace(/[\\*_~`|>#@<[\]()]/g, "").slice(0, 60);
+  const who = clean(name || channel), foe = clean(f.foe || f.label || "a fight");
+  const link = "https://outside.wiki/" + encodeURIComponent(channel) + "/fight/" + f.id;
+  let line: string;
+  if (reason === "test") line = `✼ **${who}**'s fights will be posted here, from outside.wiki`;
+  else if (reason === "best") line = `✼ **${who}** · ${foe} · new personal best, ${fightLength(f)}`;
+  else if (reason === "slots") line = `✼ **${who}** · ${foe} · new collection log slot${f.slots!.length > 1 ? "s" : ""}: ${f.slots!.map(clean).join(", ")}`;
+  else if (reason === "kept") line = `✼ **${who}** kept ${foe} (${fightLength(f)}) for good`;
+  else line = `✼ **${who}** · ${foe} · ${f.died ? "fell after " : ""}${fightLength(f)}`;
+  return {
+    content: reason === "test" ? line + "\nhttps://outside.wiki/" + encodeURIComponent(channel) : line + "\n" + link,
+    username: "Outside",
+    allowed_mentions: { parse: [] },
+  };
+}
+
+/** The ids already posted, the newest last, at most POSTED_MOST. */
+export function postedPut(posted: string[], id: string): string[] {
+  return [...posted.filter((x) => x !== id), id].slice(-POSTED_MOST);
+}

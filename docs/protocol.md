@@ -1145,6 +1145,21 @@ zigzagged steps from the dot before, low bytes then high; r, g and b as steps mo
 player or NPC, an effect or item). About 200,000 dots, 0.6 MB. The relay checks only that it's gzip, starts `OMNT` and
 has a version from 1 to 9; never a player's name in it (its foes are NPCs, named as the recording's are).
 
+## Your fights in your Discord (12/04/2026)
+
+The page's owner pastes a Discord webhook into Edit my page and ticks which fights go to it: every fight (`all`),
+personal bests (`best`), collection log slots (`slots`), fights kept for good (`kept`). The relay posts the fight's
+outside.wiki link there, once each fight, and Discord unfurls it as the fight. Only a fight shown to anyone goes; never
+one kept to themselves or unlisted. A personal best goes when the fight's times are read (an upload's meta, or the
+owner's page's `?times=1`); the plugin doesn't read them itself yet. relay/src/discord.ts has the details.
+
+    GET  /fights/<channel>?discord=1            (the owner's) {"discord": {"set", "all", "best", "slots", "kept", "broken"?, "posted"}}
+    POST /fights/<channel>?discord=1            (the owner's) {"url"?, "all"?, "best"?, "slots"?, "kept"?}; "url": "" takes it away
+    POST /fights/<channel>?discord=1&test=1     (the owner's) a test message now: {"ok": true}, or 502 with Discord's reason
+
+Only `https://discord.com/api/webhooks/<id>/<token>` (and ptb., canary., discordapp.com) is taken. The address is never
+sent back. A webhook Discord says is gone (401, 404) is let go, and `broken` says why until a new one is pasted.
+
 ## Your year (11/10/2026)
 
 A year of the player's own travels and activity, recorded by the Outside plugin (by the outstation's app till v0.2.0), kept on the relay **encrypted with a key only

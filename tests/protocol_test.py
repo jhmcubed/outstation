@@ -1805,6 +1805,34 @@ class Fights(Base):
         st, _, out = self.send("GET", path, None, {"Authorization": "Bearer " + token} if token else {})
         return st, json.loads(out)
 
+    async def test_the_owners_discord_webhook_set_checked_and_never_shown(self):
+        # (12/04/2026, relay/src/discord.ts: only Discord's own webhooks, only the owner, the address never sent back)
+        hook = "https://discord.com/api/webhooks/123456789012345678/" + "a" * 68
+        k = urllib.parse.quote(self.key)
+        js = {"Content-Type": "application/json"}
+        st, _, out = self.send("GET", "/fights/%s?discord=1" % self.ch)
+        self.assertEqual(st, 403)
+        st, _, out = self.send("GET", "/fights/%s?discord=1&key=%s" % (self.ch, k))
+        self.assertEqual(st, 200)
+        self.assertEqual(json.loads(out)["discord"], {"set": False, "all": False, "best": True, "slots": True, "kept": True, "posted": 0})
+        st, _, out = self.send("POST", "/fights/%s?discord=1&key=%s" % (self.ch, k), json.dumps({"url": "https://example.com/hook"}).encode(), js)
+        self.assertEqual(st, 400)
+        self.assertIn("isn't a Discord webhook", json.loads(out)["error"])
+        st, _, out = self.send("POST", "/fights/%s?discord=1" % self.ch, json.dumps({"url": hook}).encode(), js)
+        self.assertEqual(st, 403)
+        st, _, out = self.send("POST", "/fights/%s?discord=1&key=%s" % (self.ch, k), json.dumps({"url": hook, "all": True, "kept": False}).encode(), js)
+        self.assertEqual(st, 200)
+        d = json.loads(out)["discord"]
+        self.assertEqual((d["set"], d["all"], d["best"], d["kept"]), (True, True, True, False))
+        st, _, out = self.send("GET", "/fights/%s?discord=1&key=%s" % (self.ch, k))
+        self.assertNotIn(b"discord.com", out)
+        self.assertTrue(json.loads(out)["discord"]["set"])
+        # (an upload still goes up with a webhook set: the post is in the background, and its failure is the post's alone)
+        st, got = self.up({"foe": "Vardorvis", "ticks": 210, "public": True, "slots": ["Executioner's axe head"]})
+        self.assertEqual(st, 201)
+        st, _, out = self.send("POST", "/fights/%s?discord=1&key=%s" % (self.ch, k), json.dumps({"url": ""}).encode(), js)
+        self.assertFalse(json.loads(out)["discord"]["set"])
+
     async def test_the_switch_for_a_bosss_best_with_the_kept_ones_is_gone(self):
         # (12/03/2026: a boss's best shows with its boss; a page from before is told why)
         st, _, out = self.send("POST", "/fights/%s?key=%s&bestshow=vardorvis&on=1" % (self.ch, urllib.parse.quote(self.key)))

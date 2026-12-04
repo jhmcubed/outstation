@@ -32,6 +32,7 @@ import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
+import { DISCORD_NONE, type DiscordSet, type DiscordWhy, discordAsked, discordMessage, discordReason, discordShown, postedPut } from "./discord";
 import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
@@ -2542,6 +2543,66 @@ export class Channel extends DurableObject<Env> {
     return no ? [403, no[1]] : true;
   }
 
+  /** The owner's Discord webhook and what goes to it (discord.ts). */
+  async discordSet(): Promise<DiscordSet> {
+    return { ...DISCORD_NONE, ...((await this.ctx.storage.get<DiscordSet>("discord")) || {}) };
+  }
+
+  /** GET or POST /fights/<channel>?discord=1 (discord.ts): the owner's only. */
+  async discordRoute(request: Request, q: URLSearchParams, owner: boolean): Promise<Response> {
+    if (!owner) return json({ error: "only the page's own" }, 403);
+    const had = await this.discordSet();
+    const posted = () => this.ctx.storage.get<string[]>("discordPosted").then((p) => (p || []).length);
+    if (request.method === "GET") return json({ discord: discordShown(had, await posted()) });
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    if (q.get("test") === "1") {
+      if (!had.url) return json({ error: "paste a webhook first" }, 400);
+      const sent = await this.discordSend(had, discordMessage(this.shownName() || "", this.name, { id: "", foe: "", label: "", at: 0, ticks: 0, died: false, taken: 0, dealt: 0, size: 0, public: true, up: 0 }, "test"));
+      return sent === true ? json({ ok: true }) : json({ error: sent }, 502);
+    }
+    const body = await request.json().catch(() => null);
+    const next = discordAsked(had, body);
+    if (Array.isArray(next)) return json({ error: next[1] }, next[0]);
+    if (next.url) await this.ctx.storage.put("discord", next);
+    else {
+      await this.ctx.storage.put("discord", { ...next, url: "" });
+      await this.ctx.storage.delete("discordPosted");
+    }
+    return json({ discord: discordShown(next, await posted()) });
+  }
+
+  /** A message to the owner's webhook: true, or why not (a deleted webhook let go, its reason kept for Edit my page). */
+  async discordSend(s: DiscordSet, message: Record<string, unknown>): Promise<true | string> {
+    let r: Response;
+    try {
+      r = await fetch(s.url + "?wait=false", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(message) });
+    } catch {
+      return "Discord didn't answer: try again";
+    }
+    if (r.ok) return true;
+    if (r.status === 401 || r.status === 404) {
+      const broken = "the webhook was deleted in Discord: paste a new one";
+      const now = await this.discordSet();
+      if (now.url === s.url) await this.ctx.storage.put("discord", { ...now, broken });
+      return broken;
+    }
+    return r.status === 429 ? "Discord asked to wait: try again in a minute" : "Discord refused it (" + r.status + ")";
+  }
+
+  /** The fight to the owner's Discord if they ticked what just happened to it, once (discord.ts). In the background. */
+  discordMaybe(f: Fight, why: DiscordWhy) {
+    if (!this.name) return;
+    this.ctx.waitUntil((async () => {
+      const s = await this.discordSet();
+      const reason = discordReason(s, f, why);
+      if (!reason) return;
+      const posted = (await this.ctx.storage.get<string[]>("discordPosted")) || [];
+      if (posted.includes(f.id)) return;
+      await this.ctx.storage.put("discordPosted", postedPut(posted, f.id)); // (before the send: never twice)
+      await this.discordSend(s, discordMessage(this.shownName() || "", this.name, f, reason));
+    })().catch(() => undefined));
+  }
+
   /** /fights/<channel>[/<id>] (index.ts, which has checked the switch): the list, an upload, a file, shown or kept, taken
    *  down. fights.ts has the routes. */
   async fights(request: Request, q: URLSearchParams, ip: string, keeper = false): Promise<Response> {
@@ -2556,6 +2617,8 @@ export class Channel extends DurableObject<Env> {
     }
     const owner = keeper ? true : await this.fightOwner(request, q, ip);
     if (Array.isArray(owner)) return json({ error: owner[1] }, owner[0]);
+    // (the owner's Discord: discord.ts, 12/04/2026)
+    if (q.get("discord") === "1" && !keeper) return this.discordRoute(request, q, owner);
     const id = q.get("id") || "";
     // (the fight's scene moment, 11/21/2026: index.ts's /moment and /moment.bin)
     const moment = q.get("moment") === "1";
@@ -2624,6 +2687,7 @@ export class Channel extends DurableObject<Env> {
         await this.ctx.storage.put("fight:" + id, f);
         if (newBest) await this.badgesBump("best");
         this.tellFeed({ fight: f });
+        this.discordMaybe(f, "times");
         await this.ctx.storage.put("fightTimes", historyPut(await this.fightTimes(), f, times));
         return json({ id, times });
       }
@@ -2643,6 +2707,7 @@ export class Channel extends DurableObject<Env> {
           return json({ error: most ? `${most} fights kept for good at most: let one go first` : "fights aren't kept for good here", kept: already, most }, 409);
         }
       }
+      const wasKept = !!f.kept, wasPublic = f.public;
       if (shownTo) setShown(f, shownTo);
       if (keep === true) f.kept = true;
       else if (keep === false) delete f.kept;
@@ -2650,6 +2715,8 @@ export class Channel extends DurableObject<Env> {
       // (its times in the history shown or kept to themselves with it; and on the front page or off it)
       if (pub !== null) await this.ctx.storage.put("fightTimes", historyPublic(await this.fightTimes(), id, f.public));
       if (pub !== null) this.tellFeed({ fight: f });
+      if (keep === true && !wasKept) this.discordMaybe(f, "kept");
+      else if (pub !== null && f.public && !wasPublic) this.discordMaybe(f, "shown");
       if (feat === "1") await this.ctx.storage.put("fightFeatured", id);
       else if ((feat === "0" || keep === false) && (await this.ctx.storage.get<string>("fightFeatured")) === id) await this.ctx.storage.delete("fightFeatured");
       return json({ id, public: f.public, unlisted: !!f.unlisted, featured: (await this.ctx.storage.get<string>("fightFeatured")) === id, kept: !!f.kept });
@@ -2685,7 +2752,10 @@ export class Channel extends DurableObject<Env> {
     // (its kill times, if its meta carried them, into the times' history)
     if (fight.times?.length) await this.ctx.storage.put("fightTimes", historyPut(await this.fightTimes(), fight));
     // (the oldest past the most go; then the new one told to the Array's fights, if it's still here)
-    if ((await this.fightList()).some((x) => x.id === fight.id)) this.tellFeed({ fight });
+    if ((await this.fightList()).some((x) => x.id === fight.id)) {
+      this.tellFeed({ fight });
+      this.discordMaybe(fight, "put");
+    }
     return json({ fight }, 201);
   }
 
