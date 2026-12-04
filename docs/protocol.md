@@ -1,5 +1,7 @@
 # ⊂λ,ｍ⊙ outstation's protocol
 
+(Names, since 12/04/2026: an **outstation** is a player's place on the Array, their channel, page and light on the globe; the program on their PC, called the outstation through v0.2.0, is **the trail camera**, and live is **rolling**. The protocol's own names keep the old words: `outstation1:` keys, the `transmit` socket, `from: "outstation"`. Below, where the program is meant, read the trail camera.)
+
 The relay speaks it: the Cloudflare Worker (`relay/`). `tests/protocol_test.py` tests it from outside, as a client sees it.
 
 The self-hosted Python relay (`relay-py/relay.py`) spoke it too until it was retired, 11/17/2026 (Jace: "i would rather

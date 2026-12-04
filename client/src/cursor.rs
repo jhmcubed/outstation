@@ -207,7 +207,7 @@ fn see_through(hwnd: HWND) {
     let mut buf = [0u16; 128];
     let n = unsafe { GetWindowTextW(hwnd, &mut buf) } as usize;
     let title = String::from_utf16_lossy(&buf[..n.min(buf.len())]);
-    if !title.starts_with("outstation ✼ ") { return; }
+    if !title.starts_with("trail camera ✼ ") { return; }
     DONE.lock().unwrap().push(key);
     frame_off(hwnd);
     // its frame worked out again, now that proc answers WM_NCCALCSIZE for it (the strip gone)

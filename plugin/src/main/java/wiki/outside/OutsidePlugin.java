@@ -3253,7 +3253,7 @@ public class OutsidePlugin extends Plugin
 				{
 					java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(stationKey().trim()), null);
 					// hub:cut live
-					panel.keyStatus("copied: paste it into the outstation's first screen, or Outside's settings on another computer");
+					panel.keyStatus("copied: paste it into the trail camera's first screen, or Outside's settings on another computer");
 					// hub:end live
 					// hub:only panel.keyStatus("copied: on your other computer, paste it in Outside's settings (Advanced, Station key)");
 				}
@@ -3910,7 +3910,7 @@ public class OutsidePlugin extends Plugin
 						// (11/19/2026: where its key is, Jace's PC having lost his: on the computer that shows the page, or the outstation)
 						// hub:cut live
 						panel.claiming(false, "Outside.wiki/" + name + " is proven or vouched for already. If it's yours, copy its key where it"
-							+ " shows (the Page tab's Copy my station key, on a computer where Outside shows your page; or the outstation's"
+							+ " shows (the Page tab's Copy my station key, on a computer where Outside shows your page; or the trail camera's"
 							+ " settings, the channel, copy my station key) and paste it in this plugin's settings (Advanced, Station key).");
 						// hub:end live
 						// hub:only panel.claiming(false, "Outside.wiki/" + name + " is proven or vouched for already. If it's yours, copy its key on a"

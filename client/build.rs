@@ -107,8 +107,8 @@ fn version_info(version: &str) -> Vec<u8> {
         block(k, &val, (val.len() / 2) as u16, true, &[])
     };
     let strings = block("040904B0", &[], 0, true, &[
-        s("FileDescription", "⊂λ,ｍ⊙ outstation"),
-        s("ProductName", "⊂λ,ｍ⊙ outstation"),
+        s("FileDescription", "⊂λ,ｍ⊙ trail camera"),
+        s("ProductName", "⊂λ,ｍ⊙ trail camera"),
         s("FileVersion", version),
         s("ProductVersion", version),
         s("OriginalFilename", "outstation.exe"),

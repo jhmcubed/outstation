@@ -9,8 +9,10 @@ use std::path::PathBuf;
 
 /// The shortcut's name in the Start menu (and so what a search there finds).
 pub const NAME: &str = crate::settings::NAME;
-/// the shortcut's name before 11/06/2026 (taken out as the new one's made)
-const OLD_NAME: &str = "outside-portal";
+/// the shortcut's names before: "outside-portal" till 11/06/2026, "⊂λ,ｍ⊙ outstation" through v0.2.0 (12/04/2026:
+/// the program renamed the trail camera, so outstation is only ever a player's place on the Array); each taken out as
+/// the new one's made
+const OLD_NAMES: [&str; 2] = ["outside-portal", "⊂λ,ｍ⊙ outstation"];
 
 fn start_menu() -> Option<PathBuf> {
     let appdata = std::env::var_os("APPDATA")?;
@@ -53,8 +55,10 @@ pub fn make(settings_path: &std::path::Path) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let link = link_path().ok_or("Windows didn't say where your Start menu is")?;
     let ico = icon_file(settings_path).map_err(|e| format!("couldn't write the icon: {}", e))?;
-    // (the shortcut it had before the name was outstation, and its icon)
-    if let Some(old) = start_menu().map(|d| d.join(format!("{}.lnk", OLD_NAME))) { let _ = std::fs::remove_file(old); }
+    // (the shortcuts it had under its names before, and the first one's icon)
+    for n in OLD_NAMES {
+        if let Some(old) = start_menu().map(|d| d.join(format!("{}.lnk", n))) { let _ = std::fs::remove_file(old); }
+    }
     let _ = std::fs::remove_file(settings_path.with_file_name("portal.ico"));
     if let Some(d) = link.parent() { std::fs::create_dir_all(d).map_err(|e| e.to_string())?; }
     // (on a thread of its own: COM wants its own apartment, and the window's thread has one already)
@@ -67,7 +71,7 @@ pub fn make(settings_path: &std::path::Path) -> Result<(), String> {
             let made = (|| -> windows::core::Result<()> {
                 let sl: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
                 let (path, dir, icon) = (wide(&exe.to_string_lossy()), wide(&exe.parent().map(|d| d.to_string_lossy().to_string()).unwrap_or_default()), wide(&ico.to_string_lossy()));
-                let about = wide("⊂λ,ｍ⊙ outstation: your RuneLite, transmitting to your Outside page (Outside.wiki)");
+                let about = wide("⊂λ,ｍ⊙ trail camera: your RuneLite, rolling to your Outside page (Outside.wiki)");
                 sl.SetPath(PCWSTR(path.as_ptr()))?;
                 sl.SetWorkingDirectory(PCWSTR(dir.as_ptr()))?;
                 sl.SetDescription(PCWSTR(about.as_ptr()))?;

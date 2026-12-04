@@ -117,7 +117,7 @@ pub const PAGE: &str = "https://ghillie.wiki/outstation";
 /// server, and the page takes it out of the address once read), where the commission card shows the key, "through
 /// <inviter>" and the download; the official download named too; and the key on its own, in case the link won't open.
 pub fn message(code: &str, by: &str) -> String {
-    format!("an outstation for you, from mine (⊂λ,ｍ⊙ outstation):\n{}\n\nthat page has your key and the download (the only official one is https://{}). open the outstation and paste the key on its first screen.\n\nthe key on its own, if the link won't open:\n{}",
+    format!("an outstation for you, from mine (⊂λ,ｍ⊙ trail camera):\n{}\n\nthat page has your key and the download (the only official one is https://{}). open the trail camera and paste the key on its first screen.\n\nthe key on its own, if the link won't open:\n{}",
             link(code, by), crate::settings::RELEASES, code)
 }
 

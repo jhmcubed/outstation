@@ -553,7 +553,7 @@ mod native {
                     RegisterClassExW(&wc);
                     self.class = true;
                 }
-                let title = [w!("outstation ✼ pings"), w!("outstation ✼ signals"), w!("outstation ✼ chat over the game")][which];
+                let title = [w!("trail camera ✼ pings"), w!("trail camera ✼ signals"), w!("trail camera ✼ chat over the game")][which];
                 // (layered: shown only as the picture it's handed; click-through; above other windows; never in the
                 // taskbar or Alt+Tab; never takes the focus. Not visible till its first picture is in)
                 let hwnd = CreateWindowExW(
