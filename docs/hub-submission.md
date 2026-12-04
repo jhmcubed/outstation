@@ -653,6 +653,36 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
+## A fix on its own: Bank and Deathbank off to begin with (12/04/2026; built, not sent)
+
+Jace, before the Reddit post (ghillie's `claude/outside-launch.md`, "Before any post", 5): "we can leave it off by
+default so people arent concerned about privacy as much as they would be if it started on". The one exception to "every
+switch starts on" (11/17/2026). On top of update 9 (eb6b59c), nothing else in it.
+
+- `OutsideConfig.bank()` and `deathbank()` return false; their descriptions say "Off (to begin with). On, …", as the
+  other off switches do. Their warnings are unchanged and now show the first time a player switches them on.
+- README.hub.md (the Hub's README): the On your page line and Never sent say they start off. README.md's two lines too.
+- **Players who have a page already keep them** (Jace: "i feel like existing pages should stay as they are ... people
+  wouldn't notice something they wanted on their profile has been gone for a while"). RuneLite keeps only a setting
+  that differs from its default, so `OutsidePlugin.keepBankForPages()`, once at the first start after the change: on a
+  RuneLite profile with a page (a `stationKey` for any account in `getRSProfiles()`, or one pasted), Bank and Deathbank
+  set on where never set; one switched off stays off. Then `bankKept` is set and it never runs again. A new install has
+  no page yet, so both start off.
+- Nothing on outside.wiki changes: a page with no bank already says the bank comes "with the Outside plugin's Bank
+  setting on" (kitbank.js WHY).
+- No new data, no new switch, the Hub's `warning=` unchanged (it never named the bank).
+
+**To try** (local world, the exact cut, `-ea`): a fresh RuneLite profile shows Bank and Deathbank off; using the bank
+sends nothing of it (Show what's sent); switching Bank on shows its warning, and the next update after using the bank
+puts it on the page; off takes it down again. On a profile with a page that had Bank on by default (never touched):
+after the update both are still on and the bank stays on the page; on one where Bank was switched off: it stays off.
+
+Checks: the cut from outstation main reproduced eb6b59c byte for byte before the change; after it, the cut differs
+from eb6b59c only in OutsideConfig.java (two defaults, two descriptions), OutsidePlugin.java (keepBankForPages) and README.md (two
+lines); hub_check.py passes on both. `gradle test` and
+`start_check.py` couldn't run in the cloud session (repo.runelite.net is blocked there): GitHub's tests workflow runs
+them on the branch.
+
 ## Update 9 sent (12/04/2026): outside-plugin eb6b59ca330811fff1423d296231cb74db60c6dd
 
 Jace: "send it", on eb6b59c, after his test in the game passed (below, "Before every update, done so far", 4). The
@@ -1087,6 +1117,45 @@ it, a moment draws those objects too (EncounterScene's `objects`, for a tile and
 Leviathan the plateau's rocks stand at the player's height, the floor this branch drew under them, and the player on
 them. The whole plugin 216 tests, the cut 160, hub_check, hub_cut --check matches. Update 8's build 9d712d2. The 50 fps
 GIFs on outside-plugin's main too (14721a5), linked from outstation 4d3b3d7; and in update 7 (Jace: "the whole point is so the hub and github page have the new higher fps gifs asap"): a25c70d2dcb44c1705d54abcbeef533ad16ac545, 12deb7a with main's README (the two GIF links), hub_check and start_check on it passed, the fork's 467bd7f names it; update 8's build 4c5740a.
+
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, built, not sent)
+
+Jace (12/04/2026, on a lone bug fix: "i dont want the plugin hub reviewers to feel like they waste their time approving
+bugs"): update 10 carries a real update. Alts under one page (planned as update 10 below) move to update 11.
+
+- **The Recent list counts trips** (outstation#84): Recent is the newest 30 cards, a trip's kills one card.
+- **Kill times with each upload** (`EncounterTimes`, the kills half of ghillie's replay/times.js): the game's own time
+  lines, already in the recording, sent as the upload's `times`, so a personal best reaches the owner's Discord as the
+  fight goes up. Only times the relay takes, at most 8.
+- **Timed by Outside** (status.md's "Kill times' fallback", decided 12/04/2026): a lone boss killed with no time line from
+  the game (the Giant Mole, the King Black Dragon, a God Wars general) is timed from its first hit to its death,
+  `by: "outside"`. The relay keeps those apart (their own group in each boss's best and the history), calls one a best
+  only against the page's earlier Outside times for that boss, and never the first; the page shows the game's times
+  where a boss has any, and "timed by Outside" where it has only Outside's.
+- **Post my fights to Discord** in the Encounters tab (hub part `discord`): the relay's `?discord=1`, the same setting as
+  Edit my page; on the player's press only; the webhook never kept in RuneLite's config.
+- **Glimpses** (hub part `glimpses`; Jace named them, as "sightings" is ghillie.wiki's): a pet, a level from a setting's
+  level up (99 to begin with), a collection log slot or a combat task outside a fight, each its own switch (on), recorded
+  from the game's line for `GLIMPSE_TICKS` (a pet's till it's seen), with its moment, and sent as an encounter is with
+  `glimpse` in its meta. The Encounters tab lists them among the encounters, marked, and alone under the Glimpses view;
+  the relay keeps the kind, leaves them off the Array's fights feed, and posts them to Discord with their own tick.
+- **Bank and Deathbank off to begin with** (3468c74, a1f9055; existing pages keep them on).
+
+**Not in it, and why.** The "rolling memory" of the plan (the last seconds kept in memory always, so a death outside a
+fight could be caught from before it) is left out: a pet's, a level's, a slot's and a task's moment all come with or after
+the game's line, so the recording starting at the line catches them, and the Hub's reviewers needn't weigh an always-on
+capture. Deaths outside fights wait for it.
+
+**For the reviewer** (the pull request's words):
+
+> Glimpses record nothing until the game itself says one of the ticked things happened (its own chat line: a pet, a level,
+> a collection log slot, a combat task). Nothing is buffered or kept in memory beforehand. From that line the recording
+> runs about 4 seconds on the player's computer and goes to their page exactly as an encounter does (other players' names
+> and chat taken out, never from the Wilderness or PvP), under the same "Put each encounter on my page" switch, and each
+> kind has its own switch. Kill times are read from the same recording that's already uploaded: no new data. The Discord
+> box sends the webhook the player pastes to the Outside relay when they press Save, nothing else.
+
+The manifest's `warning=` stays as the reviewer wrote it; only `commit=` changes.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 

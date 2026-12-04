@@ -1827,7 +1827,7 @@ class Fights(Base):
         self.assertEqual(st, 403)
         st, _, out = self.send("GET", "/fights/%s?discord=1&key=%s" % (self.ch, k))
         self.assertEqual(st, 200)
-        self.assertEqual(json.loads(out)["discord"], {"set": False, "all": False, "best": True, "slots": True, "kept": True, "posted": 0})
+        self.assertEqual(json.loads(out)["discord"], {"set": False, "all": False, "best": True, "slots": True, "kept": True, "glimpses": True, "posted": 0})
         st, _, out = self.send("POST", "/fights/%s?discord=1&key=%s" % (self.ch, k), json.dumps({"url": "https://example.com/hook"}).encode(), js)
         self.assertEqual(st, 400)
         self.assertIn("isn't a Discord webhook", json.loads(out)["error"])

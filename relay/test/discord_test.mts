@@ -43,7 +43,7 @@ test("asked: a webhook and ticks; what's left out stays; a bad one refused; a ne
 
 test("shown: never the webhook", () => {
   const s = discordShown(on, 3);
-  deepStrictEqual(s, { set: true, all: false, best: true, slots: true, kept: true, posted: 3 });
+  deepStrictEqual(s, { set: true, all: false, best: true, slots: true, kept: true, glimpses: true, posted: 3 });
   ok(!JSON.stringify(s).includes("discord.com"));
 });
 
@@ -94,6 +94,22 @@ test("posted: once each, the newest kept", () => {
   p = postedPut(p, "f5");
   strictEqual(p[p.length - 1], "f5");
   strictEqual(p.length, POSTED_MOST);
+});
+
+test("glimpses (update 10): their own tick, on to begin with, their own line; a time timed by Outside says so", () => {
+  const set = { ...DISCORD_NONE, url: "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz0123456789" };
+  const pet = fight({ glimpse: "pet", foe: "Heron", label: "a pet", slots: ["Heron"] });
+  strictEqual(discordReason(set, pet, "put"), "glimpse");
+  strictEqual(discordReason(set, pet, "shown"), "glimpse");
+  // (its tick off: as any fight, here by its slot)
+  strictEqual(discordReason({ ...set, glimpses: false }, pet, "put"), "slots");
+  strictEqual(discordReason({ ...set, glimpses: false, slots: false }, pet, "put"), null);
+  ok(String(discordMessage("Me", "me", pet, "glimpse").content).includes("a pet: Heron"));
+  ok(String(discordMessage("Me", "me", fight({ glimpse: "level", foe: "Fishing level 99" }), "glimpse").content).includes("Fishing level 99"));
+  deepStrictEqual(discordShown(DISCORD_NONE, 0).glimpses, true);
+  deepStrictEqual((discordAsked(DISCORD_NONE, { glimpses: false }) as typeof DISCORD_NONE).glimpses, false);
+  const mole = fight({ foe: "Giant Mole", times: [{ boss: "Giant Mole", time: "0:45.00", t: 9, by: "outside", best: true }] });
+  ok(String(discordMessage("Me", "me", mole, "best").content).includes("(timed by Outside)"));
 });
 
 for (const [name, f] of tests) {

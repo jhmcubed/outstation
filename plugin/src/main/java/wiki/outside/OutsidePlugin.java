@@ -119,6 +119,7 @@ import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.RuneScapeProfile;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.game.ItemManager;
@@ -453,6 +454,7 @@ public class OutsidePlugin extends Plugin
 	@Override
 	protected void startUp()
 	{
+		keepBankForPages();
 		panel = new OutsidePanel(panelHooks());
 		navButton = net.runelite.client.ui.NavigationButton.builder().tooltip("Outside").icon(tabIcon()).priority(8).panel(panel).build();
 		clientToolbar.addNavigation(navButton);
@@ -483,6 +485,47 @@ public class OutsidePlugin extends Plugin
 		// hub:cut live
 		connect();
 		// hub:end live
+	}
+
+	/**
+	 * Set once Bank and Deathbank have been kept on for a player who already had a page (keepBankForPages).
+	 */
+	static final String BANK_KEPT = "bankKept";
+
+	/**
+	 * Bank and Deathbank started on until 12/04/2026, when they became off to begin with (Jace, before the Reddit post:
+	 * "we can leave it off by default so people arent concerned about privacy"). RuneLite keeps only a setting that
+	 * differs from its default, so anyone who had them on by the old default would lose their bank from their page
+	 * without noticing (Jace: "existing pages should stay as they are"). Once, on the first start after the change: on
+	 * a RuneLite profile that already has a page (a station key for any account, or one pasted), a switch never set is
+	 * set on, as it was; one they switched off stays off. A new install has no page yet, so it starts with both off.
+	 */
+	private void keepBankForPages()
+	{
+		if (configManager.getConfiguration(OutsideConfig.GROUP, BANK_KEPT) != null)
+		{
+			return;
+		}
+		String pasted = config.stationKey();
+		boolean hadPage = pasted != null && !pasted.trim().isEmpty();
+		for (RuneScapeProfile p : configManager.getRSProfiles())
+		{
+			if (configManager.getConfiguration(OutsideConfig.GROUP, p.getKey(), "stationKey") != null)
+			{
+				hadPage = true;
+			}
+		}
+		if (hadPage)
+		{
+			for (String k : new String[]{"bank", "deathbank"})
+			{
+				if (configManager.getConfiguration(OutsideConfig.GROUP, k) == null)
+				{
+					configManager.setConfiguration(OutsideConfig.GROUP, k, true);
+				}
+			}
+		}
+		configManager.setConfiguration(OutsideConfig.GROUP, BANK_KEPT, true);
 	}
 
 	@Override
@@ -3613,6 +3656,36 @@ public class OutsidePlugin extends Plugin
 					}
 				}, panel::encounterStatus);
 			}
+
+			// hub:cut discord
+			@Override
+			public void discordOpened()
+			{
+				discordCall(false, null);
+			}
+
+			@Override
+			public void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses)
+			{
+				JsonObject o = new JsonObject();
+				if (webhook != null)
+				{
+					o.addProperty("url", webhook);
+				}
+				o.addProperty("all", all);
+				o.addProperty("best", best);
+				o.addProperty("slots", slots);
+				o.addProperty("kept", kept);
+				o.addProperty("glimpses", glimpses);
+				discordCall(false, o);
+			}
+
+			@Override
+			public void discordTest()
+			{
+				discordCall(true, new JsonObject());
+			}
+			// hub:end discord
 			// hub:end encounters
 		};
 	}
@@ -6210,6 +6283,30 @@ public class OutsidePlugin extends Plugin
 				framePicture(bounds, done);
 			}
 
+			// hub:cut glimpses
+			@Override
+			public boolean glimpse(String kind, int level)
+			{
+				if (!config.glimpses())
+				{
+					return false;
+				}
+				switch (kind)
+				{
+					case Encounters.GLIMPSE_PET:
+						return config.glimpsePets();
+					case Encounters.GLIMPSE_LEVEL:
+						return config.glimpseLevel() > 0 && level >= config.glimpseLevel();
+					case Encounters.GLIMPSE_SLOT:
+						return config.glimpseSlots();
+					case Encounters.GLIMPSE_TASK:
+						return config.glimpseTasks();
+					default:
+						return false;
+				}
+			}
+			// hub:end glimpses
+
 			@Override
 			public void ended(String packed, EncounterScene.Taken taken, String reason, boolean byItself)
 			{
@@ -6454,6 +6551,84 @@ public class OutsidePlugin extends Plugin
 			}
 		});
 	}
+
+	// hub:cut discord
+	/**
+	 * The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts; docs/hub-submission.md, "A later update:
+	 * Discord posting from the plugin"): its owner's setting on the relay, the same one Edit my page shows, read (body
+	 * null: GET), changed (POST {url?, all, best, slots, kept}) or tested ({@code test}: POST &test=1). Each only on the
+	 * player's press in the Encounters tab; the webhook is sent once, to the relay, and never kept in RuneLite's settings.
+	 */
+	private void discordCall(boolean test, JsonObject body)
+	{
+		Attach a = key();
+		if (panel == null)
+		{
+			return;
+		}
+		if (a == null)
+		{
+			panel.discordState(null, false, false, false, false, false, null, 0, "make your Outside page first");
+			return;
+		}
+		Request.Builder rb = new Request.Builder().url(a.discordUrl(test)).header("User-Agent", "outside-plugin/" + VERSION);
+		if (body != null)
+		{
+			rb.post(RequestBody.create(JSON, body.toString()));
+		}
+		http.newCall(rb.build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+				panel.discordState(null, false, false, false, false, false, null, 0, "the relay's out of reach: try again in a bit");
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					JsonObject o = null;
+					try
+					{
+						o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
+					}
+					catch (RuntimeException ignored)
+					{
+						// (said by its code)
+					}
+					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
+					if (test)
+					{
+						panel.discordState(null, false, false, false, false, false, null, 0, res.code() == 200 ? "sent: look in your Discord channel"
+							: "the test didn't go: " + (error != null ? error : "the relay said " + res.code()));
+						return;
+					}
+					if (res.code() == 200 && o != null && o.has("discord") && o.get("discord").isJsonObject())
+					{
+						JsonObject d = o.getAsJsonObject("discord");
+						java.util.function.Predicate<String> on = k -> d.has(k) && d.get(k).isJsonPrimitive() && d.get(k).getAsBoolean();
+						String broken = d.has("broken") && d.get("broken").isJsonPrimitive() ? d.get("broken").getAsString() : null;
+						int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
+						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), !d.has("glimpses") || on.test("glimpses"), broken, posted,
+							body == null ? null : body.has("url") && "".equals(body.get("url").getAsString()) ? "taken off: nothing's posted"
+								: body.has("url") ? "saved: send a test to see it" : null);
+						return;
+					}
+					panel.discordState(null, false, false, false, false, false, null, 0,
+						res.code() == 403 ? "the relay didn't take your page's key"
+							: res.code() == 404 && error != null && error.contains("fights aren't on") ? "Outside.wiki isn't taking encounters yet"
+							: error != null ? error : "the relay said " + res.code());
+				}
+				catch (IOException | RuntimeException ex)
+				{
+					panel.discordState(null, false, false, false, false, false, null, 0, "the relay's answer couldn't be read");
+				}
+			}
+		});
+	}
+	// hub:end discord
 
 	/** "Put on my page" (the side tab): the recording stripped as the page strips one (EncounterStrip), what was taken out
 	 *  said, and only once that's agreed to, sent with its moment (postFight). */

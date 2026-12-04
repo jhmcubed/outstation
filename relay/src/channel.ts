@@ -33,7 +33,7 @@ import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyj
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
 import { DISCORD_NONE, type DiscordSet, type DiscordWhy, discordAsked, discordMessage, discordReason, discordShown, postedPut } from "./discord";
-import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -2516,6 +2516,8 @@ export class Channel extends DurableObject<Env> {
    *  tile until that fight changes again. */
   tellFeed(body: { fight: Fight } | { gone: string[]; taken_down: boolean }) {
     if (!this.name) return;
+    // (a glimpse isn't a boss fight: the front page's newest fights and each boss's counts leave it out; update 10)
+    if ("fight" in body && body.fight.glimpse) return;
     this.ctx.waitUntil(this.tellDirectory("/fights-feed", JSON.stringify({ channel: this.name, ...body })).then(() => undefined, () => undefined));
   }
 
@@ -2746,6 +2748,8 @@ export class Channel extends DurableObject<Env> {
       await this.env.CLIPS.put(momentKey(this.name, fight.id), got.moment.file, { httpMetadata: { contentType: "application/octet-stream" } });
       fight.moment = { tick: got.moment.tick, size: got.moment.file.length, at: now };
     }
+    // (update 10: a time timed by Outside is a best only against the page's own Outside times for that boss)
+    if (fight.times?.some((k) => k.by === "outside")) fight.times = outsideBests(await this.fightTimes(), fight);
     await this.ctx.storage.put("fight:" + fight.id, fight);
     // (badges.ts: a fight recorded, ever; one died in; one with a personal best)
     await this.badgesBump("record", ...(fight.died ? ["fell" as BadgeId] : []), ...(fight.times?.some((t) => t.best) ? ["best" as BadgeId] : []));

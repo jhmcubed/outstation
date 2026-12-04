@@ -466,7 +466,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "bank",
 		name = "Bank",
-		description = "On (to begin with): your whole bank (every item, how many, and its tabs) goes to your Outside"
+		description = "Off (to begin with). On, your whole bank (every item, how many, and its tabs) goes to your Outside"
 			// hub:cut live
 			+ " page each time you use it, where anyone can see it",
 			// hub:end live
@@ -482,7 +482,7 @@ public interface OutsideConfig extends Config
 	)
 	default boolean bank()
 	{
-		return true;
+		return false;
 	}
 	// hub:end bank
 
@@ -490,7 +490,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "deathbank",
 		name = "Deathbank",
-		description = "On (to begin with): when a death makes a deathbank (the Item Retrieval Service's, as at"
+		description = "Off (to begin with). On, when a death makes a deathbank (the Item Retrieval Service's, as at"
 			+ " Hespori, Zulrah or Vorkath), what it took and which one it is go to your Outside page, where anyone"
 			// hub:cut live
 			+ " can see them, and again as its window shows it when you look in it. Emptied, it comes off your page",
@@ -507,7 +507,7 @@ public interface OutsideConfig extends Config
 	)
 	default boolean deathbank()
 	{
-		return true;
+		return false;
 	}
 	// hub:end deathbank
 
@@ -719,5 +719,75 @@ public interface OutsideConfig extends Config
 	{
 		return 200;
 	}
+
+	// hub:cut glimpses
+	// (update 10, 12/04/2026: glimpses, moments outside a fight; Jace named them; each kind its own switch, which also
+	// says what can reach the owner's Discord, as an encounter does)
+	@ConfigItem(
+		keyName = "glimpses",
+		name = "Glimpses",
+		description = "On (to begin with): a moment outside a fight that you tick below (a pet, a level, a collection log slot,"
+			+ " a combat task) is recorded as a glimpse, from the game's own line for about 4 seconds, with its scene moment,"
+			+ " and kept and put on your page as an encounter is (Put each encounter on my page). Nothing is recorded"
+			+ " before the game's line, never during an encounter (it's in the encounter), never in the Wilderness, a PvP"
+			+ " area or on a PvP world. Needs Record my encounters on",
+		position = 5,
+		section = encountersSection
+	)
+	default boolean glimpses()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpsePets",
+		name = "Glimpse: pets",
+		description = "A pet's coming (the game's \"You have a funny feeling…\"), skilling pets too, till it's beside you",
+		position = 6,
+		section = encountersSection
+	)
+	default boolean glimpsePets()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseLevel",
+		name = "Glimpse: levels from",
+		description = "A level gained at or above this one (99: only 99s; 0: none)",
+		position = 7,
+		section = encountersSection
+	)
+	@net.runelite.client.config.Range(min = 0, max = 99)
+	default int glimpseLevel()
+	{
+		return 99;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseSlots",
+		name = "Glimpse: collection log slots",
+		description = "A new collection log slot outside a fight (the game's \"New item added to your collection log\" line,"
+			+ " which the game's own Collection log notification setting turns on)",
+		position = 8,
+		section = encountersSection
+	)
+	default boolean glimpseSlots()
+	{
+		return true;
+	}
+
+	@ConfigItem(
+		keyName = "glimpseTasks",
+		name = "Glimpse: combat tasks",
+		description = "A combat achievement task completed outside a fight",
+		position = 9,
+		section = encountersSection
+	)
+	default boolean glimpseTasks()
+	{
+		return true;
+	}
+	// hub:end glimpses
 	// hub:end encounters
 }
