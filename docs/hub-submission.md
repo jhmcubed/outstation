@@ -1118,7 +1118,16 @@ Leviathan the plateau's rocks stand at the player's height, the floor this branc
 them. The whole plugin 216 tests, the cut 160, hub_check, hub_cut --check matches. Update 8's build 9d712d2. The 50 fps
 GIFs on outside-plugin's main too (14721a5), linked from outstation 4d3b3d7; and in update 7 (Jace: "the whole point is so the hub and github page have the new higher fps gifs asap"): a25c70d2dcb44c1705d54abcbeef533ad16ac545, 12deb7a with main's README (the two GIF links), hub_check and start_check on it passed, the fork's 467bd7f names it; update 8's build 4c5740a.
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, built, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin bd92449, not sent)
+
+**Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
+**bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
+with Bank off (487e025, da2c035) and main's README line (#32) merged in, so outside-plugin main now holds update 9 too
+(it had lived only on `claude/project-thread-c0va6u`). `hub_cut.py --check` matches and `hub_check.py` passes; the
+same cut passed `gradle test`, `hub_check.py` and `start_check.py` in #85's CI. The fork's `outside-update-10`
+(jhmcubed/plugin-hub 687a375, from the Hub's master 2c5fc76) changes only `commit=`. The pull request's title, text and
+Jace's in-game test list are in the project's files, update-10/hub-pull-request.md. Waiting on Jace's test and his OK
+to send. The compare: eb6b59c...bd92449.
 
 Jace (12/04/2026, on a lone bug fix: "i dont want the plugin hub reviewers to feel like they waste their time approving
 bugs"): update 10 carries a real update. Alts under one page (planned as update 10 below) move to update 11.
