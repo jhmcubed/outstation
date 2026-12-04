@@ -3665,7 +3665,7 @@ public class OutsidePlugin extends Plugin
 			}
 
 			@Override
-			public void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept)
+			public void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses)
 			{
 				JsonObject o = new JsonObject();
 				if (webhook != null)
@@ -3676,6 +3676,7 @@ public class OutsidePlugin extends Plugin
 				o.addProperty("best", best);
 				o.addProperty("slots", slots);
 				o.addProperty("kept", kept);
+				o.addProperty("glimpses", glimpses);
 				discordCall(false, o);
 			}
 
@@ -6282,6 +6283,30 @@ public class OutsidePlugin extends Plugin
 				framePicture(bounds, done);
 			}
 
+			// hub:cut glimpses
+			@Override
+			public boolean glimpse(String kind, int level)
+			{
+				if (!config.glimpses())
+				{
+					return false;
+				}
+				switch (kind)
+				{
+					case Encounters.GLIMPSE_PET:
+						return config.glimpsePets();
+					case Encounters.GLIMPSE_LEVEL:
+						return config.glimpseLevel() > 0 && level >= config.glimpseLevel();
+					case Encounters.GLIMPSE_SLOT:
+						return config.glimpseSlots();
+					case Encounters.GLIMPSE_TASK:
+						return config.glimpseTasks();
+					default:
+						return false;
+				}
+			}
+			// hub:end glimpses
+
 			@Override
 			public void ended(String packed, EncounterScene.Taken taken, String reason, boolean byItself)
 			{
@@ -6543,7 +6568,7 @@ public class OutsidePlugin extends Plugin
 		}
 		if (a == null)
 		{
-			panel.discordState(null, false, false, false, false, null, 0, "make your Outside page first");
+			panel.discordState(null, false, false, false, false, false, null, 0, "make your Outside page first");
 			return;
 		}
 		Request.Builder rb = new Request.Builder().url(a.discordUrl(test)).header("User-Agent", "outside-plugin/" + VERSION);
@@ -6556,7 +6581,7 @@ public class OutsidePlugin extends Plugin
 			@Override
 			public void onFailure(Call call, IOException ex)
 			{
-				panel.discordState(null, false, false, false, false, null, 0, "the relay's out of reach: try again in a bit");
+				panel.discordState(null, false, false, false, false, false, null, 0, "the relay's out of reach: try again in a bit");
 			}
 
 			@Override
@@ -6576,7 +6601,7 @@ public class OutsidePlugin extends Plugin
 					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
 					if (test)
 					{
-						panel.discordState(null, false, false, false, false, null, 0, res.code() == 200 ? "sent: look in your Discord channel"
+						panel.discordState(null, false, false, false, false, false, null, 0, res.code() == 200 ? "sent: look in your Discord channel"
 							: "the test didn't go: " + (error != null ? error : "the relay said " + res.code()));
 						return;
 					}
@@ -6586,19 +6611,19 @@ public class OutsidePlugin extends Plugin
 						java.util.function.Predicate<String> on = k -> d.has(k) && d.get(k).isJsonPrimitive() && d.get(k).getAsBoolean();
 						String broken = d.has("broken") && d.get("broken").isJsonPrimitive() ? d.get("broken").getAsString() : null;
 						int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
-						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), broken, posted,
+						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), !d.has("glimpses") || on.test("glimpses"), broken, posted,
 							body == null ? null : body.has("url") && "".equals(body.get("url").getAsString()) ? "taken off: nothing's posted"
 								: body.has("url") ? "saved: send a test to see it" : null);
 						return;
 					}
-					panel.discordState(null, false, false, false, false, null, 0,
+					panel.discordState(null, false, false, false, false, false, null, 0,
 						res.code() == 403 ? "the relay didn't take your page's key"
 							: res.code() == 404 && error != null && error.contains("fights aren't on") ? "Outside.wiki isn't taking encounters yet"
 							: error != null ? error : "the relay said " + res.code());
 				}
 				catch (IOException | RuntimeException ex)
 				{
-					panel.discordState(null, false, false, false, false, null, 0, "the relay's answer couldn't be read");
+					panel.discordState(null, false, false, false, false, false, null, 0, "the relay's answer couldn't be read");
 				}
 			}
 		});

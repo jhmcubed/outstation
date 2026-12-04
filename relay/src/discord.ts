@@ -21,7 +21,9 @@
 //     Since update 10 (12/04/2026) the plugin reads the game's time lines itself (EncounterTimes.java) and sends them
 //     in the upload's meta, so a PB goes as it's put up; a fight from an older plugin goes when a page has read it;
 //   - kept for good (?kept=1): with "kept";
-//   - shown to anyone after being kept to themselves (?public=1): whatever it would have gone for when it was put up.
+//   - shown to anyone after being kept to themselves (?public=1): whatever it would have gone for when it was put up;
+//   - a glimpse (update 10: a pet, a level, a log slot, a combat task outside a fight), put up or shown: with "glimpses"
+//     (true when never set), its own line.
 // The webhook's own answer: a 404 or 401 means it was deleted in Discord, so it's let go and Edit my page says why
 // (broken); a 429 or a failure is let go for that fight alone. Discord allows a webhook about 30 messages a minute;
 // the relay takes at most FIGHTS_AN_HOUR fights an hour, so a page never comes near it.
@@ -39,14 +41,15 @@ export interface DiscordSet {
   best: boolean;
   slots: boolean;
   kept: boolean;
+  glimpses?: boolean; // (update 10) each glimpse (a pet, a level, a log slot, a combat task) as it goes up; true when unset
   broken?: string; // why it stopped (the webhook deleted in Discord), until a new one's pasted
 }
 
-export const DISCORD_NONE: DiscordSet = { url: "", all: false, best: true, slots: true, kept: true };
+export const DISCORD_NONE: DiscordSet = { url: "", all: false, best: true, slots: true, kept: true, glimpses: true };
 
 /** What the owner sent, put over what was set: [status, reason] when it won't do. */
 export function discordAsked(had: DiscordSet, body: unknown): DiscordSet | [number, string] {
-  if (!body || typeof body !== "object" || Array.isArray(body)) return [400, "send {url, all, best, slots, kept}"];
+  if (!body || typeof body !== "object" || Array.isArray(body)) return [400, "send {url, all, best, slots, kept, glimpses}"];
   const b = body as Record<string, unknown>;
   const next: DiscordSet = { ...had };
   if (b.url !== undefined) {
@@ -56,7 +59,7 @@ export function discordAsked(had: DiscordSet, body: unknown): DiscordSet | [numb
     if (u !== had.url) delete next.broken;
     next.url = u;
   }
-  for (const k of ["all", "best", "slots", "kept"] as const) {
+  for (const k of ["all", "best", "slots", "kept", "glimpses"] as const) {
     if (b[k] === undefined) continue;
     if (typeof b[k] !== "boolean") return [400, k + " is true or false"];
     next[k] = b[k] as boolean;
@@ -66,14 +69,16 @@ export function discordAsked(had: DiscordSet, body: unknown): DiscordSet | [numb
 
 /** What the owner's page is told: never the webhook itself. */
 export function discordShown(s: DiscordSet, posted: number): Record<string, unknown> {
-  return { set: !!s.url, all: s.all, best: s.best, slots: s.slots, kept: s.kept, ...(s.broken ? { broken: s.broken } : {}), posted };
+  return { set: !!s.url, all: s.all, best: s.best, slots: s.slots, kept: s.kept, glimpses: s.glimpses !== false, ...(s.broken ? { broken: s.broken } : {}), posted };
 }
 
 export type DiscordWhy = "put" | "times" | "kept" | "shown";
 
 /** Why this fight goes to Discord now, or null: what the owner ticked, and what just happened to it. */
-export function discordReason(s: DiscordSet, f: Fight, why: DiscordWhy): "fight" | "best" | "slots" | "kept" | null {
+export function discordReason(s: DiscordSet, f: Fight, why: DiscordWhy): "fight" | "best" | "slots" | "kept" | "glimpse" | null {
   if (!s.url || s.broken || f.public !== true) return null;
+  // (a glimpse, update 10: with its own tick as it's put up or shown, else as a slot or kept as any fight)
+  if (f.glimpse && (why === "put" || why === "shown") && s.glimpses !== false) return "glimpse";
   const best = !!f.times?.some((t) => t.best), slots = !!f.slots?.length;
   if (why === "kept") return s.kept && f.kept ? "kept" : null;
   if (why === "times") return s.best && best ? "best" : null;
@@ -94,7 +99,7 @@ export function fightLength(f: Fight): string {
 }
 
 /** The message: one line in Discord's markdown, and the fight's link on its own (Discord unfurls it as the fight). */
-export function discordMessage(name: string, channel: string, f: Fight, reason: "fight" | "best" | "slots" | "kept" | "test"): Record<string, unknown> {
+export function discordMessage(name: string, channel: string, f: Fight, reason: "fight" | "best" | "slots" | "kept" | "glimpse" | "test"): Record<string, unknown> {
   const clean = (s: string) => s.replace(/[\\*_~`|>#@<[\]()]/g, "").slice(0, 60);
   const who = clean(name || channel), foe = clean(f.foe || f.label || "a fight");
   const link = "https://outside.wiki/" + encodeURIComponent(channel) + "/fight/" + f.id;
@@ -102,6 +107,7 @@ export function discordMessage(name: string, channel: string, f: Fight, reason: 
   if (reason === "test") line = `✼ **${who}**'s fights will be posted here, from outside.wiki`;
   else if (reason === "best") line = `✼ **${who}** · ${foe} · new personal best, ${fightLength(f)}${f.times?.find((x) => x.best)?.by === "outside" ? " (timed by Outside)" : ""}`;
   else if (reason === "slots") line = `✼ **${who}** · ${foe} · new collection log slot${f.slots!.length > 1 ? "s" : ""}: ${f.slots!.map(clean).join(", ")}`;
+  else if (reason === "glimpse") line = `✼ **${who}** · ${glimpseWords(f, foe)}`;
   else if (reason === "kept") line = `✼ **${who}** kept ${foe} (${fightLength(f)}) for good`;
   else line = `✼ **${who}** · ${foe} · ${f.died ? "fell after " : ""}${fightLength(f)}`;
   return {
@@ -109,6 +115,14 @@ export function discordMessage(name: string, channel: string, f: Fight, reason: 
     username: "Outside",
     allowed_mentions: { parse: [] },
   };
+}
+
+/** A glimpse in words, for its post: "a pet: Heron", "Fishing level 99", "a new collection log slot: Heron". */
+export function glimpseWords(f: Fight, foe: string): string {
+  if (f.glimpse === "pet") return "a pet" + (foe && foe !== "a pet" ? ": " + foe : "");
+  if (f.glimpse === "slot") return "a new collection log slot: " + foe;
+  if (f.glimpse === "task") return "a combat task: " + foe;
+  return foe;
 }
 
 /** The ids already posted, the newest last, at most POSTED_MOST. */

@@ -194,7 +194,7 @@ public class OutsidePanel extends PluginPanel
 
 		/** "Save": the webhook pasted (null: left as it is; "": taken away) and the four ticks, to the relay (POST
 		 *  ?discord=1). The webhook goes to the relay only, never into RuneLite's settings. */
-		void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept);
+		void discordSave(String webhook, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses);
 
 		/** "Send a test": a test message to the webhook now (POST ?discord=1&test=1). */
 		void discordTest();
@@ -304,6 +304,12 @@ public class OutsidePanel extends PluginPanel
 	// proceed"): the list's views, one at a time, each with how many it holds: the newest, what's kept for good, each
 	// boss's best and the fights that filled a collection log slot (the last two kept by the page by itself)
 	static final String VIEW_RECENT = "Recent", VIEW_KEPT = "Kept for good", VIEW_BEST = "Best times", VIEW_LOG = "Collection log";
+	// hub:cut glimpses
+	/** (update 10, 12/04/2026) the glimpses alone: a pet, a level, a log slot, a combat task outside a fight */
+	static final String VIEW_GLIMPSES = "Glimpses";
+	/** a glimpse's mark in a list (its card's colour beside an encounter's) */
+	private static final Color GLIMPSE = new Color(0x9a, 0xd0, 0xff);
+	// hub:end glimpses
 	private final javax.swing.JComboBox<String> fightView = new javax.swing.JComboBox<>();
 	private String fightViewOn = VIEW_RECENT;
 	private boolean fightViewQuiet;
@@ -317,6 +323,7 @@ public class OutsidePanel extends PluginPanel
 	private final javax.swing.JCheckBox discordSlots = new javax.swing.JCheckBox("Collection log slots");
 	private final javax.swing.JCheckBox discordKept = new javax.swing.JCheckBox("Kept for good");
 	private final javax.swing.JCheckBox discordAll = new javax.swing.JCheckBox("Every fight");
+	private final javax.swing.JCheckBox discordGlimpses = new javax.swing.JCheckBox("Glimpses");
 	private final JButton discordTest = new JButton("Send a test");
 	private final JButton discordForget = new JButton("Remove");
 	private final JLabel discordLine = small(" ");
@@ -722,7 +729,7 @@ public class OutsidePanel extends PluginPanel
 		discordHook.setToolTipText("a Discord webhook: https://discord.com/api/webhooks/…");
 		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		discordBox.add(discordHook);
-		for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll})
+		for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
 		{
 			c.setEnabled(false);
 			// (a tick saves at once, the webhook left as it is)
@@ -733,6 +740,7 @@ public class OutsidePanel extends PluginPanel
 		discordSlots.setToolTipText("a fight that added to your collection log");
 		discordKept.setToolTipText("a fight you keep for good on your page");
 		discordAll.setToolTipText("every fight that goes up, shown to anyone");
+		discordGlimpses.setToolTipText("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone");
 		JPanel discordRow = new JPanel(new GridLayout(1, 3, 4, 0));
 		discordRow.add(button("Save", () -> saveDiscord(true)));
 		discordTest.setEnabled(false);
@@ -747,7 +755,7 @@ public class OutsidePanel extends PluginPanel
 		discordForget.addActionListener(e ->
 		{
 			discordLine.setText("taking it off…");
-			hooks.discordSave("", discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected());
+			hooks.discordSave("", discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
 		});
 		discordRow.add(discordForget);
 		discordRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
@@ -1395,12 +1403,12 @@ public class OutsidePanel extends PluginPanel
 			}
 		}
 		discordLine.setText("saving…");
-		hooks.discordSave(hook, discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected());
+		hooks.discordSave(hook, discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
 	}
 
 	/** The page's Discord setting as the relay has it: whether a webhook's set, the four ticks, why it stopped (Discord
 	 *  deleted the webhook) and how many fights went; or, with {@code set} null, only {@code words} (it couldn't be read). */
-	public void discordState(Boolean set, boolean all, boolean best, boolean slots, boolean kept, String broken, int posted, String words)
+	public void discordState(Boolean set, boolean all, boolean best, boolean slots, boolean kept, boolean glimpses, String broken, int posted, String words)
 	{
 		SwingUtilities.invokeLater(() ->
 		{
@@ -1411,7 +1419,8 @@ public class OutsidePanel extends PluginPanel
 				discordBest.setSelected(best);
 				discordSlots.setSelected(slots);
 				discordKept.setSelected(kept);
-				for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll})
+				discordGlimpses.setSelected(glimpses);
+				for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
 				{
 					c.setEnabled(true);
 				}
@@ -1499,6 +1508,12 @@ public class OutsidePanel extends PluginPanel
 					views.get(VIEW_LOG).add(r);
 				}
 				// hub:end logcmd
+				// hub:cut glimpses
+				if (r.glimpse != null)
+				{
+					views.get(VIEW_GLIMPSES).add(r);
+				}
+				// hub:end glimpses
 			}
 			if (!views.containsKey(fightViewOn))
 			{
@@ -1583,6 +1598,9 @@ public class OutsidePanel extends PluginPanel
 		// hub:cut logcmd
 		v.add(VIEW_LOG);
 		// hub:end logcmd
+		// hub:cut glimpses
+		v.add(VIEW_GLIMPSES);
+		// hub:end glimpses
 		return v;
 	}
 
@@ -1610,6 +1628,26 @@ public class OutsidePanel extends PluginPanel
 		return n;
 	}
 
+	// hub:cut glimpses
+	/** A glimpse's kind in words. */
+	static String glimpseWord(String kind)
+	{
+		switch (kind)
+		{
+			case "pet":
+				return "a pet";
+			case "level":
+				return "a level";
+			case "slot":
+				return "a log slot";
+			case "task":
+				return "a combat task";
+			default:
+				return kind;
+		}
+	}
+	// hub:end glimpses
+
 	/** What an empty view says. */
 	static String emptyView(String view)
 	{
@@ -1624,6 +1662,11 @@ public class OutsidePanel extends PluginPanel
 				return "None yet: a fight that adds to your collection log shows here once it's on your page, kept by"
 					+ " itself (the game's Collection log - New addition notification setting needs to be on).";
 			// hub:end logcmd
+			// hub:cut glimpses
+			case VIEW_GLIMPSES:
+				return "None yet: a pet, a level or a collection log slot outside a fight shows here as a glimpse, as the"
+					+ " plugin's Glimpse settings tick them.";
+			// hub:end glimpses
 			default:
 				return "None yet.";
 		}
@@ -1811,6 +1854,18 @@ public class OutsidePanel extends PluginPanel
 		JPanel factRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		factRow.setOpaque(false);
 		factRow.add(facts);
+		// hub:cut glimpses
+		if (r.glimpse != null)
+		{
+			// (a glimpse, marked apart from the encounters it's listed among: what it caught)
+			JLabel how = small(" · glimpse: " + glimpseWord(r.glimpse));
+			how.setForeground(GLIMPSE);
+			factRow.add(how);
+			box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, GLIMPSE),
+				BorderFactory.createEmptyBorder(4, 4, 6, 6)));
+		}
+		else
+		// hub:end glimpses
 		if (r.died || r.killed)
 		{
 			JLabel how = small(r.died ? " · died" : " · killed");

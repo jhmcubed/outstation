@@ -79,6 +79,12 @@ final class EncounterStrip
 		String trip;
 		int tripNo;
 		String tripEnd;
+		// hub:cut glimpses
+		/** (not strip.js's; update 10, 12/04/2026) the glimpse it is (pet, level, slot, task; null: an encounter), and a
+		 *  pet's name once it was seen */
+		String glimpse;
+		String petName;
+		// hub:end glimpses
 		/** (not strip.js's; update 10, 12/04/2026) the game's kill times in it, as the relay's FightTime (EncounterTimes),
 		 *  or null for none read, so the owner's page reads them as before */
 		List<Object> times;
@@ -533,7 +539,17 @@ final class EncounterStrip
 				Object tr = Js.get(o, "trip"), tn = Js.get(o, "tripNo");
 				s.trip = tr instanceof String ? (String) tr : null;
 				s.tripNo = tn instanceof Double ? (int) (double) (Double) tn : 0;
+				// hub:cut glimpses
+				Object g = Js.get(o, "glimpse");
+				s.glimpse = g instanceof String ? (String) g : null;
+				// hub:end glimpses
 			}
+			// hub:cut glimpses
+			else if ("pet_seen".equals(e) && Js.get(o, "name") instanceof String && s.petName == null)
+			{
+				s.petName = (String) Js.get(o, "name");
+			}
+			// hub:end glimpses
 			else if ("npcdef".equals(e) && Js.truthy(Js.get(o, "def")))
 			{
 				Object def = Js.get(o, "def");
@@ -647,6 +663,13 @@ final class EncounterStrip
 			}
 			String named = foes(byName);
 			s.foe = !named.isEmpty() ? named : Js.truthy(s.label) ? s.label : "a fight";
+			// hub:cut glimpses
+			// (a glimpse is what it caught, whoever was hit in it: a pet by its name once seen)
+			if (s.glimpse != null)
+			{
+				s.foe = s.petName != null ? s.petName : Js.truthy(s.label) ? s.label : "a glimpse";
+			}
+			// hub:end glimpses
 			// hub:cut logcmd
 			if (s.kc == 0)
 			{
@@ -662,7 +685,7 @@ final class EncounterStrip
 			// (update 10, the kill-time fallback: a lone boss killed, the game's chat giving no time and no chapters, as the
 			// Giant Mole, the King Black Dragon or a God Wars general: its time from the first hit on it to its death,
 			// marked as Outside's own, which the relay keeps apart from the game's and never mixes into its bests)
-			if (s.times == null && !times.anyChapter() && foeNames.size() == 1 && s.killed && !s.diedIn())
+			if (s.times == null && !times.anyChapter() && foeNames.size() == 1 && s.killed && !s.diedIn() && s.glimpse == null)
 			{
 				double from = Double.NaN, to = Double.NaN;
 				for (Object id : idsByName.get(foeNames.get(0)))
@@ -747,6 +770,13 @@ final class EncounterStrip
 			}
 			o.put("trip", t);
 		}
+		// hub:cut glimpses
+		if (s.glimpse != null)
+		{
+			// (update 10: a glimpse, not a fight: the page and Discord say what it caught)
+			o.put("glimpse", s.glimpse);
+		}
+		// hub:end glimpses
 		if (s.times != null)
 		{
 			// (update 10: its kill times, so a personal best reaches the owner's Discord as it goes up: relay/src/discord.ts)

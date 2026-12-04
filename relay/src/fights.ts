@@ -134,7 +134,13 @@ export interface Fight {
   // your collection log: …", as the plugin's summary read them from the recording), and the last kill count it said
   slots?: string[];
   kc?: number;
+  // (update 10, 12/04/2026) a glimpse, not a fight: a moment outside a fight the plugin caught from the game's own line
+  // (a pet, a level, a collection log slot, a combat task), as its header said; absent for an encounter
+  glimpse?: Glimpse;
 }
+
+export const GLIMPSES = ["pet", "level", "slot", "task"] as const;
+export type Glimpse = (typeof GLIMPSES)[number];
 
 /** at most this many collection log slots a fight names (a raid's chest names a few at most) */
 export const FIGHT_SLOTS_MOST = 20;
@@ -475,6 +481,8 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
     if (slots.length) meta.slots = slots;
   }
   if (typeof m.kc === "number" && Number.isInteger(m.kc) && m.kc > 0 && m.kc <= 10_000_000) meta.kc = m.kc;
+  // (a glimpse, update 10: one of its kinds, anything else left out)
+  if (typeof m.glimpse === "string" && (GLIMPSES as readonly string[]).includes(m.glimpse)) meta.glimpse = m.glimpse as Glimpse;
   // (its trip, if it's part of one: update 8; a bad one refuses the upload)
   const trip = readTrip(m.trip);
   if (Array.isArray(trip)) return trip;

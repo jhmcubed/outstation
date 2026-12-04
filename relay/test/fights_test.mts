@@ -640,6 +640,21 @@ test("trips put together by the keeper: each group a trip by time; refused with 
   strictEqual(no({ trips: [["a", "d"]] }), 400); strictEqual(no({ trips: [["a", "e"]] }), 409);
 });
 
+test("a glimpse (update 10): its kind kept, anything else left out", async () => {
+  const up = async (meta: Record<string, unknown>) => {
+    const form = new FormData();
+    form.set("meta", JSON.stringify({ foe: "Heron", label: "a pet", at: 1_800_000_000_000, ticks: 7, ...meta }));
+    const head = new TextEncoder().encode('{"t":0,"c":1,"e":"header","format":6,"label":"a pet"}\n');
+    const { gzipSync } = await import("node:zlib");
+    form.set("fight", new File([gzipSync(head)], "fight.jsonl.gz"));
+    return readFight(new Request("https://x/", { method: "POST", body: form }));
+  };
+  const got = await up({ glimpse: "pet" });
+  ok(!Array.isArray(got));
+  strictEqual((got as { meta: Fight }).meta.glimpse, "pet");
+  strictEqual(((await up({ glimpse: "dance" })) as { meta: Fight }).meta.glimpse, undefined);
+});
+
 test("timed by Outside (update 10): kept as Outside's, its own bests against its own, never the game's", () => {
   // (the sender's best is never taken for one timed by Outside)
   deepStrictEqual(readTimes([{ boss: "Giant Mole", time: "0:49.80", t: 93, by: "outside", best: true }]), [{ boss: "Giant Mole", time: "0:49.80", t: 93, by: "outside" }]);

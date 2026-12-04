@@ -68,6 +68,10 @@ final class EncounterShelf
 		 *  newest LISTED here (the Recent view) */
 		boolean best, recent;
 		List<String> slots = java.util.Collections.emptyList();
+		// hub:cut glimpses
+		/** (update 10, 12/04/2026) the glimpse it is (pet, level, slot, task), or null: an encounter */
+		String glimpse;
+		// hub:end glimpses
 
 		/** Whether the page keeps it past its days, for any reason: kept for good, featured, a boss's best, a log slot's. */
 		boolean stays()
@@ -328,6 +332,13 @@ final class EncounterShelf
 		{
 			n.addProperty("follows", s.follows);
 		}
+		// hub:cut glimpses
+		n.remove("glimpse");
+		if (s.glimpse != null)
+		{
+			n.addProperty("glimpse", s.glimpse);
+		}
+		// hub:end glimpses
 		index().add(f.getFileName(), n);
 		dirty = true;
 		return n;
@@ -519,6 +530,9 @@ final class EncounterShelf
 		r.trip = str(e, "trip");
 		r.tripNo = e.has("tripNo") ? e.get("tripNo").getAsInt() : 0;
 		r.tripEnd = str(e, "tripEnd");
+		// hub:cut glimpses
+		r.glimpse = str(e, "glimpse");
+		// hub:end glimpses
 		return r;
 	}
 

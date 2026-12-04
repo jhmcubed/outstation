@@ -2516,6 +2516,8 @@ export class Channel extends DurableObject<Env> {
    *  tile until that fight changes again. */
   tellFeed(body: { fight: Fight } | { gone: string[]; taken_down: boolean }) {
     if (!this.name) return;
+    // (a glimpse isn't a boss fight: the front page's newest fights and each boss's counts leave it out; update 10)
+    if ("fight" in body && body.fight.glimpse) return;
     this.ctx.waitUntil(this.tellDirectory("/fights-feed", JSON.stringify({ channel: this.name, ...body })).then(() => undefined, () => undefined));
   }
 
