@@ -466,7 +466,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "bank",
 		name = "Bank",
-		description = "On (to begin with): your whole bank (every item, how many, and its tabs) goes to your Outside"
+		description = "Off (to begin with). On, your whole bank (every item, how many, and its tabs) goes to your Outside"
 			// hub:cut live
 			+ " page each time you use it, where anyone can see it",
 			// hub:end live
@@ -482,7 +482,7 @@ public interface OutsideConfig extends Config
 	)
 	default boolean bank()
 	{
-		return true;
+		return false;
 	}
 	// hub:end bank
 
@@ -490,7 +490,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "deathbank",
 		name = "Deathbank",
-		description = "On (to begin with): when a death makes a deathbank (the Item Retrieval Service's, as at"
+		description = "Off (to begin with). On, when a death makes a deathbank (the Item Retrieval Service's, as at"
 			+ " Hespori, Zulrah or Vorkath), what it took and which one it is go to your Outside page, where anyone"
 			// hub:cut live
 			+ " can see them, and again as its window shows it when you look in it. Emptied, it comes off your page",
@@ -507,7 +507,7 @@ public interface OutsideConfig extends Config
 	)
 	default boolean deathbank()
 	{
-		return true;
+		return false;
 	}
 	// hub:end deathbank
 

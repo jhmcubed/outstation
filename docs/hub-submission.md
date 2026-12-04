@@ -653,6 +653,32 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
+## A fix on its own: Bank and Deathbank off to begin with (12/04/2026; built, not sent)
+
+Jace, before the Reddit post (ghillie's `claude/outside-launch.md`, "Before any post", 5): "we can leave it off by
+default so people arent concerned about privacy as much as they would be if it started on". The one exception to "every
+switch starts on" (11/17/2026). On top of update 9 (eb6b59c), nothing else in it.
+
+- `OutsideConfig.bank()` and `deathbank()` return false; their descriptions say "Off (to begin with). On, …", as the
+  other off switches do. Their warnings are unchanged and now show the first time a player switches them on.
+- README.hub.md (the Hub's README): the On your page line and Never sent say they start off. README.md's two lines too.
+- **Players who have a page already:** RuneLite keeps only a setting that differs from its default, so anyone who never
+  touched Bank or Deathbank gets the new default: their bank comes off their page with their next update (the relay
+  takes it down, as switching it off always did) until they switch it on. Jace's own included.
+- Nothing on outside.wiki changes: a page with no bank already says the bank comes "with the Outside plugin's Bank
+  setting on" (kitbank.js WHY).
+- No new data, no new switch, the Hub's `warning=` unchanged (it never named the bank).
+
+**To try** (local world, the exact cut, `-ea`): a fresh RuneLite profile shows Bank and Deathbank off; using the bank
+sends nothing of it (Show what's sent); switching Bank on shows its warning, and the next update after using the bank
+puts it on the page; off takes it down again. On a profile that had Bank on by default: after the update it's off and
+the page's bank goes with the next update.
+
+Checks: the cut from outstation main reproduced eb6b59c byte for byte before the change; after it, the cut differs
+from eb6b59c only in OutsideConfig.java (two defaults, two descriptions) and README.md (two lines). `gradle test` and
+`start_check.py` couldn't run in the cloud session (repo.runelite.net is blocked there): GitHub's tests workflow runs
+them on the branch.
+
 ## Update 9 sent (12/04/2026): outside-plugin eb6b59ca330811fff1423d296231cb74db60c6dd
 
 Jace: "send it", on eb6b59c, after his test in the game passed (below, "Before every update, done so far", 4). The
