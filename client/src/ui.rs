@@ -309,6 +309,10 @@ pub struct App {
     // who's watching (the relay's {"viewers"}), and whether the list is open
     viewer_list: Vec<Value>,
     show_viewers: bool,
+    /// when the observers' box was opened: it comes out of the dither (dither_in)
+    viewers_opened: Option<Instant>,
+    /// when the drawer was opened (or another took its place): it comes out of the dither too
+    drawer_opened: Option<Instant>,
     // the look as last applied (the tint, anyone's own colours)
     look: (Option<f32>, std::collections::BTreeMap<String, String>),
     // the broadcast's title as it's being typed (it goes out on Enter, or when the box is left)
@@ -524,7 +528,7 @@ impl App {
             static_on: false, signals: 0, stars: Vec::new(), guess: None, guess_form: None, banned: Vec::new(),
             over: Vec::new(), aether: crate::aether::Aether::new(), flash_wanted: false, plugin_on: None, moving_placed: false, chat_faces: None, history_until: Instant::now(), moving_chat: false, zoom: 1.0, top_h: 400.0,
             feed, feed_tex: None, acked: None, tray_live: None, inbox_new: false, tray_click, editing_masks: false, mask_drag: None,
-            min_sent: None, edge: None, born: Instant::now(), viewer_list: Vec::new(), show_viewers: false,
+            min_sent: None, edge: None, born: Instant::now(), viewer_list: Vec::new(), show_viewers: false, viewers_opened: None, drawer_opened: None,
             look: (s.tint, s.colours.clone()),
             title_edit: s.stream_title.clone(),
             asker: crate::ask::Asker::new(), asked_attached: Arc::new(Mutex::new(None)), desk_stopped: None,
@@ -568,7 +572,7 @@ impl App {
 
     fn note(&mut self, text: impl Into<String>) {
         self.lines.push(Line { id: None, who: 0, host: false, name: String::new(), queued: false, text: text.into(),
-                               when: String::new(), hidden: false, note: true, ping: false });
+                               when: now_hhmm(), hidden: false, note: true, ping: false });
     }
 
     /// The conversation with a channel, made if there isn't one (named as the friends list has them, else as their
@@ -600,7 +604,7 @@ impl App {
             let friend = s2.friends.iter().any(|f| crate::ask::channels_of(f).iter().any(|c| *c == from));
             let t = self.thread(&from, &name);
             if t.lines.is_empty() && !friend {
-                t.lines.push(DmLine { mine: false, text: format!("{} isn't on your friends list (their outstation's name: {})", t.name, from), when: String::new(), note: true });
+                t.lines.push(DmLine { mine: false, text: format!("{} isn't on your friends list (their outstation's name: {})", t.name, from), when: now_hhmm(), note: true });
             }
             t.lines.push(DmLine { mine: false, text, when, note: false });
             if !open { t.unread += 1; }
@@ -612,12 +616,12 @@ impl App {
             let t = self.thread(&to, "");
             t.lines.push(DmLine { mine: true, text, when, note: false });
             if held {
-                t.lines.push(DmLine { mine: false, text: "their outstation's closed: the relay holds it for them till it opens (a week at most)".into(), when: String::new(), note: true });
+                t.lines.push(DmLine { mine: false, text: "their outstation's closed: the relay holds it for them till it opens (a week at most)".into(), when: now_hhmm(), note: true });
             }
         } else if let Some(d) = m.get("dm_failed") {
             let (to, text, why) = (s(d, "to"), s(d, "text"), s(d, "why"));
             let t = self.thread(&to, "");
-            t.lines.push(DmLine { mine: false, text: format!("not sent ({}): {}", why, text), when: String::new(), note: true });
+            t.lines.push(DmLine { mine: false, text: format!("not sent ({}): {}", why, text), when: now_hhmm(), note: true });
         }
     }
 
@@ -728,7 +732,7 @@ impl App {
             let name = p.get("name").and_then(|x| x.as_str()).unwrap_or("a visitor").to_string();
             self.lines.push(Line { id: None, who: 0, host: false, name: String::new(), queued: false,
                                    text: format!("{} pointed at something", if name.is_empty() { "a visitor" } else { &name }),
-                                   when: String::new(), hidden: false, note: true, ping: true });
+                                   when: now_hhmm(), hidden: false, note: true, ping: true });
             if self.settings.get().pings {
                 if let Some((l, t, r, b)) = frame_rect(&self.settings.get()) {
                     let (x, y) = (p.get("x").and_then(|x| x.as_f64()).unwrap_or(0.5), p.get("y").and_then(|x| x.as_f64()).unwrap_or(0.5));
@@ -800,6 +804,8 @@ impl App {
             _ => size.x,
         };
         self.drawer = target;
+        // (11/14/2026, Jace: "make the drawers that open to the right dither in as well when the buttons are clicked")
+        self.drawer_opened = if target != Drawer::None && target != was { Some(Instant::now()) } else { None };
         if target == Drawer::Settings && self.panel.is_none() {
             self.panel = Some(SettingsPanel::new(&self.settings.get()));
         }
@@ -878,7 +884,7 @@ impl App {
         if let Some(st) = &mut self.station {
             for n in st.refresh(false) {
                 self.lines.push(Line { id: None, who: 0, host: false, name: String::new(), queued: false, text: n,
-                                       when: String::new(), hidden: false, note: true, ping: false });
+                                       when: now_hhmm(), hidden: false, note: true, ping: false });
             }
             if let Some(t) = &self.station_tray { t.sync(st); }
         }
@@ -1416,6 +1422,47 @@ fn field(ui: &mut egui::Ui, text: &mut String, width: f32, hint: &str, secret: b
     let hint = if hint.is_empty() { " " } else { hint };
     ui.add(egui::TextEdit::singleline(text).desired_width(width).hint_text(rich(hint, 16.0, WHEN()))
         .password(secret).font(body(16.0)).text_color(Color32::from_rgb(0xee, 0xee, 0xee)))
+}
+
+/// How long a box takes to come out of the dither (s).
+const DITHER_IN: f32 = 0.26;
+/// and a drawer, a bigger thing, a little longer (s)
+const DITHER_IN_DRAWER: f32 = 0.34;
+/// The site's 8x8 Bayer order (its dissolve.js's B8), for the dither's cells.
+const B8: [u8; 64] = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22,
+    3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
+
+/// A box coming out of the dither, as things arrive on the site (11/14/2026): its rect covered in the window's own
+/// colour, cells of 2 px uncovered in the Bayer order over `dur` seconds from `at`, easing out. Drawn over what's
+/// already there; false once it's whole (nothing more to draw), true while it's still arriving (and a repaint asked).
+fn dither_in(ui: &egui::Ui, rect: egui::Rect, at: Instant, dur: f32) -> bool {
+    let p = (at.elapsed().as_secs_f32() / dur).min(1.0);
+    if p >= 1.0 { return false; }
+    let cover = (1.0 - p).powf(2.2);          // (the share still covered: dissolve.js's arriving curve)
+    let k = (cover * 64.0).round() as u8;
+    let cell = 2.0;
+    let painter = ui.painter_at(rect.expand(1.0));
+    let mut mesh = egui::Mesh::default();
+    let (cols, rows) = ((rect.width() / cell).ceil() as i32 + 1, (rect.height() / cell).ceil() as i32 + 1);
+    let bg = ABYSS();
+    for y in 0..rows {
+        for x in 0..cols {
+            if B8[((y & 7) * 8 + (x & 7)) as usize] < k {
+                let r = egui::Rect::from_min_size(egui::pos2(rect.left() - 1.0 + x as f32 * cell, rect.top() - 1.0 + y as f32 * cell), Vec2::splat(cell));
+                mesh.add_colored_rect(r, bg);
+            }
+        }
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    ui.ctx().request_repaint();
+    true
+}
+
+/// now, as local_hhmm has it: the outstation's own notes in the chat (a ping, the station's news, a message not sent) get
+/// their time as people's lines do (11/14/2026, Jace: "add timestamps to outstation client messages")
+fn now_hhmm() -> String {
+    let ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+    local_hhmm(ms)
 }
 
 fn local_hhmm(ms: i64) -> String {
@@ -2084,7 +2131,16 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     let relay_ws = crate::friendlist::relay_ws(&s);
-    for name in &s.friends {
+    // (11/14/2026, Jace: "make the friends list look a little better, more defined"): the names in an inset of their own,
+    // as the chat's, each on a row of its own banded a shade apart, the hand's row ruled in teal; before each state a
+    // dot in its colour (lime transmitting, pink dark, an empty ring with none)
+    let rows_frame = egui::Frame::new().fill(FIELD()).stroke(Stroke::new(1.0, DIM())).corner_radius(3).inner_margin(egui::Margin::same(3));
+    let mut rows_shown = false;
+    rows_frame.show(ui, |ui| {
+    ui.set_min_width(ui.available_width());
+    if s.friends.is_empty() { ui.add_space(2.0); }
+    for (row, name) in s.friends.iter().enumerate() {
+        rows_shown = true;
         let ch = app.friendlist.channel(name);
         let st = app.friendlist.state(name);
         let (words, colour, about) = match &st {
@@ -2098,6 +2154,9 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
             State::Unknown => ("…".to_string(), GREY(), "reading the relay…".to_string()),
         };
         let url = crate::friendlist::page(&ch);
+        let band = if row % 2 == 0 { FIELD() } else { theme::mix(FIELD(), TEXT(), 0.045) };
+        let row_resp = egui::Frame::new().fill(band).corner_radius(2).inner_margin(egui::Margin::symmetric(8, 4)).show(ui, |ui| {
+        ui.set_min_width(ui.available_width());
         ui.horizontal(|ui| {
             let r = ui.add(egui::Label::new(rich(name, 16.0, TEXT())).sense(Sense::click())).on_hover_cursor(egui::CursorIcon::PointingHand);
             // live: a peek at their portal under the hand, the words under it (11/06/2026)
@@ -2129,9 +2188,22 @@ fn friendlist_drawer(app: &mut App, ui: &mut egui::Ui) {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(rich(&words, 14.0, colour));
+                // (the state's dot, left of its words)
+                let (dot, _) = ui.allocate_exact_size(Vec2::new(10.0, 10.0), Sense::hover());
+                match &st {
+                    State::Live(_) => { ui.painter().circle_filled(dot.center(), 3.5, colour); ui.painter().circle_stroke(dot.center(), 5.0, Stroke::new(1.0, theme::mix(colour, FIELD(), 0.55))); }
+                    State::OffAir => { ui.painter().circle_filled(dot.center(), 3.5, colour); }
+                    _ => { ui.painter().circle_stroke(dot.center(), 3.0, Stroke::new(1.0, colour)); }
+                }
             });
         });
+        });
+        if row_resp.response.contains_pointer() {
+            ui.painter().rect_stroke(row_resp.response.rect, 2.0, Stroke::new(1.0, TEAL()), egui::StrokeKind::Inside);
+        }
     }
+    });
+    let _ = rows_shown;
     if let Some(n) = delete {
         let _ = app.settings.update(|x| x.friends.retain(|f| f != &n));
     }
@@ -3398,6 +3470,10 @@ impl eframe::App for App {
                     });
                 }).response.rect;
                 ui.painter().set(at, theme::plate(r));
+                // (opened just now: out of the dither, as the observers' box)
+                if let Some(t) = self.drawer_opened {
+                    if !dither_in(ui, r, t, DITHER_IN_DRAWER) { self.drawer_opened = None; }
+                }
             });
         }
         if self.go_replay {
@@ -3581,6 +3657,7 @@ impl App {
             let open = this.show_viewers;
             if button(ui, &watching, true, Some(open)).on_hover_text(tip("who's observing now, and who's on standby (names as they gave them in the chat)")).clicked() {
                 this.show_viewers = !open;
+                if !open { this.viewers_opened = Some(Instant::now()); }
             }
         };
         if !fits {
@@ -4175,6 +4252,7 @@ impl App {
                             let mut job = egui::text::LayoutJob::default();
                             if l.note {
                                 append(&mut job, &format!("✼ {}", l.text), size, GREY(), false);
+                                if !l.when.is_empty() { append(&mut job, &format!("  {}", l.when), size * 0.85, WHEN(), false); }
                             } else {
                                 append(&mut job, if l.mine { &me } else { &t.name }, size, if l.mine { LIME() } else { CYAN() }, false);
                                 append(&mut job, &format!("  {}", l.text), size, TEXT(), false);
@@ -4206,6 +4284,7 @@ impl App {
                     let _ = &fmt;
                     if l.note {
                         append(&mut job, &format!("✼ {}", l.text), size, if l.ping { CYAN() } else { GREY() }, false);
+                        if !l.when.is_empty() { append(&mut job, &format!("  {}", l.when), size * 0.85, c(WHEN()), false); }
                     } else {
                         append(&mut job, &l.name, size, c(if l.host { LIME() } else { CYAN() }), l.hidden);
                         if l.queued { append(&mut job, " (on standby)", size, c(Color32::from_rgb(0x77, 0x77, 0x77)), l.hidden); }
@@ -4343,10 +4422,12 @@ impl App {
         let ctx = ui.ctx().clone();
         ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), 24.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let open = self.drawer == Drawer::Report;
-            if button(ui, "file a requisition ▸", false, None)
+            // (a second click closes it, as the other buttons' drawers do: 11/14/2026, Jace: "clicking 'file a requisition'
+            // a 2nd time does not minimize the drawer like the other buttons do")
+            if button(ui, if open && self.report.requisition { "file a requisition ◂" } else { "file a requisition ▸" }, false, None)
                 .on_hover_text(tip("something you'd like the outstation to do? ask the listening post for it (a feature request): from here, on GitHub, or by email")).clicked() {
-                self.report.requisition = true;
-                if !open { self.open_drawer(&ctx, Drawer::Report); }
+                if open && self.report.requisition { self.open_drawer(&ctx, Drawer::Report); }
+                else { self.report.requisition = true; if !open { self.open_drawer(&ctx, Drawer::Report); } }
             }
             if pink_button(ui, if open && !self.report.requisition { "report an anomaly ◂" } else { "report an anomaly ▸" }, true)
                 .on_hover_text(tip("something wrong with the outstation? report it to the listening post (your words and the station log, keys and codes taken out), on GitHub, or by email")).clicked() {
@@ -4431,7 +4512,7 @@ impl App {
         }
         let mut act: Option<(Value, String)> = None;
         let banned: Vec<i64> = self.banned.iter().map(|b| b.0).collect();
-        egui::Frame::new().fill(FIELD()).stroke(Stroke::new(1.0, DIM())).corner_radius(3).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
+        let shown = egui::Frame::new().fill(FIELD()).stroke(Stroke::new(1.0, DIM())).corner_radius(3).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             let watching: Vec<&Value> = self.viewer_list.iter().filter(|v| !v.get("waiting").and_then(|x| x.as_bool()).unwrap_or(false)).collect();
             let waiting: Vec<&Value> = self.viewer_list.iter().filter(|v| v.get("waiting").and_then(|x| x.as_bool()).unwrap_or(false)).collect();
@@ -4462,6 +4543,11 @@ impl App {
                 }
             });
         });
+        // (11/14/2026, Jace: "when the observers box is opened after clicking its button, make it dither in instead of being
+        // a hard cut")
+        if let Some(at) = self.viewers_opened {
+            if !dither_in(ui, shown.response.rect, at, DITHER_IN) { self.viewers_opened = None; }
+        }
         ui.add_space(6.0);
         if let Some((m, n)) = act {
             self.desk.send(m);
