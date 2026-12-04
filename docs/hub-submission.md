@@ -1088,6 +1088,20 @@ Leviathan the plateau's rocks stand at the player's height, the floor this branc
 them. The whole plugin 216 tests, the cut 160, hub_check, hub_cut --check matches. Update 8's build 9d712d2. The 50 fps
 GIFs on outside-plugin's main too (14721a5), linked from outstation 4d3b3d7; and in update 7 (Jace: "the whole point is so the hub and github page have the new higher fps gifs asap"): a25c70d2dcb44c1705d54abcbeef533ad16ac545, 12deb7a with main's README (the two GIF links), hub_check and start_check on it passed, the fork's 467bd7f names it; update 8's build 4c5740a.
 
+## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
+
+Fights to the owner's Discord are set on the profile for now (the relay's `?discord=1`, relay/src/discord.ts; outside-wiki's
+encounters box). Jace, 12/04/2026: "can we have both eventually but start with profile for now?" So a later Hub update adds:
+
+- **The same setting in the side tab:** the webhook and the four ticks (personal bests, collection log slots, kept for
+  good, every fight), saved to the relay through the same route, so the profile and the plugin show one setting. The
+  webhook goes to the relay only, never kept in RuneLite's config in plain sight of other plugins' screenshots.
+- **The fight's times in the upload's meta** (`times`, the shape `?times=1` takes): the plugin's Summarizer reading the
+  game's time lines as replay/times.js does, so a personal best posts the moment the fight goes up instead of after a
+  page has read it.
+
+A new send (the webhook to the relay) is reviewed by the Hub: its own switch, and the README's "What it sends" says so.
+
 ## Update 10 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026): alts under one page
 
 **The order since 11/23/2026** (Jace: "let's swap update 8 for update 9. i want trips to come after update 7 ships"): update 8 is **trips** (planned in "Update 7 (planned, 11/22/2026)" below, under **Trips**), update 9 was these alts (update 10 since 12/03/2026, when update 9 became the Encounters tab organized and `!outside`).
