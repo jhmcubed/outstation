@@ -646,7 +646,7 @@ it's asked as it begins (`recInstance`); ca05744. The README's two animations as
 Jace: "send it", on 650693e, after his own Mad Angel trips in the game (one trip tile, Kept for good with the
 page-only raid). The local world on it the same day: every stage PASS (14: the Mole a-d, Vorkath a-e, the raid, the
 Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plugin-hub 5d11c94, from the Hub's master
-9331ba7) names it; Jace opened runelite/plugin-hub#21592 (labels plugin change, size-l), watched every two hours. The relay that keeps trips and visits is already live (deployed
+9331ba7) names it; Jace opened runelite/plugin-hub#21592 (labels plugin change, size-l); merged 12/03/2026 17:30 UTC. The Hub's page now shows the README's two animations (WebP). The relay that keeps trips and visits is already live (deployed
 11/26 and 11/28).
 
 **Merged 12/03/2026** (Jace: "update 8 is already merged as of an hour or two ago"), as sent: no outside-plugin commit
@@ -732,6 +732,14 @@ before this, is now update 10 (below).
 **When the game sends the collection log line for a drop** (12/03/2026, Jace: "the collection log is added when the item
 drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
 AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath kill had it there too.
+
+**The site's entry for it, once merged** (12/03/2026, from the badges session): revisions.js's next free id is 76
+(from claude/bold-johnson-5cjgrr: 72, the encounter links' previews, 73, the badges, 74, the field researcher's mark, and
+75, study under every encounter and the defender badge's tip, shipping 12/03/2026; 71 is update 8; 77 is the founders'
+teal mark, from #72). 01dc8cc is on main since #71 (12/03/2026), so the relay, with the badges' routes
+(PUT /admin/badges/<channel>), deploys from main. Its revision 73 leaves the music cape out on purpose, since nobody can earn it before update 9 is on
+the Hub, so update 9's entry can say a page's card gets the music cape badge once every non-holiday track is
+unlocked. The wording is Jace's.
 
 **What to try in the game (Jace, `Try the plugin.bat 8080ad8`):**
 
