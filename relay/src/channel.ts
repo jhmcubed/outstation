@@ -27,6 +27,7 @@
 // "Record my exact path for my year" on, "here", the exact tile, passed on at once and never kept (takeHere). The record
 // itself is kept by record.ts's Records, never here.
 
+import { type Summary, offAir as summaryOffAir, onAir as summaryOnAir, reportIn as summaryReportIn } from "./summary";
 import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
@@ -277,6 +278,9 @@ interface Meta {
   liveAll?: number; // time on air in all, in seconds, the stretch going on now not included (11/07/2026: invites)
   invited?: string[]; // the channels this one has invited, in order (11/07/2026)
   summary?: Summary | null; // this stream's summary (fold): the readings the same for everyone, and the recap off air
+  // a stream begun whose summary is still the last one's (when it began): the next report it can read starts its own
+  // (12/04/2026, openTransmit)
+  summaryNext?: number;
   guessId?: number;
   guessMin?: number; // the desk's {"guess_min_value"}
   kc?: Record<string, [string, number]>; // boss (lower case) -> (its name, the kill count Dink last told of)
@@ -292,46 +296,6 @@ interface Meta {
   // the founder's number once the Directory's said it (12/03/2026; support.ts "Founders"): {no, since}; no 0 once the
   // hundred are full without it (asked again until then: a page that's new may not be on the list the first time)
   founder?: { no: number; since: string | null };
-}
-
-// One field report into a stream's summary (relay-py's fold, the same): what the stream's done so far, from Dink's numbers.
-const SUMMARY_GAP = 15 * 60_000, SUMMARY_PETS = 5;
-interface Summary {
-  since: number; ended?: number; boss?: string;
-  kc?: Record<string, { name: string; first: number; last: number; pb?: boolean }>;
-  loot?: number; best?: { name: string; value: number; id?: number };
-  levels?: Record<string, number>; total?: number;
-  log?: { item?: string; id?: number; done?: number; total?: number };
-  pets?: string[];
-}
-export function fold(sm: Summary, report: any): boolean {
-  const d = report && report.data;
-  if (!d || typeof d !== "object") return false;
-  const kind = report.type;
-  if (kind === "KILL_COUNT" && d.boss && Number.isInteger(d.count)) {
-    const k = (sm.kc = sm.kc || {});
-    const key = String(d.boss).toLowerCase();
-    const b = (k[key] = k[key] || { name: d.boss, first: d.count - 1, last: d.count });
-    b.last = Math.max(b.last, d.count);
-    if (d.pb) b.pb = true;
-    sm.boss = d.boss;
-  } else if (kind === "LOOT" && Number.isInteger(d.value) && d.value > 0) {
-    sm.loot = (sm.loot || 0) + d.value;
-    for (const i of d.items || []) {
-      const v = (i.quantity || 0) * (i.price || 0);
-      if (v > (sm.best ? sm.best.value : 0)) sm.best = i.id ? { name: i.name, value: v, id: i.id } : { name: i.name, value: v };
-    }
-  } else if (kind === "LEVEL" && d.skills && typeof d.skills === "object") {
-    sm.levels = Object.assign(sm.levels || {}, d.skills);
-    if (d.total) sm.total = d.total;
-  } else if (kind === "COLLECTION" && d.total) {
-    const log: any = {};
-    for (const k of ["item", "id", "done", "total"]) if (d[k] !== undefined && d[k] !== null) log[k] = d[k];
-    sm.log = log;
-  } else if (kind === "PET" && d.pet) {
-    sm.pets = (sm.pets || []).slice(-(SUMMARY_PETS - 1)).concat([d.pet]);
-  } else return false;
-  return true;
 }
 
 export class Channel extends DurableObject<Env> {
@@ -888,10 +852,11 @@ export class Channel extends DurableObject<Env> {
       this.meta.liveSince = undefined;
     }
     if (!this.meta.liveSince) { this.meta.liveSince = Date.now(); this.meta.liveSeen = Date.now(); }
-    // this stream's summary: a new one, unless it went off air only a little while ago
-    const sm = this.meta.summary;
-    if (!sm || (sm.ended && Date.now() - sm.ended > SUMMARY_GAP)) this.meta.summary = { since: Date.now() };
-    else delete sm.ended;
+    // this stream's summary: a new one, unless it went off air only a little while ago, or the last one's kept as the
+    // recap till this stream's first report (summary.ts, onAir)
+    const on = summaryOnAir(this.meta.summary, this.meta.summaryNext, Date.now());
+    this.meta.summary = on.summary;
+    this.meta.summaryNext = on.next;
     this.tellSummary();
     this.meta.state = "open";
     this.saveMeta();
@@ -1591,7 +1556,7 @@ export class Channel extends DurableObject<Env> {
   // the transmitter gone (or cut off): viewers hear it, and the upload line stops
   offAir() {
     if (this.live()) return;
-    if (this.meta.summary) { this.meta.summary.ended = Date.now(); this.tellSummary(); }
+    if (summaryOffAir(this.meta.summary, this.meta.summaryNext, Date.now())) this.tellSummary();
     if (this.meta.liveSince) {
       this.addLive(this.meta.liveSince, Date.now());
       this.meta.liveSince = undefined;
@@ -1622,9 +1587,12 @@ export class Channel extends DurableObject<Env> {
       this.ctx.storage.put("reports", this.reports);
       let report: unknown = null;
       try { report = JSON.parse(msg).report; } catch { /* not a report after all */ }
-      if (this.meta.summary) {
-        try { summed = fold(this.meta.summary, report); } catch { /* not one it can read */ }
-        if (summed) this.saveMeta();
+      const got = summaryReportIn(this.meta.summary, this.meta.summaryNext, report, this.live(), Date.now());
+      summed = got.summed;
+      if (summed) {
+        this.meta.summary = got.summary;
+        this.meta.summaryNext = got.next;
+        this.saveMeta();
       }
       this.tellArray(report);
       // (your year: the owner's own events, live or dark, listed or not, to its desks only)
@@ -1670,7 +1638,7 @@ export class Channel extends DurableObject<Env> {
   /** What the stream's at now, for the open portals: the boss of the last kill count and its count (live only). */
   doing(): { boss: string; kc: number } | null {
     const sm = this.meta.summary;
-    const b = sm && sm.kc && sm.boss ? sm.kc[sm.boss.toLowerCase()] : undefined;
+    const b = sm && sm.kc && sm.boss && !this.meta.summaryNext ? sm.kc[sm.boss.toLowerCase()] : undefined;   // (not the last stream's)
     return b && this.live() ? { boss: b.name, kc: b.last } : null;
   }
 
