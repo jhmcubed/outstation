@@ -735,9 +735,9 @@ AFTER_KILL (5 ticks) past its drop. Nothing to change; the local world's Vorkath
 
 **The site's entry for it, once merged** (12/03/2026, from the badges session): revisions.js's next free id is 76
 (from claude/bold-johnson-5cjgrr: 72, the encounter links' previews, 73, the badges, 74, the field researcher's mark, and
-75, study under every encounter and the defender badge's tip, shipping 12/03/2026; 71 is update 8). The relay is live
-from that branch now (PUT /admin/badges/<channel>): deploy it only from a branch that has outstation 01dc8cc, or from
-main once that's merged, or the badges' routes come off it. Its revision 73 leaves the music cape out on purpose, since nobody can earn it before update 9 is on
+75, study under every encounter and the defender badge's tip, shipping 12/03/2026; 71 is update 8; 77 is the founders'
+teal mark, from #72). 01dc8cc is on main since #71 (12/03/2026), so the relay, with the badges' routes
+(PUT /admin/badges/<channel>), deploys from main. Its revision 73 leaves the music cape out on purpose, since nobody can earn it before update 9 is on
 the Hub, so update 9's entry can say a page's card gets the music cape badge once every non-holiday track is
 unlocked. The wording is Jace's.
 
