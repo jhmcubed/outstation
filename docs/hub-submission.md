@@ -731,7 +731,9 @@ rule (each NPC hitsplat but heals, his over all): 10.08%, 6.07%, 6.04%, 4.60% (3
 calculator's own last kill, current kill and average (6.87%) to the hundredth. The fix (outstation 9d1c65e): the
 location read through the instance (`here()`). The cut is now **eb6b59c** (eb6b59ca330811fff1423d296231cb74db60c6dd), 08d6df7 and that
 fix. On eb6b59c: `gradle test` 197 passed (the whole plugin's 253), `hub_check.py` passed, `hub_cut.py --check`
-matches, `start_check.py` passed. The MVP's line, from Jace's chat: "You were the MVP for this fight!" (what the plugin
+matches, `start_check.py` passed. Jace's next mass Nex trip on eb6b59c (12/04/2026): eight kills (241 to 249), every
+one an instance, all counted: `"Nex": [9, 0.5211, 0.5211]` (the one before, 0.0, from 08d6df7), and his eight recordings
+replayed by the same rule sum to 0.5211 exactly (3.26% to 6.73% a kill, and kill 246 his MVP, 8.47% and the 0.1). The MVP's line, from Jace's chat: "You were the MVP for this fight!" (what the plugin
 and the calculator match); everyone else is sent "The MVP for this fight was: <name>.". The alts plan, numbered update 9 before this, is now update 10 (below).
 
 **Before every update, done so far (12/03/2026):**
