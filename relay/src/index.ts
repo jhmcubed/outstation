@@ -132,7 +132,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { Channel, CLAIMS_AN_ADDRESS, CLAIMS_A_DAY, PLAYER, type Env, type Listing } from "./channel";
 import { Aether } from "./aether";
-import { type ArrayEvent, ArrayFeed, type FeedWhole, type Lost, arrayAnswer, arrayBackfill, arraySince, feedRead } from "./array";
+import { type ArrayEvent, ArrayFeed, type FeedWhole, type Lost, arrayAnswer, arrayBackfill, arraySince, feedRead, feedReadOf } from "./array";
 import { Held, type HeldAnswer, type Route, answerOf, holdMs, isOk, keptOf } from "./held";
 import { PRESENCE_FRESH_MS, type StarReport, WHERE_FRESH_MS } from "./game";
 import { StarList } from "./stars";
@@ -155,6 +155,9 @@ export { Channel, Aether, Records, Lookups };
 // (the fights' own: their keys come from any ?boss=, and so many can't push /channels and the rest out)
 const HELD = new Held<HeldAnswer>(), HELD_FIGHTS = new Held<HeldAnswer>();
 const HELD_FEED = new Held<FeedWhole>(1);
+/** The Directory's part of GET /globe (its own GET /globe), held by which parts were asked. */
+type GlobeWhole = { channels: unknown[]; pending: unknown[]; feed: FeedWhole; stars?: unknown[]; almanac?: unknown };
+const HELD_GLOBE = new Held<GlobeWhole>(4);
 
 /** A public read of the Directory through the hold: the held answer while it's fresh, else `ask`'s (a 200 held for the
  *  route's time, HELD_SECONDS's if set; "0" holds nothing and asks every time, as before). */
@@ -307,6 +310,22 @@ export class Directory extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url), name = url.searchParams.get("name") || "";
     if (url.pathname === "/channels") return this.openPortals();
+    // the globe's one read (12/04/2026; held.ts, "The globe's one read"): the open list, the whole Array feed and, when
+    // asked, the stars and the almanac, in one request to the Directory instead of four
+    if (url.pathname === "/globe" && request.method === "GET") {
+      const out: Record<string, unknown> = { ...(await this.openPortalsRead()), feed: (await this.arrayFeed()).whole() };
+      if (url.searchParams.get("stars") === "1") {
+        const list = await this.starList(), read = list.read();
+        await this.saveStars(list); // (as GET /stars: one gone past its time meanwhile, out of storage too)
+        out.stars = read.stars;
+      }
+      if (url.searchParams.get("almanac") === "1") {
+        let a = await this.almanac();
+        if (a.cold()) a = await this.almanacRefresh(false);
+        out.almanac = a.read();
+      }
+      return Response.json(out, { headers: { "cache-control": "no-cache" } });
+    }
     if (url.pathname === "/almanac") {
       // (a read: never a source asked, except while it's cold, the one refresh shared by every read meanwhile)
       let a = await this.almanac();
@@ -661,6 +680,11 @@ export class Directory extends DurableObject<Env> {
    *  world" on), only while the channel's live and on the list, and only if it came within WHERE_FRESH_MS; else null.
    *  "activity" (11/08/2026; game.ts): what they were doing, the same way. Nowhere else. */
   async openPortals(): Promise<Response> {
+    return new Response(JSON.stringify(await this.openPortalsRead()), { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-cache" } });
+  }
+
+  /** What GET /channels answers ({channels, pending}), for it and for the globe's one read (GET /globe). */
+  async openPortalsRead(): Promise<{ channels: unknown[]; pending: { by: string; n: number }[] }> {
     const given = await this.givenNames(), names = [...given.keys()], now = Date.now(); // (one handed out meanwhile: in the next read)
     const listed = await this.listedRows();
     for (const n of [...listed.rows.keys()]) if (!given.has(n)) listed.drop(n); // (no longer handed out)
@@ -690,7 +714,7 @@ export class Directory extends DurableObject<Env> {
       if (waits(r) && by !== null && shown.has(by)) counts.set(by, (counts.get(by) || 0) + 1);
     }
     const pending = [...counts].map(([by, n]) => ({ by, n })).sort((a, b) => (a.by < b.by ? -1 : a.by > b.by ? 1 : 0));
-    return new Response(JSON.stringify({ channels: open, pending }), { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "no-cache" } });
+    return { channels: open, pending };
   }
 
   // anomaly reports: "add" (a friend's outstation, its channel already checked by the Worker), "list" and "delete" (the
@@ -1098,7 +1122,45 @@ export default {
         return aether.fetch(new Request("https://aether/socket" + url.search, { headers: request.headers }));
       }
       if (request.method !== "GET") return new Response(null, { status: 405 });
-      return aether.fetch("https://aether/read");
+      // (held a few seconds, 12/04/2026: held.ts; the same room for every reader)
+      return heldRead("aether", "aether", env, () => aether.fetch("https://aether/read"));
+    }
+
+    // the globe's one read (12/04/2026; held.ts, "The globe's one read"): GET /globe?since=<an earlier read's
+    // events.next>[&stars=1][&almanac=1][&aether=1]: {channels, pending, events: {events, next}, and stars, almanac and
+    // aether when asked}, each part as its own route answers it (GET /channels, /array/events, /stars, /almanac, /aether)
+    if (parts[0] === "globe" && parts.length === 1) {
+      if (request.method !== "GET") return arrayAnswer(null, 405);
+      const since = arraySince(url.searchParams.get("since"));
+      if (since === null) return arrayAnswer({ error: "since is a cursor: an earlier read's events.next" }, 400);
+      const asked = (k: string) => url.searchParams.get(k) === "1";
+      const stars = asked("stars"), almanac = asked("almanac"), withAether = asked("aether");
+      const key = (stars ? "s" : "") + (almanac ? "a" : ""), ms = holdMs("globe", env.HELD_SECONDS);
+      let whole = ms > 0 ? HELD_GLOBE.get(key) : undefined;
+      if (!whole) {
+        const ask = new URLSearchParams();
+        if (stars) ask.set("stars", "1");
+        if (almanac) ask.set("almanac", "1");
+        const r = await env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/globe" + (ask.toString() ? "?" + ask : ""));
+        if (r.status !== 200) return arrayAnswer({ error: "the relay's list didn't answer: try again" }, r.status >= 500 ? 503 : r.status);
+        whole = (await r.json()) as GlobeWhole;
+        HELD_GLOBE.put(key, whole, ms);
+        // (and the feed for GET /array/events's readers, as its own read would have held it)
+        const ems = holdMs("events", env.HELD_SECONDS);
+        if (ems > 0 && !HELD_FEED.get("feed")) HELD_FEED.put("feed", whole.feed, ems);
+      }
+      const out: Record<string, unknown> = { channels: whole.channels, pending: whole.pending, events: feedRead(whole.feed.events, whole.feed.last, since) };
+      if (stars) out.stars = whole.stars ?? [];
+      if (almanac) out.almanac = whole.almanac ?? null;
+      if (withAether) {
+        let read: unknown = null;
+        try {
+          const a = await heldRead("aether", "aether", env, () => env.AETHER.get(env.AETHER.idFromName("aether")).fetch("https://aether/read"));
+          if (a.status === 200) read = await a.json();
+        } catch { /* (null: the globe keeps what it has, and asks again next time) */ }
+        out.aether = read;
+      }
+      return arrayAnswer(out);
     }
 
     // an anomaly report from a friend's outstation: its channel checked against its key when it gives them
@@ -1345,6 +1407,9 @@ export default {
       if (request.method !== "GET") return arrayAnswer(null, 405);
       const since = arraySince(url.searchParams.get("since"));
       if (since === null) return arrayAnswer({ error: "since is a cursor: an earlier read's next" }, 400);
+      // (one channel's only, 12/04/2026: &channel=, every one of its events still kept, in one read; array.ts's feedReadOf)
+      const only = url.searchParams.get("channel");
+      if (only !== null && !NAME.test(only)) return arrayAnswer({ error: "which outstation?" }, 400);
       // (12/02/2026, held.ts: the whole feed held a few seconds and every since answered from it, by the Directory's own
       // read; a page asking since a time of its own, new each read, would miss a hold kept by address)
       const ms = holdMs("events", env.HELD_SECONDS);
@@ -1355,7 +1420,7 @@ export default {
         feed = (await r.json()) as FeedWhole;
         HELD_FEED.put("feed", feed, ms);
       }
-      return arrayAnswer(feedRead(feed.events, feed.last, since));
+      return arrayAnswer(only !== null ? feedReadOf(feed.events, feed.last, since, only) : feedRead(feed.events, feed.last, since));
     }
 
     // the Array's fights (11/26/2026; fights.ts, "The Array's fights"): the newest fights shown to anyone across the open

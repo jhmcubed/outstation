@@ -277,6 +277,14 @@ export function feedRead(events: Kept[], last: number, since?: number): { events
   return { events: got, next };
 }
 
+/** One channel's events after since (GET /array/events?channel=, 12/04/2026: the profile's field reports, which read
+ *  six pages of everyone's to find its own): every one of them still kept, compared without case; next, the newest id given (read on from there); channel, the
+ *  one asked (lower case), so a page can tell its read was answered for one channel and needn't page on. */
+export function feedReadOf(events: Kept[], last: number, since: number | undefined, channel: string): { events: Kept[]; next: number; channel: string } {
+  const c = channel.toLowerCase(), from = since ?? 0;
+  return { events: events.filter((e) => e.id > from && String(e.channel).toLowerCase() === c), next: last, channel: c };
+}
+
 /** since, from the read's address: undefined for none (or ""), null for one that isn't a cursor (400). */
 export function arraySince(raw: string | null): number | undefined | null {
   if (!raw) return undefined;

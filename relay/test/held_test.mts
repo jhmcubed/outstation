@@ -3,7 +3,7 @@
 //
 //   node --import ./test/resolve.mjs test/held_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { ARRAY_LATEST, ARRAY_PAGE, ArrayFeed, feedRead } from "../src/array.ts";
+import { ARRAY_KEPT, ARRAY_LATEST, ARRAY_PAGE, ArrayFeed, feedRead, feedReadOf } from "../src/array.ts";
 import { HELD_MOST, HOLD_MS, Held, type HeldAnswer, answerOf, holdMs, isOk, keptOf } from "../src/held.ts";
 
 let passed = 0;
@@ -105,6 +105,45 @@ test("the Array's events from the held whole feed: the Directory's own read, for
     if (!a.events.length || ++n > 20) break;
     s = a.next;
   }
+});
+
+test("the aether and the globe's one read have holds of their own (12/04/2026)", () => {
+  strictEqual(holdMs("aether"), 10_000);
+  strictEqual(holdMs("globe"), 5_000);
+  strictEqual(holdMs("globe", "0"), 0);
+});
+
+test("one channel's events (&channel=): every one still kept after since, in one read, whatever the case", () => {
+  const feed = new ArrayFeed(1_000_000);
+  for (let m = 0; m < 30; m++) for (const c of ["alpha", "Bravo", "charlie"]) {
+    feed.add(c, Array.from({ length: 10 }, (_, i) => ({ kind: "kill", boss: "Vorkath", kc: m * 10 + i })), 1_000_000 + m * 61_000);
+  }
+  const whole = JSON.parse(JSON.stringify(feed.whole()));
+  strictEqual(whole.events.length, ARRAY_KEPT);
+  const bravo = whole.events.filter((e: { channel: string }) => e.channel === "Bravo");
+  ok(bravo.length > ARRAY_PAGE, "more than one page of everyone's would hold");
+  // (all of them, oldest first, in one read; the same whatever the case asked)
+  deepStrictEqual(feedReadOf(whole.events, whole.last, undefined, "bravo"), { events: bravo, next: whole.last, channel: "bravo" });
+  deepStrictEqual(feedReadOf(whole.events, whole.last, 0, "BRAVO"), { events: bravo, next: whole.last, channel: "bravo" });
+  // (after since: only the newer)
+  const mid = bravo[40].id;
+  deepStrictEqual(feedReadOf(whole.events, whole.last, mid, "bravo").events, bravo.slice(41));
+  // (read on from next: nothing new, nothing again)
+  deepStrictEqual(feedReadOf(whole.events, whole.last, whole.last, "bravo"), { events: [], next: whole.last, channel: "bravo" });
+  // (a channel with none: none)
+  deepStrictEqual(feedReadOf(whole.events, whole.last, undefined, "delta").events, []);
+  // (what the profile read before, six pages of everyone's after a week ago, found these: the same ones, or fewer)
+  const weekAgo = Date.now() - 7 * 86_400_000, old: unknown[] = [];
+  let s: number = weekAgo;
+  for (let p = 0; p < 6; p++) {
+    const a = feedRead(whole.events, whole.last, s);
+    old.push(...a.events.filter((e) => String(e.channel).toLowerCase() === "bravo"));
+    if (!a.events.length) break;
+    s = a.next;
+  }
+  const now = feedReadOf(whole.events, whole.last, weekAgo, "bravo").events;
+  ok(old.length <= now.length);
+  deepStrictEqual(now.slice(0, old.length), old);
 });
 
 for (const [name, f] of tests) {
