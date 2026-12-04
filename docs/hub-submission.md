@@ -779,7 +779,15 @@ and the calculator match); everyone else is sent "The MVP for this fight was: <n
        `<col=00ffff>Totem</col>`, so their hits were missed until the name was read without its tags (6c32c52).
      - A team of 30 can't be staged with one player: BossShareTest has it.
    - The client log: nothing of the plugin's failing.
-4. Jace in the real game (next).
+4. Jace in the real game (12/04/2026, `Try the plugin.bat`, on 08d6df7 then eb6b59c, RuneLite 1.13.9 `--developer-mode`):
+   mass Nex, the instance bug found and fixed (above), then eight kills matching his recordings, an MVP kill among them;
+   the Encounters tab's four views (Recent 17, Kept for good 3, Best times 4, Collection log 0) and its cards ("yes
+   everything works with the encounters tab and the commands"); `!outside`, `!outside nex`, `!outside missing nex`,
+   `!outside replay`, `!outside replay nex` and `!outside replay zzz`, each answered as in the local world; the bolt
+   pouch on his page; the music: his tab "Unlocked: 841 / 868", the plugin `[821, 848]` (all 20 holiday tracks his, so
+   20 fewer each). His client.log for both runs: nothing of the plugin's failing (no `wiki.outside` warning, error or
+   stack frame; the exceptions in it are other plugins'). Not tried in the game: a new collection log slot and a new
+   best time (rare at mass Nex; the local world's run stands for them). Ready to send on his word.
 
 **When the game sends the collection log line for a drop** (12/03/2026, Jace: "the collection log is added when the item
 drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
