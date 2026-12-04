@@ -6,7 +6,7 @@ It uses WebSocket Hibernation. A channel that's off air, with only viewers and t
 - the key's hash and the watch code
 - the title, the cap on viewers, whether viewers may chat and ping, the desk's chat names
 - the chat so far, the poll and the drop guess, the blocks and bans
-- the reports, the stream's summary and each boss's last kill count
+- the reports, the session's summary and the sessions before, and each boss's last kill count
 - the version that last transmitted, the time on air by month, and in all (for invites)
 - the names it has invited
 - the game state the Outside plugin last sent (11/07/2026), saved at most once a minute while it sends and when it goes

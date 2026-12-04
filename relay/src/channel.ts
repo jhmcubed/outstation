@@ -27,7 +27,7 @@
 // "Record my exact path for my year" on, "here", the exact tile, passed on at once and never kept (takeHere). The record
 // itself is kept by record.ts's Records, never here.
 
-import { type Summary, offAir as summaryOffAir, onAir as summaryOnAir, reportIn as summaryReportIn } from "./summary";
+import { type Summary, archive, fold, heard as sessionHeard, shown, streamOff, streamOn } from "./summary";
 import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
@@ -277,10 +277,7 @@ interface Meta {
   liveMs?: Record<string, number>; // time on air by month ("2026-11"), the last few months, for the keeper's bill
   liveAll?: number; // time on air in all, in seconds, the stretch going on now not included (11/07/2026: invites)
   invited?: string[]; // the channels this one has invited, in order (11/07/2026)
-  summary?: Summary | null; // this stream's summary (fold): the readings the same for everyone, and the recap off air
-  // a stream begun whose summary is still the last one's (when it began): the next report it can read starts its own
-  // (12/04/2026, openTransmit)
-  summaryNext?: number;
+  summary?: Summary | null; // this session's summary (summary.ts): the readings the same for everyone, and the recap after
   guessId?: number;
   guessMin?: number; // the desk's {"guess_min_value"}
   kc?: Record<string, [string, number]>; // boss (lower case) -> (its name, the kill count Dink last told of)
@@ -307,6 +304,8 @@ export class Channel extends DurableObject<Env> {
   poll: Poll | null = null;
   guess: Guess | null = null;
   reports: string[] = [];
+  // the sessions before this one, newest first (summary.ts's archive; 12/04/2026), kept as "sessions"
+  sessions: Summary[] = [];
   lastData: string | null = null;
   lastFrame: ArrayBuffer | null = null;
   lastThumb: ArrayBuffer | null = null; // the newest small frame (4 bytes, "TH", a small JPEG): for lookers only
@@ -370,7 +369,7 @@ export class Channel extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "guess", "game", "witness", "cwit", "presence"]);
+      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "sessions", "guess", "game", "witness", "cwit", "presence"]);
       const pr = got.get("presence") as { presence: Presence | null; at: number; seen: number } | undefined;
       if (pr) { this.presence = pr.presence; this.presenceAt = pr.at || 0; this.seenAt = pr.seen || 0; }
       this.wit = (got.get("witness") as Wit) || {};
@@ -395,6 +394,7 @@ export class Channel extends DurableObject<Env> {
       if (this.chat.length > CHAT_KEPT) this.chat = this.chat.slice(-CHAT_KEPT);
       this.poll = (got.get("poll") as Poll) || null;
       this.reports = (got.get("reports") as string[]) || [];
+      this.sessions = (got.get("sessions") as Summary[]) || [];
       this.game = new GameState(got.get("game") as { kept: Fields; at: number; snap?: number } | undefined);
     });
   }
@@ -640,7 +640,7 @@ export class Channel extends DurableObject<Env> {
     if (this.lastData) this.send(ws, this.lastData);
     if (this.lastFrame && this.live()) this.sendBinary(ws, this.lastFrame); // (off air, no old frame)
     for (const r of this.reports) this.send(ws, r);
-    if (this.meta.summary) this.send(ws, this.summaryLine());
+    if (this.meta.summary || this.sessions.length) this.send(ws, this.summaryLine(true));
     const game = this.game.wholeLine();
     if (game) this.send(ws, game);
     this.lateJoiner(ws, "watch");
@@ -852,12 +852,13 @@ export class Channel extends DurableObject<Env> {
       this.meta.liveSince = undefined;
     }
     if (!this.meta.liveSince) { this.meta.liveSince = Date.now(); this.meta.liveSeen = Date.now(); }
-    // this stream's summary: a new one, unless it went off air only a little while ago, or the last one's kept as the
-    // recap till this stream's first report (summary.ts, onAir)
-    const on = summaryOnAir(this.meta.summary, this.meta.summaryNext, Date.now());
-    this.meta.summary = on.summary;
-    this.meta.summaryNext = on.next;
-    this.tellSummary();
+    // a stream's summary, where the plugin's never been heard (a session's runs from a login to a logout: sessionGame)
+    if (!this.game.at) {
+      const on = streamOn(this.meta.summary, Date.now());
+      this.meta.summary = on.summary;
+      this.keepSession(on.archived);
+      this.tellSummary(!!on.archived);
+    }
     this.meta.state = "open";
     this.saveMeta();
     // viewers whose code no longer matches the page's go (11/17/2026, the review before the outstation's v0.2.0: the
@@ -1119,6 +1120,7 @@ export class Channel extends DurableObject<Env> {
     if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat || fields.music) void this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries', combat achievements' and music tracks')
     if (this.shownName() !== was) this.tellListing(); // (the list's name, as the game shows it)
     if (fields.off === true) this.witnessOff(); // (after the message is taken: its last skills with it)
+    this.sessionGame(fields.off === true, now); // (a login, a logout, the kills and levels since: summary.ts)
     if (!got) return;
     const line = pyjson({ game: { ...got, at: this.game.at } });
     for (const v of [...this.seated(), ...this.sockets("look"), ...this.sockets("desk")]) this.send(v, line);
@@ -1283,6 +1285,7 @@ export class Channel extends DurableObject<Env> {
     const before: Record<string, unknown> = {};
     if (snap) for (const f of ["skills", "quests", "diaries", "combat", "slayer", "clog", "counts"]) if (this.game.kept[f] != null) before[f] = JSON.parse(JSON.stringify(this.game.kept[f]));
     const got = this.game.apply(fields, now);
+    this.sessionGame(fields.off === true, now); // (a login, a logout, the kills and levels since: summary.ts)
     if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat || fields.music) await this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries', combat achievements' and music tracks')
     if (snap && fields.off !== true) {
       let news: ReturnType<typeof snapshotEvents> = [];
@@ -1508,6 +1511,7 @@ export class Channel extends DurableObject<Env> {
     } else if (a.role === "game") {
       if (!this.sockets("game").length) {
         this.witnessOff(); // (the plugin gone while they were logged in: a logout, as far as the proof goes)
+        this.sessionGame(true); // (and as far as the session goes: a return within 15 minutes carries it on)
         this.saveGame(); // (the last of it, for a page while the player's away)
         this.dropWhere(); // (following: only while the plugin's connected)
         this.dropActivity(); // (what they're doing, the same)
@@ -1556,7 +1560,7 @@ export class Channel extends DurableObject<Env> {
   // the transmitter gone (or cut off): viewers hear it, and the upload line stops
   offAir() {
     if (this.live()) return;
-    if (summaryOffAir(this.meta.summary, this.meta.summaryNext, Date.now())) this.tellSummary();
+    if (!this.game.at && streamOff(this.meta.summary, Date.now())) this.tellSummary();
     if (this.meta.liveSince) {
       this.addLive(this.meta.liveSince, Date.now());
       this.meta.liveSince = undefined;
@@ -1587,12 +1591,9 @@ export class Channel extends DurableObject<Env> {
       this.ctx.storage.put("reports", this.reports);
       let report: unknown = null;
       try { report = JSON.parse(msg).report; } catch { /* not a report after all */ }
-      const got = summaryReportIn(this.meta.summary, this.meta.summaryNext, report, this.live(), Date.now());
-      summed = got.summed;
-      if (summed) {
-        this.meta.summary = got.summary;
-        this.meta.summaryNext = got.next;
-        this.saveMeta();
+      if (this.meta.summary) {
+        try { summed = fold(this.meta.summary, report); } catch { /* not one it can read */ }
+        if (summed) this.saveMeta();
       }
       this.tellArray(report);
       // (your year: the owner's own events, live or dark, listed or not, to its desks only)
@@ -1626,19 +1627,41 @@ export class Channel extends DurableObject<Env> {
     }
   }
 
-  summaryLine(): string { return pyjson({ summary: this.meta.summary || null }); }
+  // (the sessions before only to a socket joining and when one's been added: they don't change with every kill)
+  summaryLine(withSessions = false): string {
+    const summary = this.meta.summary ? shown(this.meta.summary) : null;
+    return pyjson(withSessions ? { summary, sessions: this.sessions } : { summary });
+  }
 
-  tellSummary() {
+  tellSummary(withSessions = false) {
     if (!this.meta.summary) return;
-    const line = this.summaryLine();
+    const line = this.summaryLine(withSessions);
     for (const v of [...this.seated(), ...this.sockets("desk"), ...this.sockets("look")]) this.send(v, line);
     this.tellListing(); // (what it's doing: the boss and its count)
+  }
+
+  /** A session ended and a new one begun: the ended one among the sessions before (summary.ts's archive), kept. */
+  keepSession(ended: Summary | undefined) {
+    if (!ended) return;
+    const was = this.sessions;
+    this.sessions = archive(this.sessions, ended);
+    if (this.sessions !== was) this.ctx.storage.put("sessions", this.sessions);
+  }
+
+  /** A game message taken (its state kept already), or the plugin's socket gone (off): the session it logs in to,
+   *  carries on or logs out of, and the kills and levels it says since the login (summary.ts's heard). */
+  sessionGame(off: boolean, now = Date.now()) {
+    const got = sessionHeard(this.meta.summary, now, this.game.kept as any, off);
+    this.meta.summary = got.summary;
+    this.keepSession(got.archived);
+    if (got.save) this.saveMeta();
+    if (got.tell) this.tellSummary(!!got.archived);
   }
 
   /** What the stream's at now, for the open portals: the boss of the last kill count and its count (live only). */
   doing(): { boss: string; kc: number } | null {
     const sm = this.meta.summary;
-    const b = sm && sm.kc && sm.boss && !this.meta.summaryNext ? sm.kc[sm.boss.toLowerCase()] : undefined;   // (not the last stream's)
+    const b = sm && sm.kc && sm.boss ? sm.kc[sm.boss.toLowerCase()] : undefined;
     return b && this.live() ? { boss: b.name, kc: b.last } : null;
   }
 
@@ -3132,6 +3155,7 @@ export class Channel extends DurableObject<Env> {
     this.notes = [];
     this.poll = null;
     this.reports = [];
+    this.sessions = [];
     this.guess = null;
     this.wit = {};
     this.cwit = {};
