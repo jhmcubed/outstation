@@ -653,7 +653,38 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
-## Update 9: the Encounters tab organized, `!outside`, the bolt pouch, the music cape's count and group boss contribution (12/03/2026; outside-plugin eb6b59c, not sent)
+## Update 9 sent (12/04/2026): outside-plugin eb6b59ca330811fff1423d296231cb74db60c6dd
+
+Jace: "send it", on eb6b59c, after his test in the game passed (below, "Before every update, done so far", 4). The
+fork's `outside-update-9` (jhmcubed/plugin-hub a0b094e, from the Hub's master fc1d473) changes only `commit=`; the
+`warning=` stays as the reviewer wrote it. Jace opens the pull request from it
+(https://github.com/jhmcubed/plugin-hub/pull/new/outside-update-9, into runelite/plugin-hub's master), with this text:
+
+Title: `Update Outside: the Encounters tab organized, !outside, the bolt pouch, the music cape's count, group boss contribution`
+
+> Updates Outside from 650693e (update 8) to eb6b59c:
+> https://github.com/jhmcubed/outside-plugin/compare/650693e...eb6b59c
+>
+> - **The Encounters tab organized**: a dropdown of views (Recent, Kept for good, Best times, Collection log) with their
+>   counts, and a card's best time and new collection log slot marked.
+> - **`!outside` in the chat** (its own switch, "Answer !outside in the chat", on): when anyone types `!outside`
+>   (`!outside nex`, `!outside missing nex`, `!outside replay`), the plugin asks the Outside relay for that player's
+>   page, by the name that typed it, as RuneLite's Chat Commands plugin asks its own server for `!kc`, and shows the
+>   answer in place of the line. Only pages open to anyone and proven theirs answer.
+> - **New data sent**, each named in its switch's description:
+>   - `bolts`: the bolt pouch's four slots, read from its varbits as the pouch's own window reads them, under the
+>     existing "worn and carried" switch.
+>   - `music`: two numbers, the tracks unlocked and the tracks the music cape needs, under its own switch "Music
+>     tracks" (on).
+>   - Group boss contribution (its own switch, on): at Nex, the Hueycoatl and the Nightmare, each kill's share of the
+>     damage (the player's own hitsplats over everyone's on the boss), kept with the kill counts. Only the player's
+>     own share is sent, nothing about the other players.
+> - The Station key setting's description points at the side tab's Copy my station key.
+>
+> Tested: `gradle test`, a RuneLite start with the exact commit, and in the game with `-ea` (mass Nex kills, the
+> tab, the command, the pouch, the music count): nothing of the plugin's in the client log.
+
+## Update 9: the Encounters tab organized, `!outside`, the bolt pouch, the music cape's count and group boss contribution (12/03/2026; outside-plugin eb6b59c, sent 12/04/2026)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So
 update 9 carries this day's pieces, where the plan before it (Jace's "4. ok") had `!outside` as an update of its own
@@ -787,7 +818,7 @@ and the calculator match); everyone else is sent "The MVP for this fight was: <n
    pouch on his page; the music: his tab "Unlocked: 841 / 868", the plugin `[821, 848]` (all 20 holiday tracks his, so
    20 fewer each). His client.log for both runs: nothing of the plugin's failing (no `wiki.outside` warning, error or
    stack frame; the exceptions in it are other plugins'). Not tried in the game: a new collection log slot and a new
-   best time (rare at mass Nex; the local world's run stands for them). Ready to send on his word.
+   best time (rare at mass Nex; the local world's run stands for them). Sent on his word ("Update 9 sent", above).
 
 **When the game sends the collection log line for a drop** (12/03/2026, Jace: "the collection log is added when the item
 drop appears on the ground, not when you pick it up"): as the drop lands, so inside the kill's recording, which runs
