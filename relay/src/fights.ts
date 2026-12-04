@@ -202,6 +202,7 @@ export interface FightTime {
   pb?: string; // the personal best the line named, when it isn't this time
   best?: true; // a personal best: a new one, or the same as the one it named
   team?: string; // a raid's team size, as the line said it ("3 players", "Solo")
+  by?: "outside"; // (update 10, 12/04/2026) timed by Outside: no game line, its first hit to its death; never the game's
 }
 
 export const MAX_TIMES = 8;
@@ -221,7 +222,9 @@ export function readTimes(v: unknown): FightTime[] | [number, string] {
     if (o.pb !== undefined && (typeof o.pb !== "string" || !TIME_RE.test(o.pb))) return [400, "a personal best is the game's, like 1:12"];
     const t: FightTime = { boss: text(o.boss, 48) || null, time: o.time, t: typeof o.t === "number" && Number.isInteger(o.t) && o.t >= 0 && o.t < 10_000_000 ? o.t : 0 };
     if (typeof o.pb === "string" && o.pb !== o.time) t.pb = o.pb;
-    if (o.best === true) t.best = true;
+    // (timed by Outside: its best is the relay's to say, from the page's own Outside times, never the sender's)
+    if (o.by === "outside") t.by = "outside";
+    else if (o.best === true) t.best = true;
     const team = text(o.team, 16);
     if (team) t.team = team;
     out.push(t);
@@ -564,6 +567,7 @@ export interface TimeEntry {
   pb?: string; // the personal best the line named, when it isn't this time
   best?: true; // the game called it a personal best
   team?: string; // a raid's team size, as the line said it
+  by?: "outside"; // timed by Outside (update 10): kept apart from the game's times, its own bests
   id?: string; // its fight, while that's on the page
   hidden?: true; // its fight was kept to themselves, or unlisted (the owner's history only)
 }
@@ -582,8 +586,8 @@ export function timeSeconds(s: string): number {
   return parseFloat(s);
 }
 
-// (a time's group: its boss, and its team size when it says one)
-const groupOf = (key: string, team: string | undefined) => key + (team ? "|" + team.toLowerCase() : "");
+// (a time's group: its boss, and its team size when it says one; timed by Outside, a group of its own, update 10)
+const groupOf = (key: string, team: string | undefined, by?: string) => key + (team ? "|" + team.toLowerCase() : "") + (by ? "|" + by : "");
 
 /** A fight's times as history entries. */
 export function historyOf(f: Fight, times: FightTime[] = f.times ?? []): TimeEntry[] {
@@ -593,6 +597,7 @@ export function historyOf(f: Fight, times: FightTime[] = f.times ?? []): TimeEnt
     if (k.pb) e.pb = k.pb;
     if (k.best) e.best = true;
     if (k.team) e.team = k.team;
+    if (k.by) e.by = k.by;
     e.id = f.id;
     if (!f.public) e.hidden = true;
     return e;
@@ -612,7 +617,7 @@ export function historyCap(history: TimeEntry[], most = HISTORY_MOST): TimeEntry
   if (all.length <= most) return all;
   const quickest = new Map<string, TimeEntry>();
   for (const e of all) {
-    const g = groupOf(e.key, e.team), q = quickest.get(g);
+    const g = groupOf(e.key, e.team, e.by), q = quickest.get(g);
     if (!q || timeSeconds(e.time) < timeSeconds(q.time) - 0.005) quickest.set(g, e);
   }
   const keep = new Set<TimeEntry>([...quickest.values()]);
@@ -625,6 +630,21 @@ export function historyCap(history: TimeEntry[], most = HISTORY_MOST): TimeEntry
   }
   // (only bests and fights still up left, and still too many: the oldest of them go too)
   return out.length > most ? out.slice(out.length - most) : out;
+}
+
+/** A new fight's times timed by Outside (update 10), each marked `best` when it's quicker than every Outside time the
+ *  page already has for that boss: a personal best of Outside's own, never compared with the game's. The first one
+ *  timed for a boss isn't a best (a player with hundreds of kills before has no record here to beat). */
+export function outsideBests(history: TimeEntry[], f: Fight): FightTime[] | undefined {
+  if (!f.times?.some((k) => k.by === "outside")) return f.times;
+  return f.times.map((k) => {
+    if (k.by !== "outside") return k;
+    const { best: _, ...rest } = k;
+    const key = bossKey(k.boss || f.label || f.foe || "a fight"), sec = timeSeconds(k.time);
+    const before = history.filter((e) => e.by === "outside" && e.key === key && e.id !== f.id && !e.team);
+    const quicker = before.length > 0 && isFinite(sec) && before.every((e) => sec < timeSeconds(e.time) - 0.005);
+    return quicker ? { ...rest, best: true as const } : rest;
+  });
 }
 
 /** The history once fights have gone: trimmed, their times stay without their ids; taken down, their times go. */
@@ -672,7 +692,7 @@ export function bestOf(list: Fight[]): Map<string, string[]> {
     for (const k of f.times ?? []) {
       const sec = timeSeconds(k.time);
       if (!isFinite(sec)) continue;
-      const key = bossKey(k.boss || f.label || f.foe || "a fight"), g = groupOf(key, k.team), q = quickest.get(g);
+      const key = bossKey(k.boss || f.label || f.foe || "a fight"), g = groupOf(key, k.team, k.by), q = quickest.get(g);
       if (!q || sec < q.sec - 0.005 || (Math.abs(sec - q.sec) <= 0.005 && f.at < q.at)) quickest.set(g, { id: f.id, key, sec, at: f.at });
     }
   }

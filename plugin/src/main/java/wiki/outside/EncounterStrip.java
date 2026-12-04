@@ -495,6 +495,9 @@ final class EncounterStrip
 		private final Set<Object> deadIds = new LinkedHashSet<>();
 		// (update 10: the kill times its chat lines give)
 		private final EncounterTimes times = new EncounterTimes();
+		// (update 10, the kill-time fallback: each NPC's first hit and death, by id, for a kill the game gives no time for)
+		private final Map<Object, Double> firstHit = new LinkedHashMap<>();
+		private final Map<Object, Double> diedAt = new LinkedHashMap<>();
 
 		void line(String line)
 		{
@@ -569,7 +572,11 @@ final class EncounterStrip
 						s.hits.add(hit);
 					}
 				}
-				else if ("npc".equals(k) && Js.toNumber(amount) > 0)
+				else if ("npc".equals(k))
+				{
+					firstHit.putIfAbsent(key(Js.get(who, "id")), Js.toInt32(Js.get(o, "t")));
+				}
+				if ("npc".equals(k) && Js.toNumber(amount) > 0)
 				{
 					s.dealt = s.dealt + Js.toNumber(amount);
 					Object id = key(Js.get(who, "id"));
@@ -581,6 +588,7 @@ final class EncounterStrip
 				&& "npc".equals(Js.get(who, "k")))
 			{
 				deadIds.add(key(Js.get(who, "id")));
+				diedAt.putIfAbsent(key(Js.get(who, "id")), Js.toInt32(Js.get(o, "t")));
 			}
 			// (update 10: a kill's time and personal best, from the game's own line)
 			if ("chat".equals(e) && Js.get(o, "text") instanceof String)
@@ -637,7 +645,6 @@ final class EncounterStrip
 				byName.put(n, (was == null || was == 0 || was.isNaN() ? 0 : was) + en.getValue());
 				idsByName.computeIfAbsent(n, x -> new ArrayList<>()).add(en.getKey());
 			}
-			s.times = times.forUpload();
 			String named = foes(byName);
 			s.foe = !named.isEmpty() ? named : Js.truthy(s.label) ? s.label : "a fight";
 			// hub:cut logcmd
@@ -646,9 +653,40 @@ final class EncounterStrip
 				s.kc = lastCount;
 			}
 			// hub:end logcmd
-			for (Object n : foeList(byName))
+			List<Object> foeNames = foeList(byName);
+			for (Object n : foeNames)
 			{
 				s.killed |= !Collections.disjoint(idsByName.get(n), deadIds);
+			}
+			s.times = times.forUpload();
+			// (update 10, the kill-time fallback: a lone boss killed, the game's chat giving no time and no chapters, as the
+			// Giant Mole, the King Black Dragon or a God Wars general: its time from the first hit on it to its death,
+			// marked as Outside's own, which the relay keeps apart from the game's and never mixes into its bests)
+			if (s.times == null && !times.anyChapter() && foeNames.size() == 1 && s.killed && !s.diedIn())
+			{
+				double from = Double.NaN, to = Double.NaN;
+				for (Object id : idsByName.get(foeNames.get(0)))
+				{
+					Double h = firstHit.get(id), d = diedAt.get(id);
+					if (h != null && !(h >= from))
+					{
+						from = h;
+					}
+					if (d != null && !(d <= to))
+					{
+						to = d;
+					}
+				}
+				String time = to > from ? EncounterTimes.ofTicks((int) (to - from)) : null;
+				if (time != null)
+				{
+					Map<String, Object> k = new LinkedHashMap<>();
+					k.put("boss", Js.toStr(foeNames.get(0)));
+					k.put("time", time);
+					k.put("t", to);
+					k.put("by", "outside");
+					s.times = new ArrayList<>(Collections.singletonList(k));
+				}
 			}
 			return s;
 		}

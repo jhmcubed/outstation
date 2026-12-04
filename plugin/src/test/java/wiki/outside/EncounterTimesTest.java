@@ -88,4 +88,31 @@ public class EncounterTimesTest
 		// (none read: no times in it)
 		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(EncounterStripTest.IN), false).contains("times"));
 	}
+
+	static final String MOLE = "{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"Giant Mole\",\"startedMs\":1795196500541}\n"
+		+ "{\"t\":0,\"c\":1,\"e\":\"npcdef\",\"def\":{\"id\":5779,\"name\":\"Giant Mole\"}}\n"
+		+ "{\"t\":10,\"c\":2,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"id\":5779},\"amount\":0}\n"
+		+ "{\"t\":50,\"c\":3,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"id\":5779},\"amount\":200}\n"
+		+ "{\"t\":93,\"c\":4,\"e\":\"npc_gone\",\"who\":{\"k\":\"npc\",\"id\":5779},\"dead\":true}\n"
+		+ "{\"t\":94,\"c\":5,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"Your Giant Mole kill count is: 41.\"}\n";
+
+	/** The kill-time fallback (update 10): a lone boss killed with no time line from the game, timed from its first hit
+	 *  to its death and marked as Outside's own; never when the game gave one, a chapter came, or the player died. */
+	@Test
+	public void timedByOutside()
+	{
+		assertEquals("0:49.80", EncounterTimes.ofTicks(83));
+		assertEquals("1:00:00.00", EncounterTimes.ofTicks(6000));
+		assertTrue(EncounterTimes.TIME.matcher(EncounterTimes.ofTicks(83)).matches());
+		assertNull(EncounterTimes.ofTicks(0));
+		String meta = EncounterStrip.meta(EncounterStrip.summary(MOLE), null);
+		assertTrue(meta, meta.contains(",\"times\":[{\"boss\":\"Giant Mole\",\"time\":\"0:49.80\",\"t\":93,\"by\":\"outside\"}]"));
+		// (the game's own time wins)
+		String game = EncounterStrip.meta(EncounterStrip.summary(MOLE + "{\"t\":94,\"c\":5,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"Fight duration: 0:50.40 (new personal best)\"}\n"), null);
+		assertTrue(game, game.contains("\"time\":\"0:50.40\"") && !game.contains("outside"));
+		// (the player died: no time)
+		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(MOLE + "{\"t\":95,\"c\":6,\"e\":\"death\",\"who\":{\"k\":\"me\"}}\n"), null).contains("times"));
+		// (a wave's line: never timed by Outside)
+		assertTrue(!EncounterStrip.meta(EncounterStrip.summary(MOLE + "{\"t\":1,\"c\":6,\"e\":\"chat\",\"type\":\"GAMEMESSAGE\",\"text\":\"Wave: 2\"}\n"), null).contains("times"));
+	}
 }

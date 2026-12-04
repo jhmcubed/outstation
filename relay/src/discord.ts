@@ -100,7 +100,7 @@ export function discordMessage(name: string, channel: string, f: Fight, reason: 
   const link = "https://outside.wiki/" + encodeURIComponent(channel) + "/fight/" + f.id;
   let line: string;
   if (reason === "test") line = `✼ **${who}**'s fights will be posted here, from outside.wiki`;
-  else if (reason === "best") line = `✼ **${who}** · ${foe} · new personal best, ${fightLength(f)}`;
+  else if (reason === "best") line = `✼ **${who}** · ${foe} · new personal best, ${fightLength(f)}${f.times?.find((x) => x.best)?.by === "outside" ? " (timed by Outside)" : ""}`;
   else if (reason === "slots") line = `✼ **${who}** · ${foe} · new collection log slot${f.slots!.length > 1 ? "s" : ""}: ${f.slots!.map(clean).join(", ")}`;
   else if (reason === "kept") line = `✼ **${who}** kept ${foe} (${fightLength(f)}) for good`;
   else line = `✼ **${who}** · ${foe} · ${f.died ? "fell after " : ""}${fightLength(f)}`;

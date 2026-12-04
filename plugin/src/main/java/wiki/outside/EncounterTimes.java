@@ -70,6 +70,8 @@ final class EncounterTimes
 	}
 
 	private final List<Kill> kills = new ArrayList<>();
+	/** whether a chapter's line came (a raid's room, a wave): such a recording is never timed by Outside */
+	private boolean chapter;
 	/** the last kill count line's boss and tick */
 	private String kcBoss;
 	private int kcT;
@@ -140,6 +142,7 @@ final class EncounterTimes
 		if (STARTED.matcher(line).find() || CHALLENGE.matcher(line).find() || WAVE_DONE.matcher(line).find()
 			|| FLOOR.matcher(line).find() || WAVE_TIMED.matcher(line).find() || WAVE_START.matcher(line).find())
 		{
+			chapter = true;
 			return;
 		}
 		String time = null, pb = null, team = null;
@@ -179,6 +182,26 @@ final class EncounterTimes
 		}
 		boolean best = isNew || pb != null && Math.abs(seconds(pb) - sec) < 0.005;
 		kills.add(new Kill(boss, time, isNew ? time : pb, best, t, team));
+	}
+
+	/** Whether a chapter's line came (a raid's room, a wave, a challenge). */
+	boolean anyChapter()
+	{
+		return chapter;
+	}
+
+	/** A length in game ticks as the game writes a precise time: "0:49.80", "1:02:03.00" (a tick is 0.6 s); null for
+	 *  none or one past the relay's 999 hours. */
+	static String ofTicks(int ticks)
+	{
+		if (ticks <= 0 || ticks > 5_000_000)
+		{
+			return null;
+		}
+		long cs = ticks * 60L;
+		long h = cs / 360_000, m = cs / 6000 % 60, sec = cs / 100 % 60, frac = cs % 100;
+		String tail = String.format(java.util.Locale.ROOT, "%02d.%02d", sec, frac);
+		return h > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d:%s", h, m, tail) : String.format(java.util.Locale.ROOT, "%d:%s", m, tail);
 	}
 
 	/** Every kill's time read so far, in order. */

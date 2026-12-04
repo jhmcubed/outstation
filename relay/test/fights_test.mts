@@ -4,7 +4,7 @@
 //   node test/fights_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { gzipSync } from "node:zlib";
-import { BEST_SHOW_GONE, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, tripsTold, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
+import { BEST_SHOW_GONE, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, outsideBests, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, tripsTold, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
 
 let passed = 0;
 const tests: [string, () => Promise<void> | void][] = [];
@@ -638,6 +638,23 @@ test("trips put together by the keeper: each group a trip by time; refused with 
   strictEqual(no(null), 400); strictEqual(no({ trips: [] }), 400); strictEqual(no({ trips: [["a"]] }), 400);
   strictEqual(no({ trips: [["a", "zz"]] }), 404); strictEqual(no({ trips: [["a", "b"], ["b", "c"]] }), 400);
   strictEqual(no({ trips: [["a", "d"]] }), 400); strictEqual(no({ trips: [["a", "e"]] }), 409);
+});
+
+test("timed by Outside (update 10): kept as Outside's, its own bests against its own, never the game's", () => {
+  // (the sender's best is never taken for one timed by Outside)
+  deepStrictEqual(readTimes([{ boss: "Giant Mole", time: "0:49.80", t: 93, by: "outside", best: true }]), [{ boss: "Giant Mole", time: "0:49.80", t: 93, by: "outside" }]);
+  deepStrictEqual(readTimes([{ time: "1:12", by: "someone" }]), [{ boss: null, time: "1:12", t: 0 }]);
+  const mole = (id: string, time: string, by?: "outside") => ({ ...fight(id, 1000), foe: "Giant Mole", times: [{ boss: "Giant Mole", time, t: 9, ...(by ? { by } : {}) }] }) as Fight;
+  // (the first timed: no record to beat, so no best)
+  deepStrictEqual(outsideBests([], mole("a", "0:50.40", "outside")), [{ boss: "Giant Mole", time: "0:50.40", t: 9, by: "outside" }]);
+  const history = historyOf(mole("a", "0:50.40", "outside")).concat(historyOf(mole("g", "0:30.00")));
+  strictEqual(history[0].by, "outside");
+  // (quicker than the Outside time before: a best; the game's quicker time never counts against it)
+  deepStrictEqual(outsideBests(history, mole("b", "0:45.00", "outside"))![0].best, true);
+  strictEqual(outsideBests(history, mole("c", "0:55.00", "outside"))![0].best, undefined);
+  // (each boss's best kept apart: the game's 0:30 holds the game's, Outside's 0:45 its own)
+  const best = bestIds([mole("g", "0:30.00"), mole("b", "0:45.00", "outside"), mole("c", "0:55.00", "outside")]);
+  deepStrictEqual([...best].sort(), ["b", "g"]);
 });
 
 for (const [name, f] of tests) {
