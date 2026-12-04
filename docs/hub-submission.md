@@ -707,7 +707,10 @@ after the tab's, and (Jace, the same day) "yes include the bolt pouch too" and "
   the pull request's text names it. The relay and the page take Nex's already (shipped 12/04/2026); the Hueycoatl's, the
   Nightmare's and the pets' third number wait for the next ship (outstation 7c8389c and 9cdab6b, the relay; ghillie's
   outside.js, the page). In update 9 since 12/04/2026 (Jace: "why dont wee put it in update 9? is update
-  9 already too big?", then "yes put it in update 9"): `contribution` in SUBMITTED (outstation 6c32c52).
+  9 already too big?", then "yes put it in update 9"): `contribution` in SUBMITTED (outstation 6c32c52). No overlay
+  (12/04/2026, Jace, of the Nex Droprate Calculator's sidebar: "maybe we shouldnt include the overlay in ours and just
+  use the kill info for tracking dryness"): that sidebar already shows each kill's contribution; the Hueycoatl's and the
+  Nightmare's live share could come later if he does them.
 
 The relay for the first four is live: 770cb656 (12/03/2026: the fights' `slots` and `kc`, `GET /log/<channel>`'s `got` and
 `?replay=`, the old best-with-kept switch answering 410), then the other session's deploys on top of it the same day,
