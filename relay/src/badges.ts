@@ -68,7 +68,7 @@ export const DIARY_AREAS_ALL = 12;
  *  worked out again once (retireUnits). Kept beside the record as "badges-v". */
 export const BADGES_V = 2;
 
-export interface DryItem { id: number; name: string; from: string[]; kills: number; got?: true }
+export interface DryItem { id: number; name: string; from: string[]; kills: number; got?: true; share?: number }
 export interface Kept { n: number; at: number; items?: DryItem[]; years?: number[] }
 export type BadgeRecord = Partial<Record<BadgeId, Kept>>;
 export type Facts = Partial<Record<BadgeId, number | { n: number; items: DryItem[] }>>;
@@ -266,6 +266,29 @@ export function killsFor(counts: unknown, metric: string): [number, string] | nu
   return null;
 }
 
+/** (12/04/2026, Jace, of mass Nex: "the actual drop rate is much different in mass than it is if you doing small team nex")
+ *  A boss whose uniques are split by contribution (Nex: "1/43 divided by contribution", Jagex, on the OSRS Wiki) counts
+ *  each kill as its share: the plugin's `counts.shares` {boss: [kills measured, their shares added up]} (NexShare,
+ *  "Nex contribution"). The kills it didn't measure (before the switch, or another computer) count at the measured
+ *  kills' average share; with none measured, each kill whole, as before. The kills as counted, and the average share
+ *  (null when none was measured). */
+export function sharedKills(counts: unknown, name: string, kills: number): [number, number | null] {
+  const sh = isObj(counts) && isObj(counts.shares) ? counts.shares[name] : undefined;
+  if (!Array.isArray(sh) || !(typeof sh[0] === "number" && sh[0] > 0) || !(typeof sh[1] === "number" && sh[1] >= 0)) return [kills, null];
+  const m = sh[0], sum = Math.min(sh[1], m), avg = sum / m;
+  return [sum + Math.max(0, kills - m) * avg, avg];
+}
+
+/** A driest kept from a boss's kills counted whole, before its shares came (sharedKills): taken away to be worked out
+ *  again from the shares, once (its items then carry `share`). A one-off correction of the rule, not a badge lowered
+ *  by play: true if it was. */
+export function retireUnshared(rec: BadgeRecord, counts: unknown): boolean {
+  const sh = isObj(counts) && isObj(counts.shares) ? counts.shares : null;
+  if (!sh || !rec.dry?.items?.some((i) => i.share === undefined && i.from.some((f) => Array.isArray(sh[f])))) return false;
+  delete rec.dry;
+  return true;
+}
+
 /** The driest the player is now for an item of their log they haven't had (above), with the items at it; null when the
  *  log isn't one read whole, or nothing's been killed that drops a missing item. */
 export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Record<string, number>>): { n: number; items: DryItem[] } | null {
@@ -274,7 +297,7 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
   if (!ps.length) return null;
   const had = hadSet(c), inLog = new Set<number>();
   for (const p of ps) for (const id of p.items) inLog.add(id);
-  const lam = new Map<number, { x: number; from: string[]; kills: number }>();
+  const lam = new Map<number, { x: number; from: string[]; kills: number; share?: number }>();
   for (const [metric, items] of Object.entries(rates)) {
     if (CLUE_METRIC.test(metric)) continue; // (bosses only)
     let k: [number, string] | null | undefined;
@@ -283,8 +306,10 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
       if (!(p > 0 && p < 0.5) || had.has(id) || !inLog.has(id)) continue;
       if (k === undefined) k = killsFor(counts, metric);
       if (!k) break;
-      const e = lam.get(id) || { x: 0, from: [], kills: 0 };
-      e.x += k[0] * p;
+      const e: { x: number; from: string[]; kills: number; share?: number } = lam.get(id) || { x: 0, from: [], kills: 0 };
+      const [counted, avg] = sharedKills(counts, k[1], k[0]);
+      e.x += counted * p;
+      if (avg !== null) e.share = Math.round(avg * 10000) / 10000;
       if (!e.from.includes(k[1])) { e.from.push(k[1]); e.kills += k[0]; }
       lam.set(id, e);
     }
@@ -294,7 +319,7 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
   if (!(top > 0)) return null;
   const names = isObj(c.names) ? c.names : {};
   const items = [...lam.entries()].filter(([, e]) => tenth(e.x) === top).sort((a, b) => b[1].x - a[1].x || a[0] - b[0]).slice(0, DRY_ITEMS)
-    .map(([id, e]) => ({ id, name: typeof names[id] === "string" ? (names[id] as string) : "item " + id, from: e.from, kills: e.kills }));
+    .map(([id, e]) => ({ id, name: typeof names[id] === "string" ? (names[id] as string) : "item " + id, from: e.from, kills: e.kills, ...(e.share !== undefined ? { share: e.share } : {}) }));
   return { n: top, items };
 }
 

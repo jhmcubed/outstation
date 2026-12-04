@@ -160,6 +160,23 @@ public interface OutsideConfig extends Config
 		return true;
 	}
 
+	// hub:cut nexshare
+	// (12/04/2026, Jace: mass Nex's uniques split by the damage each player did; NexShare. Position 3 with the slayer
+	// task and the music tracks: "Nex contribution" sorts between them)
+	@ConfigItem(
+		keyName = "nexShare",
+		name = "Nex contribution",
+		description = "Your share of each Nex kill's damage (and whether you were its MVP), so your page counts how dry you are"
+			+ " for Nex's uniques by your share of each kill's chance, as the game splits it, not as if you'd killed her alone",
+		position = 3,
+		section = shownSection
+	)
+	default boolean nexShare()
+	{
+		return true;
+	}
+	// hub:end nexshare
+
 	@ConfigItem(
 		keyName = "presence",
 		name = "What I'm doing",

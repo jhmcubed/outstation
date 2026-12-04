@@ -1134,6 +1134,12 @@ public class OutsidePlugin extends Plugin
 	private final List<String> clogNew = new ArrayList<>();
 	/** kill counts and clue counts as the chat says them, kept per account (Counts; 11/16/2026) */
 	private final Counts counts = new Counts();
+	// hub:cut nexshare
+	/** each Nex kill's share of the damage, for the page's dryness (NexShare; 12/04/2026) */
+	private final NexShare nexShare = new NexShare();
+	/** Nex's chamber, the Ancient Prison's (Presence's Nex) */
+	private static final int NEX_REGION = 11601;
+	// hub:end nexshare
 
 	/** The item a chat line says was added to the collection log, or null. */
 	static String clogAdded(String line)
@@ -1757,6 +1763,13 @@ public class OutsidePlugin extends Plugin
 			}
 			// (kill counts and clue counts, as the chat last said each; kept on this RuneLite's profile)
 			JsonObject c = counts.json();
+			// hub:cut nexshare
+			// (the Nex contribution switch off: the shares kept here, not sent)
+			if (c != null && !config.nexShare())
+			{
+				c.remove("shares");
+			}
+			// hub:end nexshare
 			if (c != null)
 			{
 				m.put("counts", c);
@@ -2097,7 +2110,29 @@ public class OutsidePlugin extends Plugin
 					clogNew.add(added);
 				}
 			}
-			if (counts.take(Text.removeTags(e.getMessage())))
+			// hub:cut nexshare
+			boolean countsChanged = counts.take(Text.removeTags(e.getMessage()));
+			// (a Nex kill closed, its share counted; or the MVP's line, its bonus added to the kill just closed)
+			if (config.nexShare())
+			{
+				String t = Text.removeTags(e.getMessage());
+				double v = nexShare.line(t, System.currentTimeMillis());
+				if (v >= 0)
+				{
+					if (NexShare.closedKill(t))
+					{
+						counts.shareKill("Nex", v);
+					}
+					else
+					{
+						counts.shareMore("Nex", v);
+					}
+					countsChanged = true;
+				}
+			}
+			if (countsChanged)
+			// hub:end nexshare
+			// hub:only if (counts.take(Text.removeTags(e.getMessage())))
 			{
 				configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "counts", gson.toJson(counts.json()));
 			}
@@ -5545,10 +5580,45 @@ public class OutsidePlugin extends Plugin
 	}
 	// hub:end reports
 
-	// hub:cut globe,year
-	/** A hit in their own fight: theirs on an NPC, or one on them (the activity's fighting, and which boss). */
+	// hub:cut nexshare
+	/** A hit on an NPC in Nex's chamber, anyone's: the kill's whole, and the player's own share of it (NexShare). */
+	private void nexHit(HitsplatApplied e)
+	{
+		if (!config.nexShare() || !(e.getActor() instanceof NPC))
+		{
+			return;
+		}
+		Player me = client.getLocalPlayer();
+		if (me == null || me.getWorldLocation() == null || me.getWorldLocation().getRegionID() != NEX_REGION)
+		{
+			return;
+		}
+		// (a heal isn't damage: Nex's blood siphon heals her)
+		if (e.getHitsplat().getHitsplatType() == net.runelite.api.HitsplatID.HEAL)
+		{
+			return;
+		}
+		nexShare.hit(e.getHitsplat().getAmount(), e.getHitsplat().isMine(), System.currentTimeMillis());
+	}
+	// hub:end nexshare
+
+	// hub:cut globe,year,nexshare
+	/** A hitsplat: Nex's chamber's for the kill's share (nexHit), and their own fight's for the activity (activityHit). */
 	@Subscribe
 	public void onHitsplatApplied(HitsplatApplied e)
+	{
+		// hub:cut nexshare
+		nexHit(e);
+		// hub:end nexshare
+		// hub:cut globe,year
+		activityHit(e);
+		// hub:end globe,year
+	}
+	// hub:end globe,year,nexshare
+
+	// hub:cut globe,year
+	/** A hit in their own fight: theirs on an NPC, or one on them (the activity's fighting, and which boss). */
+	private void activityHit(HitsplatApplied e)
 	{
 		if (!config.activity() && !config.year())
 		{

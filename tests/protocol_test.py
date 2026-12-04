@@ -3182,6 +3182,19 @@ class Activity(Base):
         r = await self.row()
         return False if r is None else r["activity"]
 
+    async def dropped(self):
+        """The row's activity once it's dropped: asked again for up to 10 seconds more, since the Worker's channel
+        tells the Directory in its own time, past the 2 seconds row() waits on a slow runner (12/04/2026: CI read
+        Mining still, after "paused")."""
+        a = await self.activity()
+        for _ in range(20):
+            if a is None:
+                break
+            await self.pause(0.5)
+            r = {c["channel"]: c for c in http("GET", "/channels")[1]["channels"]}.get(self.ch)
+            a = False if r is None else r["activity"]
+        return a
+
     async def live_and_doing(self, activity=None):
         tx = await self.tx()
         await next_of(tx, "relay")
@@ -3205,7 +3218,7 @@ class Activity(Base):
         self.assertEqual(await self.activity(), self.MINING)                  # (off air, the plugin still there)
         g.close()
         await self.pause(2)
-        self.assertIsNone(await self.activity())                              # (the plugin gone: dropped)
+        self.assertIsNone(await self.dropped())                              # (the plugin gone: dropped)
 
     async def test_each_shape_it_takes(self):
         for a in ({"kind": "boss", "boss": "Vorkath"}, {"kind": "fighting"}, {"kind": "idle"},
@@ -3223,7 +3236,7 @@ class Activity(Base):
         await self.live_and_doing()
         self.assertEqual(await self.activity(), self.MINING)
         await asyncio.sleep(WHERE_FRESH_S + 0.5)
-        self.assertIsNone(await self.activity())
+        self.assertIsNone(await self.dropped())
 
     async def test_a_bad_one_is_ignored_and_the_rest_of_its_message_still_lands(self):
         tx = await self.tx()
@@ -3245,7 +3258,7 @@ class Activity(Base):
             await self.say(g, {"world": 300 + i, "activity": a})
             got = await next_of(v, "game")
             self.assertEqual((sorted(got), got["world"]), (["at", "world"], 300 + i), a)
-        self.assertIsNone(await self.activity())
+        self.assertIsNone(await self.dropped())
         await asyncio.sleep(1.0)
         await self.say(g, {"activity": {"kind": "idle"}})          # (a bad one never counted: this one's taken)
         self.assertEqual(await self.activity(), {"kind": "idle"})
@@ -3256,19 +3269,19 @@ class Activity(Base):
         await self.say(g, {"activity": {"kind": "fighting"}})      # (too soon: ignored)
         self.assertEqual(await self.activity(), self.MINING)
         await self.say(g, {"activity": None})
-        self.assertIsNone(await self.activity())
+        self.assertIsNone(await self.dropped())
 
     async def test_logging_out_holding_or_the_plugin_going_drops_it(self):
         tx, g = await self.live_and_doing()
         self.assertEqual(await self.activity(), self.MINING)
         await self.say(g, {"off": True})
-        self.assertIsNone(await self.activity())
+        self.assertIsNone(await self.dropped())
         self.ch = "t" + secrets.token_hex(5)
         self.key = admin("POST", "/admin/channels/" + self.ch)[1]["key"]
         tx, g = await self.live_and_doing()
         self.assertEqual(await self.activity(), self.MINING)
         await self.say(g, {"paused": "wilderness"})
-        self.assertIsNone(await self.activity())
+        self.assertIsNone(await self.dropped())
         self.ch = "t" + secrets.token_hex(5)
         self.key = admin("POST", "/admin/channels/" + self.ch)[1]["key"]
         tx, g = await self.live_and_doing()
@@ -3277,7 +3290,7 @@ class Activity(Base):
         v = await self.watch()
         while (await next_of(v, "relay"))["game"]:
             pass
-        self.assertIsNone(await self.activity())
+        self.assertIsNone(await self.dropped())
 
     async def test_a_coded_outstation_never_shows_it(self):
         tx = await self.tx(code="moss")
@@ -3293,7 +3306,7 @@ class Activity(Base):
         status, got = admin("POST", "/admin/channels/" + self.ch)
         tx = await self.tx(key=got["key"])
         await next_of(tx, "relay")
-        self.assertIsNone(await self.activity())
+        self.assertIsNone(await self.dropped())
 
     async def test_never_to_viewers_lookers_desks_the_read_or_the_arrays_events(self):
         v, look, d = await self.watch(), await self.connect("watch", "look=1"), await self.desk()

@@ -30,6 +30,37 @@ final class Counts
 
 	private final Map<String, Integer> kills = new TreeMap<>();
 	private final Map<String, Integer> clues = new TreeMap<>();
+	// hub:cut nexshare
+	/** (12/04/2026, NexShare) a boss's kills whose share of the damage was measured, and those shares added up: what the
+	 *  page counts a kill's chance from where the chance is split by contribution (Nex) */
+	private final Map<String, double[]> shares = new TreeMap<>();
+
+	/** A kill's share measured (0 to 1): one more kill counted, its share added. */
+	synchronized void shareKill(String boss, double share)
+	{
+		if (!(share >= 0 && share <= 1) || (!shares.containsKey(boss) && shares.size() >= MOST))
+		{
+			return;
+		}
+		double[] a = shares.computeIfAbsent(boss, b -> new double[2]);
+		if (a[0] >= TOP)
+		{
+			return;
+		}
+		a[0] += 1;
+		a[1] += share;
+	}
+
+	/** A bonus added to the last kill's share (the MVP's), never past the kills counted. */
+	synchronized void shareMore(String boss, double more)
+	{
+		double[] a = shares.get(boss);
+		if (a != null && more > 0)
+		{
+			a[1] = Math.min(a[0], a[1] + more);
+		}
+	}
+	// hub:end nexshare
 
 	/** A game message read: true when it changed a count. */
 	synchronized boolean take(String line)
@@ -91,15 +122,36 @@ final class Counts
 	/** {"kills": {boss: n}, "clues": {tier: n}}, or null with none. */
 	synchronized JsonObject json()
 	{
-		if (kills.isEmpty() && clues.isEmpty())
+		// hub:cut nexshare
+		if (kills.isEmpty() && clues.isEmpty() && shares.isEmpty())
 		{
 			return null;
 		}
+		// hub:end nexshare
+		// hub:only if (kills.isEmpty() && clues.isEmpty())
+		// hub:only {
+		// hub:only 	return null;
+		// hub:only }
 		JsonObject o = new JsonObject(), k = new JsonObject(), c = new JsonObject();
 		kills.forEach(k::addProperty);
 		clues.forEach(c::addProperty);
 		o.add("kills", k);
 		o.add("clues", c);
+		// hub:cut nexshare
+		// ({"Nex": [kills measured, their shares added up]}, the sum to four places)
+		if (!shares.isEmpty())
+		{
+			JsonObject sh = new JsonObject();
+			shares.forEach((b, a) ->
+			{
+				com.google.gson.JsonArray x = new com.google.gson.JsonArray();
+				x.add((int) a[0]);
+				x.add(Math.round(a[1] * 10000) / 10000.0);
+				sh.add(b, x);
+			});
+			o.add("shares", sh);
+		}
+		// hub:end nexshare
 		return o;
 	}
 
@@ -108,10 +160,35 @@ final class Counts
 	{
 		kills.clear();
 		clues.clear();
+		// hub:cut nexshare
+		shares.clear();
+		// hub:end nexshare
 		if (o == null)
 		{
 			return;
 		}
+		// hub:cut nexshare
+		if (o.has("shares") && o.get("shares").isJsonObject())
+		{
+			for (Map.Entry<String, JsonElement> e : o.getAsJsonObject("shares").entrySet())
+			{
+				try
+				{
+					com.google.gson.JsonArray a = e.getValue().getAsJsonArray();
+					int m = a.get(0).getAsInt();
+					double sum = a.get(1).getAsDouble();
+					if (m > 0 && m <= TOP && sum >= 0 && sum <= m && shares.size() < MOST)
+					{
+						shares.put(e.getKey(), new double[]{m, sum});
+					}
+				}
+				catch (RuntimeException ignored)
+				{
+					// (not its shape: left out)
+				}
+			}
+		}
+		// hub:end nexshare
 		for (String part : new String[]{"kills", "clues"})
 		{
 			if (!o.has(part) || !o.get(part).isJsonObject())
