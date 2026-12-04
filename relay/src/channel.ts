@@ -42,7 +42,7 @@ import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HO
 import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer, replayAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
 import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
-import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, skillFacts, yearPosted } from "./badges";
+import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
 
 export interface Env {
@@ -3331,9 +3331,11 @@ export class Channel extends DurableObject<Env> {
       const [rec] = await this.badgesRecord();
       const k = this.game.kept;
       const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music, worn: k.worn, inv: k.inv }) };
+      // (a driest kept from kills counted whole, now that their shares have come: worked out again, once; sharedKills)
+      const unshared = retireUnshared(rec, k.counts);
       const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
       if (dry) facts.dry = dry;
-      if (raise(rec, facts, Date.now())) await this.badgesSave();
+      if (raise(rec, facts, Date.now()) || unshared) await this.badgesSave();
     } catch { /* (never in a post's way) */ }
   }
 

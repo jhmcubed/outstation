@@ -203,7 +203,15 @@ export function gameFields(g: unknown): Fields {
       const n = whole(v, COUNT_TOP);
       if (CLUE_TIERS.includes(k) && n !== undefined) clues[k] = n;
     }
-    out.counts = { kills, clues };
+    // (12/04/2026: a boss's kills whose share of the damage was measured and those shares added up, {boss: [m, sum]},
+    // the sum no more than m; badges.ts's sharedKills; the plugin's "Nex contribution")
+    let shares: Record<string, [number, number]> | undefined;
+    if (isObj(g.counts.shares)) for (const [k, v] of Object.entries(g.counts.shares).slice(0, COUNTS_MOST)) {
+      const boss = oneLine(k, 60), m = Array.isArray(v) ? whole(v[0], COUNT_TOP) : undefined;
+      const sum = Array.isArray(v) && typeof v[1] === "number" && Number.isFinite(v[1]) ? v[1] : -1;
+      if (boss && m && sum >= 0 && sum <= m && !wildernessBoss(boss)) (shares ??= {})[boss] = [m, Math.round(sum * 10000) / 10000];
+    }
+    out.counts = shares ? { kills, clues, shares } : { kills, clues };
   }
   // (update 7, 11/22/2026: the personal bests RuneLite keeps, {its key: seconds}: the boss's name lower-cased, a raid's by
   // team size ("chambers of xeric 3 players"); each a number of seconds over 0 and under a day, to the hundredth; never a

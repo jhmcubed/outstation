@@ -653,6 +653,20 @@ Inferno, the Colosseum, corp, kbd). The fork's `outside-update-8` (jhmcubed/plug
 follows 650693e but update 9's. Its revision log entry is outside.wiki's revision 71 (jhmcubed/outside-wiki#197).
 outside-plugin's main, the repository's front page, is still at 14721a5 (update 7's README); 650693e is ahead of it.
 
+## For update 10: Nex contribution (12/04/2026; the `nexshare` part, not submitted)
+
+Jace (12/04/2026): "i'm only doing mass nex and the actual drop rate is much different in mass than it is if you doing
+small team nex ... is there any possible way for us to calculate many nex kills together based on the contribution",
+then "don't hide nex from dry contribution but let's try to make it as accurate as possible". The switch "Nex
+contribution" (on): in Nex's chamber (region 11601) every hitsplat on an NPC counts towards the kill's whole and the
+player's own towards theirs; the game's "Your Nex kill count is:" line closes the kill, and "You were the MVP for this
+fight" adds 10 points to its share (`NexShare`, as the Nex Droprate Calculator plugin, BSD 2-Clause, reads them). Kept
+with the kill counts as `counts.shares` (docs/protocol.md). Hub review: a new kind of data (each Nex kill's share), so
+the pull request's text names it. The relay and the page take it already; until the Hub has it, nothing changes on a
+Hub player's page. Built in the whole plugin: gradle test (250, NexShareTest's four), the cut leaves it out (`hub_cut.py
+--check` matches update 9's 5e1c015). Not yet tried in the game: the local world can stage Nex's chamber for the line
+order (the MVP line before or after the count line, both handled) and the hitsplats.
+
 ## Update 9: the Encounters tab organized, `!outside`, the bolt pouch and the music cape's count (12/03/2026; outside-plugin 5e1c015, not sent)
 
 Jace (12/03/2026): "i dont mind if update 9 is big, we should put everything that weve worked on so far into it". So

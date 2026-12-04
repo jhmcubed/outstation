@@ -3,7 +3,7 @@
 //
 //   node test/badges_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, skillFacts, yearPosted } from "../src/badges.ts";
+import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, sharedKills, skillFacts, yearPosted } from "../src/badges.ts";
 import { BADGE_LAYOUT_IDS, BADGES_HUNG, BADGES_SHOWN as LAYOUT_SHOWN, layoutShape } from "../src/keep.ts";
 
 const T = Date.UTC(2026, 11, 3, 15, 0, 0);
@@ -156,6 +156,25 @@ test("the driest: over every boss an item drops from, never one had, nor one off
   // (bosses only: a clue tier's kills never make one dry, 12/03/2026)
   strictEqual(dryFact({ kills: {}, clues: { elite: 50000 } }, CLOG, RATES), null);
   strictEqual(dryFact({ kills: { Nex: 1000 } }, { had: [[26348, 1]] }, RATES), null); // (slots alone: what isn't had is unknown)
+});
+
+test("Nex's kills counted by the share measured: the rest at its average, none measured each kill whole", () => {
+  // (12/04/2026: 1,000 kills, 100 measured at 6% in all: 6 + 900 × 0.06 = 60 kills' worth; the hilt 60/516 = 0.116)
+  const counts = { kills: { Nex: 1000 }, clues: {}, shares: { Nex: [100, 6] } };
+  deepStrictEqual(sharedKills(counts, "Nex", 1000), [60, 0.06]);
+  deepStrictEqual(sharedKills(counts, "Vorkath", 50), [50, null]);
+  deepStrictEqual(sharedKills({ kills: {}, shares: { Nex: [10, 20] } }, "Nex", 10), [10, 1]); // (never more than each kill whole)
+  deepStrictEqual(sharedKills({ shares: { Nex: [300, 18] } }, "Nex", 200), [18, 0.06]);     // (more measured than counted)
+  deepStrictEqual(dryFact(counts, CLOG, RATES), { n: 0.1, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 1000, share: 0.06 }] }); // (not 1.9: 60 kills' worth)
+  const many = dryFact({ kills: { Nex: 20000 }, clues: {}, shares: { Nex: [1000, 50] } }, CLOG, RATES)!;
+  deepStrictEqual(many, { n: 1.9, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 20000, share: 0.05 }] });
+  // (a driest kept from Nex's kills whole: worked out again once the shares come; not one already from them, nor without)
+  const rec: BadgeRecord = { dry: { n: 1.9, at: T, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 1000 }] } };
+  strictEqual(retireUnshared(rec, { kills: { Nex: 1000 } }), false);
+  ok(retireUnshared(rec, counts));
+  strictEqual(rec.dry, undefined);
+  const kept: BadgeRecord = { dry: { n: 1.9, at: T, items: many.items } };
+  strictEqual(retireUnshared(kept, counts), false);
 });
 
 test("the driest kept through a goal changed, a drop at last and fewer kills; a tie named beside it", () => {
