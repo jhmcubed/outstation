@@ -656,6 +656,23 @@ test("a glimpse (update 10): its kind kept, anything else left out", async () =>
   strictEqual(((await up({ glimpse: "dance" })) as { meta: Fight }).meta.glimpse, undefined);
 });
 
+test("update 11's glimpses: the new kinds kept, and marks each of a kind with its words, the rest left out", async () => {
+  const up = async (meta: Record<string, unknown>) => {
+    const form = new FormData();
+    form.set("meta", JSON.stringify({ foe: "elite clue 412", label: "elite clue 412", at: 1_800_000_000_000, ticks: 7, ...meta }));
+    const head = new TextEncoder().encode('{"t":0,"c":1,"e":"header","format":6,"label":"elite clue 412"}\n');
+    const { gzipSync } = await import("node:zlib");
+    form.set("fight", new File([gzipSync(head)], "fight.jsonl.gz"));
+    return (await readFight(new Request("https://x/", { method: "POST", body: form }))) as { meta: Fight };
+  };
+  const got = await up({ glimpse: "clue", marks: [{ kind: "drop", what: "3rd age amulet worth 9.1M" }, { kind: "slot", what: "3rd age amulet" },
+    { kind: "dance", what: "x" }, { kind: "kc", what: "" }, "nope"] });
+  strictEqual(got.meta.glimpse, "clue");
+  deepStrictEqual(got.meta.marks, [{ kind: "drop", what: "3rd age amulet worth 9.1M" }, { kind: "slot", what: "3rd age amulet" }]);
+  strictEqual((await up({})).meta.marks, undefined);
+  for (const k of ["drop", "purple", "kc", "quest", "diary", "xp", "death"]) strictEqual((await up({ glimpse: k })).meta.glimpse, k);
+});
+
 test("timed by Outside (update 10): kept as Outside's, its own bests against its own, never the game's", () => {
   // (the sender's best is never taken for one timed by Outside)
   deepStrictEqual(readTimes([{ boss: "Giant Mole", time: "0:49.80", t: 93, by: "outside", best: true }]), [{ boss: "Giant Mole", time: "0:49.80", t: 93, by: "outside" }]);

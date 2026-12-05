@@ -3013,13 +3013,107 @@ public class OutsidePlugin extends Plugin
 		// hub:cut reports
 		reportLoot(e);
 		// hub:end reports
+		// hub:cut encounters
+		// hub:cut glimpses
+		// hub:cut kinds
+		dropGlimpse(e.getItems());
+		// hub:end kinds
+		// hub:end glimpses
+		// hub:end encounters
 	}
 
 	@Subscribe
 	public void onLootReceived(net.runelite.client.plugins.loottracker.LootReceived e)
 	{
 		goalLoot(e.getItems());
+		// hub:cut encounters
+		// hub:cut glimpses
+		// hub:cut kinds
+		// (a clue, a chest, a crate, a pocket: the Loot Tracker's; its monsters' drops are NpcLootReceived's already)
+		if (e.getType() == net.runelite.http.api.loottracker.LootRecordType.EVENT
+			|| e.getType() == net.runelite.http.api.loottracker.LootRecordType.PICKPOCKET)
+		{
+			// (a raid's purple first: with a big drop too, the one recording carries both)
+			purpleGlimpse(e);
+			dropGlimpse(e.getItems());
+		}
+		// hub:end kinds
+		// hub:end glimpses
+		// hub:end encounters
 	}
+	// hub:cut encounters
+	// hub:cut glimpses
+	// hub:cut kinds
+
+	/** A purple in a raid's reward chest (the Loot Tracker's reading of it): a glimpse, or a mark on the raid. */
+	private void purpleGlimpse(net.runelite.client.plugins.loottracker.LootReceived e)
+	{
+		if (encounters == null || !config.glimpses() || !config.glimpsePurples() || e.getItems() == null)
+		{
+			return;
+		}
+		java.util.List<String> names = new java.util.ArrayList<>();
+		for (net.runelite.client.game.ItemStack it : e.getItems())
+		{
+			if (it != null)
+			{
+				names.add(itemManager.getItemComposition(itemManager.canonicalize(it.getId())).getName());
+			}
+		}
+		String purple = Encounters.purpleOf(e.getName(), names);
+		if (purple != null)
+		{
+			encounters.moment(Encounters.GLIMPSE_PURPLE, purple);
+		}
+	}
+
+	/** The game's own drops that come with no monster's death seen (Sailing's, some bosses'), as Dink reads them. */
+	@Subscribe
+	public void onServerNpcLoot(net.runelite.client.events.ServerNpcLoot e)
+	{
+		dropGlimpse(e.getItems());
+	}
+
+	/**
+	 * A drop (update 11, 12/05/2026): its most valuable item, a stack as one (Dink's Min Loot value, at the Grand
+	 * Exchange's prices), worth "Drops worth at least" or more, a glimpse (Encounters.glimpseDrop says whether one
+	 * starts: never in or just after an encounter).
+	 */
+	private void dropGlimpse(java.util.Collection<net.runelite.client.game.ItemStack> items)
+	{
+		int least = config.glimpseDrops();
+		if (encounters == null || least <= 0 || !config.glimpses() || items == null)
+		{
+			return;
+		}
+		java.util.Map<Integer, Integer> stacks = new java.util.LinkedHashMap<>();
+		for (net.runelite.client.game.ItemStack it : items)
+		{
+			if (it != null && it.getQuantity() > 0)
+			{
+				stacks.merge(itemManager.canonicalize(it.getId()), it.getQuantity(), Integer::sum);
+			}
+		}
+		int best = -1;
+		long worth = 0;
+		for (java.util.Map.Entry<Integer, Integer> st : stacks.entrySet())
+		{
+			long w = (long) itemManager.getItemPrice(st.getKey()) * st.getValue();
+			if (w > worth)
+			{
+				best = st.getKey();
+				worth = w;
+			}
+		}
+		if (best < 0 || worth < least)
+		{
+			return;
+		}
+		encounters.moment(Encounters.GLIMPSE_DROP, Encounters.dropLabel(itemManager.getItemComposition(best).getName(), stacks.get(best), worth));
+	}
+	// hub:end kinds
+	// hub:end glimpses
+	// hub:end encounters
 
 	/** A goal's got (once): when, and the counts then, kept with it and sent (in the Hub's version, with the next
 	 *  update). */
@@ -6298,15 +6392,61 @@ public class OutsidePlugin extends Plugin
 					case Encounters.GLIMPSE_PET:
 						return config.glimpsePets();
 					case Encounters.GLIMPSE_LEVEL:
+						// hub:cut kinds
+						if (level > 99)
+						{
+							return config.glimpseVirtual();
+						}
+						// hub:end kinds
 						return config.glimpseLevel() > 0 && level >= config.glimpseLevel();
 					case Encounters.GLIMPSE_SLOT:
 						return config.glimpseSlots();
 					case Encounters.GLIMPSE_TASK:
 						return config.glimpseTasks();
+					// hub:cut kinds
+					case Encounters.GLIMPSE_DROP:
+						return config.glimpseDrops() > 0;
+					case Encounters.GLIMPSE_PURPLE:
+						return config.glimpsePurples();
+					case Encounters.GLIMPSE_KC:
+						return config.glimpseKc() > 0 && (level == 1 || level % config.glimpseKc() == 0);
+					case Encounters.GLIMPSE_QUEST:
+						return config.glimpseQuests();
+					case Encounters.GLIMPSE_DIARY:
+						return config.glimpseDiaries();
+					case Encounters.GLIMPSE_XP:
+						return config.glimpseXp() > 0;
+					case Encounters.GLIMPSE_DEATH:
+						return config.glimpseDeaths();
+					// hub:end kinds
 					default:
 						return false;
 				}
 			}
+			// hub:cut kinds
+
+			@Override
+			public boolean glimpse(String kind, int level, String what)
+			{
+				if (Encounters.GLIMPSE_CLUE.equals(kind))
+				{
+					// (a clue: its tier from "Clues from" up, or any tier's hundredth)
+					if (!config.glimpses() || config.glimpseClues() == OutsideConfig.ClueTier.NONE)
+					{
+						return false;
+					}
+					int tier = Encounters.CLUE_TIERS.indexOf(what.replaceFirst(" clue \\d+$", ""));
+					return tier >= config.glimpseClues().ordinal() || level > 0 && level % 100 == 0;
+				}
+				return glimpse(kind, level);
+			}
+
+			@Override
+			public int xpEvery()
+			{
+				return config.glimpses() ? Math.max(0, config.glimpseXp()) : 0;
+			}
+			// hub:end kinds
 			// hub:end glimpses
 
 			@Override

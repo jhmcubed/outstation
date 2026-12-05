@@ -113,6 +113,23 @@ test("glimpses (update 10): their own tick, on to begin with, their own line; a 
   ok(String(discordMessage("Me", "me", mole, "best").content).includes("(timed by Outside)"));
 });
 
+test("update 11: one post a moment, naming every reason; an encounter marked goes with the glimpses' tick", () => {
+  const set = { ...DISCORD_NONE, url: "https://discord.com/api/webhooks/1/x", best: false, slots: false, kept: false };
+  const clue = fight({ glimpse: "clue", foe: "elite clue 412", marks: [{ kind: "drop", what: "3rd age amulet worth 9.1M" }, { kind: "slot", what: "3rd age amulet" }] });
+  strictEqual(discordReason(set, clue, "put"), "glimpse");
+  strictEqual(String(discordMessage("Me", "me", clue, "glimpse").content).split("\n")[0],
+    "✼ **Me** · elite clue 412 · a big drop: 3rd age amulet worth 9.1M · a new collection log slot: 3rd age amulet");
+  deepStrictEqual(cardWords("Me", "me", clue, "glimpse"), { what: "elite clue", line: "Me ✼ number 412" });
+  const raid = fight({ foe: "Chambers of Xeric", marks: [{ kind: "kc", what: "Chambers of Xeric kc 100" }, { kind: "purple", what: "Twisted bow" }] });
+  strictEqual(discordReason(set, raid, "put"), "glimpse");
+  strictEqual(discordReason({ ...set, glimpses: false }, raid, "put"), null);
+  ok(String(discordMessage("Me", "me", raid, "glimpse").content).includes("Chambers of Xeric · Chambers of Xeric kc 100 · a purple: Twisted bow"));
+  deepStrictEqual(cardWords("Me", "me", raid, "glimpse"), { what: "a purple", line: "Me ✼ Chambers of Xeric ✼ Twisted bow" });
+  deepStrictEqual(cardWords("Me", "me", fight({ glimpse: "kc", foe: "Vorkath kc 1200" }), "glimpse"), { what: "kc 1200", line: "Me ✼ Vorkath" });
+  deepStrictEqual(cardWords("Me", "me", fight({ glimpse: "xp", foe: "Fishing 50M xp" }), "glimpse"), { what: "50M xp", line: "Me ✼ Fishing" });
+  deepStrictEqual(cardWords("Me", "me", fight({ glimpse: "drop", foe: "Abyssal whip worth 1.4M" }), "glimpse"), { what: "a big drop", line: "Me ✼ Abyssal whip worth 1.4M" });
+});
+
 test("the picture's words: what happened, and who, against what, the time or the item", () => {
   const best = fight({ foe: "Nex", times: [{ boss: "Nex", time: "0:46.20", t: 9, best: true }] });
   deepStrictEqual(cardWords("sburb", "sburb", best, "best"), { what: "new personal best", line: "sburb ✼ Nex ✼ 0:46.20" });

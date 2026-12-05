@@ -71,6 +71,33 @@ final class MomentCard
 					return new String[]{"new collection log slot", line(name, foe)};
 				case "task":
 					return new String[]{"combat task", line(name, foe)};
+				// hub:cut kinds
+				case "drop":
+					return new String[]{"a big drop", line(name, foe)};
+				case "purple":
+					return new String[]{"a purple", line(name, foe)};
+				case "kc":
+				{
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) kc ([\\d,]+)$").matcher(foe);
+					return m.matches() ? new String[]{"kc " + m.group(2), line(name, m.group(1))} : new String[]{foe, name};
+				}
+				case "clue":
+				{
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) clue (\\d+)$").matcher(foe);
+					return m.matches() ? new String[]{m.group(1) + " clue", line(name, "number " + m.group(2))} : new String[]{"a clue", line(name, foe)};
+				}
+				case "quest":
+					return new String[]{"quest complete", line(name, foe)};
+				case "diary":
+					return new String[]{"diary complete", line(name, foe)};
+				case "xp":
+				{
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) (\\d+M xp)$").matcher(foe);
+					return m.matches() ? new String[]{m.group(2), line(name, m.group(1))} : new String[]{foe, name};
+				}
+				case "death":
+					return new String[]{"the subject fell", name};
+				// hub:end kinds
 				case "level":
 				{
 					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) level (\\d+)$").matcher(foe);
@@ -99,6 +126,16 @@ final class MomentCard
 				}
 			}
 		}
+		// hub:cut kinds
+		// (update 11: a purple marked on the raid says so first)
+		for (Object mk : s.marks)
+		{
+			if (mk instanceof Map && "purple".equals(((Map<?, ?>) mk).get("kind")))
+			{
+				return new String[]{"a purple", line(name, foe, clean(String.valueOf(((Map<?, ?>) mk).get("what"))))};
+			}
+		}
+		// hub:end kinds
 		if (best != null)
 		{
 			return new String[]{"new personal best", line(name, foe, best)};

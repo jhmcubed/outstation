@@ -45,7 +45,7 @@
 // goes without it (the channel's alarm), as one does when CARD_DISPATCH isn't set or the fight has no moment. Nothing
 // about which fights go, or when they're uploaded, changes.
 
-import type { Fight } from "./fights";
+import type { Fight, Glimpse } from "./fights";
 
 export const WEBHOOK = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/(\d{15,22})\/([A-Za-z0-9_-]{30,100})$/;
 export const POSTED_MOST = 200;
@@ -94,6 +94,9 @@ export function discordReason(s: DiscordSet, f: Fight, why: DiscordWhy): "fight"
   if (!s.url || s.broken || f.public !== true) return null;
   // (a glimpse, update 10: with its own tick as it's put up or shown, else as a slot or kept as any fight)
   if (f.glimpse && (why === "put" || why === "shown") && s.glimpses !== false) return "glimpse";
+  // (update 11: an encounter marked with a glimpse's kind, a raid's purple or a kill count milestone, goes with the
+  // glimpses' tick too: one post, its words naming every mark)
+  if (f.marks?.length && (why === "put" || why === "shown") && s.glimpses !== false) return "glimpse";
   const best = !!f.times?.some((t) => t.best), slots = !!f.slots?.length;
   if (why === "kept") return s.kept && f.kept ? "kept" : null;
   if (why === "times") return s.best && best ? "best" : null;
@@ -138,7 +141,8 @@ export function discordMessage(name: string, channel: string, f: Fight, reason: 
     // (12/05/2026, ghillie: each post says what kind it is, in its line, its title and its picture's caption alike)
     const kind = reason === "best" ? "new personal best" : reason === "slots" ? "new collection log slot" + (f.slots!.length > 1 ? "s" : "")
       : reason === "kept" ? "kept for good" : f.died ? "fell" : kcWords(f);
-    const title = f.glimpse ? `${glimpseWords(f, foe)} · ${who}'s glimpse` : `${foe}${kind ? " · " + kind : ""} · ${who}'s fight`;
+    const title = f.glimpse ? `${glimpseWords(f, foe)} · ${who}'s glimpse` : reason === "glimpse" ? `${glimpseWords(f, foe)} · ${who}'s fight`
+      : `${foe}${kind ? " · " + kind : ""} · ${who}'s fight`;
     return {
       content: line + "\n<" + link + ">",
       username: "Outside", avatar_url: AVATAR,
@@ -159,12 +163,28 @@ export function kcWords(f: Fight): string {
   return f.kc && f.kc > 0 ? "kc " + f.kc.toLocaleString("en-US") : "";
 }
 
-/** A glimpse in words, for its post: "a pet: Heron", "Fishing level 99", "a new collection log slot: Heron". */
+/** A glimpse in words, for its post: "a pet: Heron", "Fishing level 99", "a new collection log slot: Heron"; with its
+ *  marks after (update 11: "elite clue 412 · a big drop: 3rd age amulet worth 9.1M"); an encounter marked, its foe and
+ *  its marks ("Chambers of Xeric · a purple: Twisted bow"). */
 export function glimpseWords(f: Fight, foe: string): string {
-  if (f.glimpse === "pet") return "a pet" + (foe && foe !== "a pet" ? ": " + foe : "");
-  if (f.glimpse === "slot") return "a new collection log slot: " + foe;
-  if (f.glimpse === "task") return "a combat task: " + foe;
-  return foe;
+  const own = f.glimpse ? markWords(f.glimpse, foe) : foe;
+  return [own, ...(f.marks ?? []).map((m) => markWords(m.kind, m.what))].join(" · ");
+}
+
+/** One kind's words. */
+export function markWords(kind: Glimpse, what: string): string {
+  const w = what.replace(/[\\*_~`|>#@<[\]()]/g, "").slice(0, 60);
+  switch (kind) {
+    case "pet": return "a pet" + (w && w !== "a pet" ? ": " + w : "");
+    case "slot": return "a new collection log slot: " + w;
+    case "task": return "a combat task: " + w;
+    case "drop": return "a big drop: " + w;
+    case "purple": return "a purple: " + w;
+    case "quest": return "quest complete: " + w;
+    case "diary": return w + " complete";
+    case "death": return "a death";
+    default: return w; // a level, a kill count ("Vorkath kc 1200"), a clue ("elite clue 412"), experience ("Fishing 50M xp")
+  }
 }
 
 /** How long a post waits for its picture before it goes without one (the workflow takes about a minute). */
@@ -187,6 +207,20 @@ export function cardWords(name: string, channel: string, f: Fight, reason: CardW
     if (f.glimpse === "slot") return { what: "new collection log slot", line: line(who, foe) };
     if (f.glimpse === "task") return { what: "combat task", line: line(who, foe) };
     if (f.glimpse === "level") return { what: clean(foe.replace(/^(.*) level (\d+)$/, "level $2")), line: line(who, foe.replace(/ level \d+$/, "")) };
+    // (update 11's kinds, the plugin's MomentCard's words)
+    if (f.glimpse === "drop") return { what: "a big drop", line: line(who, foe) };
+    if (f.glimpse === "purple") return { what: "a purple", line: line(who, foe) };
+    if (f.glimpse === "kc") return { what: clean(foe.replace(/^.* (kc [\d,]+)$/, "$1")), line: line(who, foe.replace(/ kc [\d,]+$/, "")) };
+    if (f.glimpse === "clue") return { what: clean(foe.replace(/ \d+$/, "")), line: line(who, foe.replace(/^.* clue (\d+)$/, "number $1")) };
+    if (f.glimpse === "quest") return { what: "quest complete", line: line(who, foe) };
+    if (f.glimpse === "diary") return { what: "diary complete", line: line(who, foe) };
+    if (f.glimpse === "xp") return { what: clean(foe.replace(/^.* (\d+M xp)$/, "$1")), line: line(who, foe.replace(/ \d+M xp$/, "")) };
+    if (f.glimpse === "death") return { what: "the subject fell", line: line(who) };
+    // (an encounter marked: a purple first, else its first mark)
+    if (!f.glimpse && f.marks?.length) {
+      const m = f.marks.find((x) => x.kind === "purple") ?? f.marks[0];
+      return { what: m.kind === "purple" ? "a purple" : clean(markWords(m.kind, m.what).replace(/:.*$/, "")), line: line(who, foe, m.kind === "purple" || m.kind === "drop" ? m.what : "") };
+    }
     return { what: "a glimpse", line: line(who, foe) };
   }
   if (reason === "best") return { what: "new personal best", line: line(who, foe, fightLength(f)) };
