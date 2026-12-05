@@ -1997,6 +1997,20 @@ public class OutsidePanel extends PluginPanel
 				keepRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keepRow.getPreferredSize().height));
 				box.add(keepRow);
 			}
+			else
+			{
+				// (12/05/2026, Jace: with no box, "won't people think there is no way to keep a collection log recording
+				// permanently?": it says it's kept already)
+				JLabel kept = small("\u2713 kept on page for good");
+				kept.setToolTipText(tip("A fight that fills a collection log slot stays on your page for good by itself, linked"
+					+ " from that slot in your page's collection log. It doesn't count toward the " + fightsKeptMost + " you keep"
+					+ " for good."));
+				JPanel keptRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 4));
+				keptRow.setOpaque(false);
+				keptRow.add(kept);
+				keptRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, keptRow.getPreferredSize().height));
+				box.add(keptRow);
+			}
 		}
 		else
 		{
