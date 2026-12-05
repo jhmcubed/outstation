@@ -1329,6 +1329,24 @@ A new send (the webhook to the relay) is reviewed by the Hub: its own switch, an
 
 ## Update 11 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026, to 11 on 12/04/2026): alts under one page
 
+### Update 11 made ready (12/05/2026): outside-plugin's claude/project-thread-1v3m8g
+
+`SUBMITTED` gains `kinds`, `relabel`, `webhooks` and `alts` (Jace: "let's get update 11 going"). **A fix to update 10
+while it's in review** (runelite/plugin-hub#21911, 79183ad): cut with those four taken back out of `SUBMITTED`, so the
+fix carries nothing of update 11's (`hub_cut.py --check` against 79183ad's tree says "matches" then).
+
+- On the cut: `gradle test`, `hub_check.py` and `start_check.py` passed. The local world: the stage set, 14 of 14
+  (the Nex trip's stages aren't on ghillie's main yet). With the whole plugin against a local relay (the Hub's cut takes
+  only the real relay's keys): a clue line, a kill count line and a diary line each a glimpse (`clue`, `kc`, `diary`);
+  a log slot during the clue's glimpse a mark on it; Vorkath's stage with "Kill counts every" 1 a fight marked
+  `kc 419`, no glimpse of its own. Alts: Add a character on one client gave a code (shown and copied), typed in the
+  other's Link to my main: "an alt of Camo Main (private)"; the main's tick then showed it in both pages' GET /game.
+  Webhooks: two saved, each its own ticks, kept apart when switching; the eye showed one whole.
+- Found there and fixed: once a webhook was saved, the paste box stayed under its address with its own eye (two
+  addresses, two eyes). The paste box now shows only for a new webhook; a saved one's address is changed by Remove and
+  adding the new one (README.hub.md says so).
+- Jace's list for the real game: project files `update-11/in-game-test.md`.
+
 **Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,
 with these particulars: the code is 8 characters (no 0/O/1/I/L), typed with any case, spaces or dashes; it lives as its
 hash in the Directory beside its main, so the alt's channel finds the main from the code alone. The side tab's Page tab
