@@ -1148,7 +1148,7 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 047dae9, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin f28e5e1, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1259,6 +1259,13 @@ and the Discord post carries it). `hub_cut.py --check` matches; `gradle test` (t
 (update-10/local-world-results/stagecheck-047dae9.txt). The fork's `outside-update-10` needs moving to 047dae9, with
 Jace's OK in the thread, before the pull request is opened. Jace's in-game list (update-10/hub-pull-request.md) is now
 on 047dae9: it adds the Discord post's turning moment and the side tab's words.
+
+**Your own drop named** (12/05/2026, Jace: yes to it in update 10): outstation main 11e0604 (#101, the picture's new
+address; #102, the plugin records whose each ground item is, so the Discord moment names only the player's own drop and
+new log slot) cut as outside-plugin **f28e5e1** (f28e5e174c34c2d999566758b375928d05c49c38, outside-plugin#38), on 047dae9.
+`hub_cut.py --check` matches; `gradle test` (210), `hub_check.py` and `start_check.py` pass; the local world on f28e5e1:
+every stage passes (16), the client log clean (update-10/local-world-results/stagecheck-f28e5e1.txt). The fork's
+`outside-update-10` needs moving to f28e5e1, with Jace's OK in the thread; his in-game list is on f28e5e1.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
