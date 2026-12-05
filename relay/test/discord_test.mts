@@ -138,7 +138,7 @@ test("with its picture: the post's own embed, the link not unfurled again", () =
   ok(!("embeds" in discordMessage("Me", "me", fight(), "fight")));
 });
 
-test("a picture is a 1200 by 630 PNG or a 480 by 252 GIF", () => {
+test("a picture is a 1200 by 630 PNG or a 400 by 210 GIF", () => {
   const png = (w: number, h: number) => {
     const b = new Uint8Array(40);
     b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
@@ -156,6 +156,7 @@ test("a picture is a 1200 by 630 PNG or a 480 by 252 GIF", () => {
     v.setUint16(6, w, true); v.setUint16(8, h, true);
     return b;
   };
+  strictEqual(cardType(gif(400, 210)), "gif");
   strictEqual(cardType(gif(480, 252)), "gif");
   strictEqual(cardType(gif(600, 315)), "gif");
   strictEqual(cardType(gif(480, 253)), null);

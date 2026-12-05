@@ -1966,8 +1966,8 @@ class Moments(Base):
             self.assertEqual("card" in self.entry(fid), has)
             st, h, out = self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))
             self.assertEqual((st, out if has else None), (200, card) if has else (404, None))
-        # (the plugin's turning GIF, 480 by 252: served as card.gif, never as card.png)
-        gif = b"GIF89a" + struct.pack("<HH", 480, 252) + bytes(30) + b";"
+        # (the plugin's turning GIF, 400 by 210: served as card.gif, never as card.png)
+        gif = b"GIF89a" + struct.pack("<HH", 400, 210) + bytes(30) + b";"
         body, ct = fight_upload({"foe": "Vardorvis", "ticks": 210, "public": True}, FIGHT, moment=MOMENT, moment_tick=60, card=gif)
         st, _, out = self.send("POST", "/fights/%s?key=%s" % (self.ch, k), body, {"Content-Type": ct})
         fid = json.loads(out)["fight"]["id"]

@@ -1060,7 +1060,7 @@ channel's memory (a sleep forgets it, which only loosens it).
 
 **The moment's picture (12/05/2026, update 10).** With a moment, the upload may also carry a `card` part: the moment as the
 plugin drew it (MomentCard.java: from its kept camera, what happened written over it), turning once as a looping GIF of
-480 by 252 (60 frames, 12.5 a second; 30 if 60 came out past 2 MB), or a still PNG of 1200 by 630; at most 2 MB. The relay keeps it beside the moment (`fights/<channel>/<id>.card.png`), marks the fight
+400 by 210 (96 frames, 12.5 a second, a turn in 7.7 s; 48 if 96 came out past 3 MB), or a still PNG of 1200 by 630; at most 3 MB. The relay keeps it beside the moment (`fights/<channel>/<id>.card.png`), marks the fight
 `"card": {size, at, type?}` (type "gif" for the GIF) and serves it at `GET /fights/<channel>/<id>/card.gif` (or
 `card.png`) to whoever may open the fight; the page's Discord post carries it as its own embed (so the GIF plays, the
 link in `<>` so it isn't unfurled again) and outside.wiki's preview of the fight's link uses it as its picture. One that is neither,
