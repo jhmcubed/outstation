@@ -398,7 +398,7 @@ final class MomentCard
 
 	/** How many frames a turn, and each frame's hundredths of a second (a turn in about 4.8 s, as a profile's tile turns
 	 *  slowly). */
-	static final int TURN_FRAMES = 40, TURN_DELAY = 12;
+	static final int TURN_FRAMES = 32, TURN_DELAY = 15;
 
 	/**
 	 * The moment turning once round what it looks at, as a profile's tile turns (12/05/2026, Jace: "an animated rotating
