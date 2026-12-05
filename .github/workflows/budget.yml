@@ -1,0 +1,29 @@
+# The day's Cloudflare request budget, read every hour (relay/tools/budget.py, 12/05/2026): a GitHub issue labelled
+# "budget" when today has used 70% of the Free plan's Worker or Durable Object requests, or is on pace to run out
+# before 00:00 UTC. Needs the repository secrets CF_API_TOKEN (Account Analytics: Read only) and CF_ACCOUNT_ID; does
+# nothing without them. A public repository's runs cost nothing; each takes about ten seconds.
+name: budget
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  budget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: relay/tools
+      - name: today's requests against the Free plan's
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          BUDGET_DISCORD_WEBHOOK: ${{ secrets.BUDGET_DISCORD_WEBHOOK }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 relay/tools/budget.py

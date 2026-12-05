@@ -147,6 +147,8 @@ import { Almanac, type Day, type Kept, freshKept, httpFetch, urls } from "./alma
 import { LISTING_CHECK_MS, ListedRows, keptRow } from "./listed";
 import { Records, CHUNK_ID, RECORD_CHUNK, YEAR_MOST, answer as recordAnswer, CORS as RECORD_CORS } from "./record";
 import { Lookups } from "./lookups";
+import { BACKUP_DAYS, BACKUP_PREFIX, DAY_RE, type Written, backupDay, backupDue, backupStorage, daysToDrop, seal } from "./backup";
+import { laneOf, tooMany, withinLimits } from "./limits";
 import { type Support, FOUNDERS_MOST, founderNo, foundersFrom, supportList } from "./support";
 
 export { Channel, Aether, Records, Lookups };
@@ -307,9 +309,68 @@ export class Directory extends DurableObject<Env> {
     return a;
   }
 
+  /** The day's backup (backup.ts): this object's storage, the aether's and every channel handed out, the bucket's
+   *  inventory, the manifest; then days older than BACKUP_DAYS let go. Each part's failure is written down, never fatal. */
+  async backupNow(): Promise<Record<string, unknown>> {
+    const env = this.env, bucket = env.CLIPS, token = env.ADMIN_TOKEN || "";
+    const day = backupDay(Date.now()), at = BACKUP_PREFIX + day + "/", files: Written[] = [];
+    if (!bucket || token.length < 16) return { day, error: "no ADMIN_TOKEN or bucket: no backups" };
+    const step = async (file: string, run: () => Promise<Written>) => {
+      try { files.push(await run()); } catch (e) { files.push({ file, bytes: 0, error: String(e).slice(0, 200) }); }
+    };
+    await step("directory.obk", () => backupStorage(this.ctx.storage, env, day, "directory.obk"));
+    await step("aether.obk", async () => (await env.AETHER.get(env.AETHER.idFromName("aether")).fetch("https://aether/backup?day=" + day, { method: "POST" })).json<Written>());
+    const names = [...(await this.ctx.storage.list({ prefix: "c:" })).keys()].map((k) => k.slice(2)).filter((n) => NAME.test(n));
+    for (const n of names) {
+      await step("channels/" + n + ".obk", async () => {
+        const r = await channelStub(env, n).fetch(new Request("https://channel/_backup?day=" + day, { method: "POST", headers: { "x-channel": n } }));
+        return r.ok ? r.json<Written>() : { file: "channels/" + n + ".obk", bytes: 0, error: "HTTP " + r.status };
+      });
+    }
+    await step("r2.obk", async () => {
+      const inv: { key: string; size: number; etag: string; uploaded: number }[] = [];
+      let cursor: string | undefined;
+      do {
+        const l = await bucket.list({ cursor, limit: 1000 });
+        for (const o of l.objects) if (!o.key.startsWith(BACKUP_PREFIX)) inv.push({ key: o.key, size: o.size, etag: o.etag, uploaded: o.uploaded.getTime() });
+        cursor = l.truncated ? l.cursor : undefined;
+      } while (cursor);
+      const bytes = await seal(token, inv);
+      await bucket.put(at + "r2.obk", bytes);
+      return { file: "r2.obk", bytes: bytes.length, keys: inv.length };
+    });
+    // (the days past keeping, let go)
+    const dropped: string[] = [];
+    try {
+      const days: string[] = [];
+      let cursor: string | undefined;
+      do {
+        const l = await bucket.list({ prefix: BACKUP_PREFIX, delimiter: "/", cursor });
+        days.push(...l.delimitedPrefixes.map((p) => p.slice(BACKUP_PREFIX.length).replace(/\/$/, "")));
+        cursor = l.truncated ? l.cursor : undefined;
+      } while (cursor);
+      for (const d of daysToDrop(days, day, parseInt(env.BACKUP_DAYS || "") || BACKUP_DAYS)) {
+        let c: string | undefined;
+        do {
+          const l = await bucket.list({ prefix: BACKUP_PREFIX + d + "/", cursor: c, limit: 1000 });
+          if (l.objects.length) await bucket.delete(l.objects.map((o) => o.key));
+          c = l.truncated ? l.cursor : undefined;
+        } while (c);
+        dropped.push(d);
+      }
+    } catch (e) {
+      dropped.push("error: " + String(e).slice(0, 200));
+    }
+    const manifest = { day, at: Date.now(), channels: names.length, bytes: files.reduce((a, f) => a + f.bytes, 0), files, failed: files.filter((f) => f.error).length, dropped };
+    await bucket.put(at + "manifest.json", JSON.stringify(manifest), { httpMetadata: { contentType: "application/json" } });
+    return manifest;
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url), name = url.searchParams.get("name") || "";
     if (url.pathname === "/channels") return this.openPortals();
+    // the day's backup (12/05/2026; backup.ts): the cron's at BACKUP_HOUR, or the keeper's POST /admin/backups
+    if (url.pathname === "/backup" && request.method === "POST") return Response.json(await this.backupNow());
     // the globe's one read (12/04/2026; held.ts, "The globe's one read"): the open list, the whole Array feed and, when
     // asked, the stars and the almanac, in one request to the Directory instead of four
     if (url.pathname === "/globe" && request.method === "GET") {
@@ -931,6 +992,46 @@ async function keeperMoment(request: Request, env: Env, parts: string[]): Promis
   return channelStub(env, name).fetch(toChannel(new Request(url.toString(), request), name, "/_fights_admin"));
 }
 
+/** The keeper's backups (backup.ts): GET /admin/backups, POST /admin/backups, GET /admin/backups/<day>/<file>,
+ *  POST /admin/backups/<day>/channels/<channel>/restore[?confirm=1]. */
+async function adminBackups(request: Request, env: Env, parts: string[]): Promise<Response> {
+  const auth = request.headers.get("authorization") || "";
+  if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !sameText(auth, "Bearer " + env.ADMIN_TOKEN)) return new Response("no", { status: 403 });
+  const bucket = env.CLIPS;
+  if (!bucket) return Response.json({ error: "no bucket: no backups" }, { status: 503 });
+  if (parts.length === 2) {
+    if (request.method === "POST") return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/backup", { method: "POST" });
+    if (request.method !== "GET") return new Response(null, { status: 405 });
+    const l = await bucket.list({ prefix: BACKUP_PREFIX, delimiter: "/" });
+    const days = l.delimitedPrefixes.map((p) => p.slice(BACKUP_PREFIX.length).replace(/\/$/, "")).filter((d) => DAY_RE.test(d)).sort().reverse();
+    const out = [];
+    for (const day of days) {
+      const m = await bucket.get(BACKUP_PREFIX + day + "/manifest.json");
+      out.push({ day, manifest: m ? await m.json() : null });
+    }
+    return Response.json({ backups: out });
+  }
+  const day = parts[2] || "";
+  if (!DAY_RE.test(day)) return Response.json({ error: "a day: YYYY-MM-DD" }, { status: 400 });
+  if (parts.length === 6 && parts[3] === "channels" && parts[5] === "restore") {
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    const name = parts[4];
+    if (!NAME.test(name)) return Response.json({ error: "which channel?" }, { status: 400 });
+    const confirm = new URL(request.url).searchParams.get("confirm") === "1";
+    const stub = channelStub(env, name);
+    const r = await stub.fetch(new Request("https://channel/_restore?day=" + day + (confirm ? "&confirm=1" : ""), { method: "POST", headers: { "x-channel": name } }));
+    const said = await r.text(); // (read before the restart, which cuts off anything still coming from it)
+    // (restarted, so nothing it held in memory writes the old state back over the restored one)
+    if (confirm && r.ok) await stub.fetch(new Request("https://channel/_reset", { method: "POST", headers: { "x-channel": name } })).catch(() => null);
+    return new Response(said, { status: r.status, headers: { "content-type": "application/json" } });
+  }
+  const file = parts.slice(3).join("/");
+  if (request.method !== "GET" || !/^(?:directory|aether|r2|channels\/[A-Za-z0-9_.~-]{1,64})\.obk$|^manifest\.json$/.test(file)) return new Response(null, { status: 404 });
+  const obj = await bucket.get(BACKUP_PREFIX + day + "/" + file);
+  if (!obj) return new Response(null, { status: 404 });
+  return new Response(obj.body, { headers: { "content-type": file.endsWith(".json") ? "application/json" : "application/octet-stream", "cache-control": "no-store" } });
+}
+
 async function admin(request: Request, env: Env, parts: string[]): Promise<Response> {
   const auth = request.headers.get("authorization") || "";
   if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !sameText(auth, "Bearer " + env.ADMIN_TOKEN)) {
@@ -1112,6 +1213,11 @@ export default {
 
     if (parts[0] === "admin" && parts[1] === "fights") return keeperMoment(request, env, parts);
     if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers" || parts[1] === "founders" || parts[1] === "badges" || parts[1] === "trips")) return admin(request, env, parts);
+    if (parts[0] === "admin" && parts[1] === "backups") return adminBackups(request, env, parts);
+
+    // the rate limits (12/05/2026; limits.ts): what one address may ask in a minute, before any Durable Object is woken
+    const lane = laneOf(request.method, parts, url.searchParams, upgrade);
+    if (!(await withinLimits(lane, request.headers.get("cf-connecting-ip") || "", env))) return tooMany(lane!);
 
     // the aether (11/07/2026; aether.ts): one room for every outstation and visitor, and its read for a page
     if (parts[0] === "aether" && parts.length === 1) {
@@ -1523,7 +1629,11 @@ export default {
   },
 
   // the Cron Trigger (wrangler.jsonc, every 5 minutes): the almanac's due sources asked, in the Directory
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+  // (and once a day, the first tick at or after BACKUP_HOUR UTC, the day's backup: backup.ts, 12/05/2026)
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     ctx.waitUntil(env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/almanac/tick", { method: "POST" }).then(() => {}));
+    if (backupDue(controller.scheduledTime)) {
+      ctx.waitUntil(env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/backup", { method: "POST" }).then(() => {}, () => {}));
+    }
   },
 } satisfies ExportedHandler<Env>;

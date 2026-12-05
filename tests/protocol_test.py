@@ -233,7 +233,7 @@ def setUpModule():
          "--var", "LISTING_CHECK_SECONDS:%g" % LISTING_CHECK_S, "--var", "FIGHTS:on", "--var", "RECORD_CHUNKS:%d" % RECORD_CHUNKS,
          "--var", "FIGHTS_MOST:%d" % FIGHTS_MOST, "--var", "FIGHTS_KEPT:%d" % FIGHTS_KEPT,
          "--var", "FIGHTS_PUBLIC:0",
-         "--var", "HELD_SECONDS:0"],   # (FIGHTS_PUBLIC: wrangler.jsonc has "1" since 11/21/2026; these tests start from kept to themselves. HELD_SECONDS: the Directory's reads unheld, so a read shows what a test just changed; relay/src/held.ts, 12/02/2026)
+         "--var", "HELD_SECONDS:0", "--var", "LIMITS:off"],   # (LIMITS: the rate limits off, these tests asking hundreds of times a minute from one address; relay/src/limits.ts, 12/05/2026. FIGHTS_PUBLIC: wrangler.jsonc has "1" since 11/21/2026; these tests start from kept to themselves. HELD_SECONDS: the Directory's reads unheld, so a read shows what a test just changed; relay/src/held.ts, 12/02/2026)
         cwd=os.path.join(ROOT, "relay"), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         shell=sys.platform == "win32", start_new_session=sys.platform != "win32")
     up = wait_up(90)

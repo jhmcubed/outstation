@@ -21,6 +21,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { type Env, tooOld } from "./channel";
+import { backupStorage } from "./backup";
 import { aetherName, aetherRecent, aetherText, aetherWait, channelForm, pyjson, AETHER_A_MINUTE, AETHER_ROWS, AETHER_WIDTH } from "./text";
 
 export const AETHER_KEPT = 100; // lines kept, and handed to whoever joins
@@ -78,6 +79,8 @@ export class Aether extends DurableObject<Env> {
     const url = new URL(request.url);
     if (url.pathname === "/socket") return this.open(request, url.searchParams);
     if (url.pathname === "/read") return this.read();
+    // (the day's backup, 12/05/2026; backup.ts: the Directory's, never a visitor's: index.ts routes nothing here)
+    if (url.pathname === "/backup" && request.method === "POST") return Response.json(await backupStorage(this.ctx.storage, this.env, url.searchParams.get("day") || "", "aether.obk"));
     if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return this.keeper(request, url.pathname.slice(6));
     return new Response(null, { status: 404 });
   }

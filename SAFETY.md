@@ -286,6 +286,8 @@ A request nobody answers goes after 14 days, and an answer nobody collects goes 
 
 All of it lives in Cloudflare, in Jace's account. Cloudflare also keeps its own short-lived logs of the relay's requests, which only that account can see.
 
+**The relay's backups** (12/05/2026): once a day the relay copies what it keeps above (every page's settings and lists, the open list, the aether) into its own storage in the same account, sealed so only Jace's admin token opens it, and keeps each day's copy 14 days, so a fault can't lose everyone's pages. So something you take down, or a page taken down, can stay in up to 14 days of those sealed copies before the oldest goes. They're never shown anywhere or read except to put a lost page back. Not copied: your encounters' and clips' files (only a list of their names and sizes), your encrypted year, your picture and sound (never kept at all).
+
 **A supporter's mark** (only if you asked for one; 12/03/2026): the day you began supporting Outside, and the day it ends if it has. Your page shows the first, beside your name, while it lasts; nothing else about it is kept or shown (no amount, no tier, no payment details: those stay with the payment site). It unlocks nothing. It's set by hand by Jace, goes when he takes it off or your page goes, and the plugin never hears of it (`docs/protocol.md`, "Supporters").
 
 ## What the relay fetches
