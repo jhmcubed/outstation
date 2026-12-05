@@ -75,7 +75,7 @@ test("the message: its line, the fight's link, no mentions, names cleaned", () =
   const m = discordMessage("Oran Berries", "oranberries", fight({ times: [{ boss: "Vorkath", time: "1:12", t: 1, best: true }] }), "best");
   strictEqual(m.content, "✼ **Oran Berries** · Vorkath · new personal best, 1:12\nhttps://outside.wiki/oranberries/fight/AAAAAAAAAAAAAAAAAAAAAA");
   deepStrictEqual(m.allowed_mentions, { parse: [] });
-  strictEqual(m.avatar_url, "https://outside.wiki/discord-avatar.png?v=2");
+  strictEqual(m.avatar_url, "https://outside.wiki/discord-avatar.png?v=3");
   const s = discordMessage("", "sburb", fight({ foe: "@everyone <@1>", slots: ["Draconic visage", "Vorkath's head"] }), "slots");
   ok(String(s.content).startsWith("✼ **sburb** · everyone 1 · new collection log slots: Draconic visage, Vorkath's head"));
   const d = discordMessage("x", "x", fight({ died: true, ticks: 100 }), "fight");
@@ -131,7 +131,14 @@ test("with its picture: the post's own embed, the link not unfurled again", () =
   const m = discordMessage("sburb", "sburb", f, "best") as { content: string; embeds: { title: string; url: string; image: { url: string } }[] };
   ok(m.content.endsWith("\n<https://outside.wiki/sburb/fight/AAAAAAAAAAAAAAAAAAAAAA>"));
   strictEqual(m.embeds[0].image.url, "https://relay.ghillie.workers.dev/fights/sburb/AAAAAAAAAAAAAAAAAAAAAA/card.gif");
-  strictEqual(m.embeds[0].title, "Nex · sburb's fight");
+  strictEqual(m.embeds[0].title, "Nex · new personal best · sburb's fight");
+  // (each kind says what it is: an every-kill post its kill count, a kept one that it's kept; 12/05/2026, ghillie)
+  const k = discordMessage("sburb", "sburb", fight({ foe: "Nex", kc: 1198, card: { size: 9, at: 0, type: "gif" }, times: [{ boss: "Nex", time: "1:51.00", t: 9 }] }), "fight") as { content: string; embeds: { title: string }[] };
+  ok(k.content.startsWith("✼ **sburb** · Nex · kc 1,198 · 1:51.00\n"));
+  strictEqual(k.embeds[0].title, "Nex · kc 1,198 · sburb's fight");
+  ok(String(discordMessage("sburb", "sburb", fight({ foe: "Nex", times: [{ boss: "Nex", time: "1:51.00", t: 9 }] }), "fight").content).startsWith("✼ **sburb** · Nex · 1:51.00\n"));
+  ok(String(discordMessage("sburb", "sburb", fight({ foe: "Nex", ticks: 100 }), "kept").content).startsWith("✼ **sburb** · Nex · kept for good · 1:00\n"));
+  strictEqual(cardWords("sburb", "sburb", fight({ foe: "Nex", kc: 1198 }), "fight").what, "kc 1,198");
   strictEqual(m.embeds[0].url, "https://outside.wiki/sburb/fight/AAAAAAAAAAAAAAAAAAAAAA");
   const g = discordMessage("Me", "me", fight({ glimpse: "slot", foe: "Heron", card: { size: 9, at: 0 } }), "glimpse") as { embeds: { title: string; image: { url: string } }[] };
   strictEqual(g.embeds[0].title, "a new collection log slot: Heron · Me's glimpse");
