@@ -4,6 +4,7 @@
 //   node test/fights_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { gzipSync } from "node:zlib";
+import { everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "../src/fights.ts";
 import { BEST_SHOW_GONE, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, outsideBests, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, tripsTold, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
 
 let passed = 0;
@@ -670,6 +671,29 @@ test("timed by Outside (update 10): kept as Outside's, its own bests against its
   // (each boss's best kept apart: the game's 0:30 holds the game's, Outside's 0:45 its own)
   const best = bestIds([mole("g", "0:30.00"), mole("b", "0:45.00", "outside"), mole("c", "0:55.00", "outside")]);
   deepStrictEqual([...best].sort(), ["b", "g"]);
+});
+
+test("every boss's encounters still up: a page's row, what it has of each boss, every boss by name, one boss's all", () => {
+  const now = 100 * D;
+  let row = upPut([], "sburb", shownF("a", now - 40 * D))!;                    // (however old: still up on its page)
+  row = upPut(row, "sburb", shownF("b", now - H, { label: "The Nex", foe: "Nex" }))!;
+  strictEqual(upPut(row, "sburb", shownF("c", now, { public: false })), null);  // (kept to themselves: never in)
+  strictEqual(upPut(row, "sburb", shownF("g", now, { glimpse: "pet" } as Partial<Fight>)), null); // (a glimpse: no)
+  strictEqual(upPut(row, "sburb", shownF("a", now - 40 * D)), null);            // (the same again: nothing to write)
+  deepStrictEqual(row.map((e) => e.id), ["b", "a"]);
+  deepStrictEqual(upSummary(row), { nex: ["The Nex", 1, now - H], vorkath: ["Vorkath", 1, now - 40 * D] });
+  const oran = upPut([], "oran", shownF("d", now - 2 * H))!;
+  const sum = upSumFrom({ seeded: true, ch: { sburb: upSummary(row), oran: upSummary(oran), hidden: upSummary(oran) } });
+  const open = new Map<string, string | null>([["sburb", "Sburb"], ["oran", null]]);
+  deepStrictEqual(everyBoss(sum, open), [{ boss: "The Nex", key: "nex", n: 1, last: now - H }, { boss: "Vorkath", key: "vorkath", n: 2, last: now - 2 * H }]);
+  deepStrictEqual(upPagesWith(sum, open, "vorkath").sort(), ["oran", "sburb"]);
+  const rows = new Map([["sburb", row], ["oran", oran], ["hidden", oran]]);
+  deepStrictEqual(upBoss(rows, open, "vorkath").map((e) => e.name + "/" + e.id), ["oran/d", "Sburb/a"]);
+  // (shown no more, trimmed or taken down: out)
+  deepStrictEqual(upPut(row, "sburb", shownF("a", now - 40 * D, { public: false }))!.map((e) => e.id), ["b"]);
+  deepStrictEqual(upGone(row, ["b"])!.map((e) => e.id), ["a"]);
+  strictEqual(upGone(row, ["zz"]), null);
+  deepStrictEqual(upSumFrom(undefined), { seeded: false, ch: {} });
 });
 
 for (const [name, f] of tests) {

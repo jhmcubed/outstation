@@ -78,7 +78,7 @@
 // The Array's fights (11/26/2026; fights.ts, "The Array's fights"): the newest encounters shown to anyone on the open
 // outstations' pages, and the busiest bosses over the last day and week, for outside.wiki's front page; each channel
 // tells the Directory as its fights change, kept in its storage ("fightFeed"):
-//   GET    /array/fights?limit=<1-60>[&boss=<key>]   (boss: only that boss's fights; the counts all the same) {"fights": [{"channel", "name", "id", "foe", "label", "at", "up", "ticks", "died",
+//   GET    /array/fights?limit=<1-60>[&boss=<key>]   (boss: that boss's every one still up on a page, 12/05/2026; the counts all the same; "every": every boss with one up) {"fights": [{"channel", "name", "id", "foe", "label", "at", "up", "ticks", "died",
 //                                       "moment"?, "time"?, "pb"?, "trip"?}], "bosses": [{"boss", "key", "day", "week"}],
 //                                       "day", "week", "days", "since", "at"}
 //
@@ -137,7 +137,7 @@ import { Held, type HeldAnswer, type Route, answerOf, holdMs, isOk, keptOf } fro
 import { PRESENCE_FRESH_MS, type StarReport, WHERE_FRESH_MS } from "./game";
 import { StarList } from "./stars";
 import { fileKey, serveFile, ID } from "./clips";
-import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight } from "./fights";
+import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight, type FeedFight, type UpSum, UP_SEED_MOST, everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "./fights";
 import { emoteKey } from "./emotes";
 const CORS_KEEP = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD, POST, DELETE",
                     // (authorization: the page's own editing or tending token, for its layout; 11/21/2026)
@@ -249,6 +249,10 @@ export class Directory extends DurableObject<Env> {
   // changes, in storage ("fightFeed"), read once a wake (fightFeed); the first read's gathering, while it runs (seeding)
   feed: Promise<FightFeed> | null = null;
   seeding: Promise<void> | null = null;
+  // every boss's encounters still up (12/05/2026; fights.ts): each page's row ("up:<channel>") and what each has of each
+  // boss ("upSum", read once a wake, upSumRead); the first read's gathering, while it runs (upSeeding)
+  up: Promise<UpSum> | null = null;
+  upSeeding: Promise<void> | null = null;
 
   /** The open portals' rows, read from storage once a wake (a failed read is tried again by the next request). */
   listedRows(): Promise<ListedRows> {
@@ -448,11 +452,23 @@ export class Directory extends DurableObject<Env> {
         if (!ch) return new Response(null, { status: 400 });
         const changed = b.fight ? feed.put(ch, b.fight) : Array.isArray(b.gone) ? feed.gone(ch, b.gone, b.taken_down === true) : false;
         if (changed) await this.ctx.storage.put("fightFeed", feed.saved());
+        // (and every boss's still up: fights.ts, "every boss's encounters still up"; 12/05/2026)
+        if (b.fight || Array.isArray(b.gone)) await this.upTell(ch, (row) => (b.fight ? upPut(row, ch, b.fight) : upGone(row, b.gone as string[])));
         return new Response(null, { status: 204 });
       }
       const feed = await this.fightFeedSeeded(), now = Date.now();
       if (feed.expire(now)) await this.ctx.storage.put("fightFeed", feed.saved());
-      const read = feed.read(await this.openNames(), now, parseInt(url.searchParams.get("limit") || "") || FEED_LATEST, (url.searchParams.get("boss") || "").slice(0, 120));
+      const open = await this.openNames(), boss = (url.searchParams.get("boss") || "").slice(0, 120);
+      const read: ReturnType<FightFeed["read"]> & { every?: ReturnType<typeof everyBoss> } = feed.read(open, now, parseInt(url.searchParams.get("limit") || "") || FEED_LATEST, boss);
+      try {
+        const sum = await this.upSumSeeded();
+        if (boss) {
+          // (a boss's: every one still on its page, not only the week's)
+          const pages = upPagesWith(sum, open, boss), rows = new Map<string, FeedFight[]>();
+          for (const ch of pages) rows.set(ch, (await this.ctx.storage.get<FeedFight[]>("up:" + ch)) ?? []);
+          read.fights = upBoss(rows, open, boss);
+        } else read.every = everyBoss(sum, open);
+      } catch { /* (the week's, as before) */ }
       return new Response(JSON.stringify(read), { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "public, max-age=60" } });
     }
     if (url.pathname === "/forget" && request.method === "POST" && this.env.TEST_FORGET === "1") {
@@ -471,8 +487,11 @@ export class Directory extends DurableObject<Env> {
       // (tests only, with TEST_FORGET: the Array's fights as before they began, nothing stored, so the next read gathers
       // the open pages' shown fights as the first read after the deploy will. Never set on Cloudflare)
       await this.seeding?.catch(() => null);
+      await this.upSeeding?.catch(() => null);
       await this.ctx.storage.delete("fightFeed");
       this.feed = null;
+      await this.ctx.storage.delete([...(await this.ctx.storage.list({ prefix: "up:" })).keys(), "upSum"]);
+      this.up = null;
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/test-listed" && this.env.TEST_FORGET === "1") {
@@ -561,6 +580,7 @@ export class Directory extends DurableObject<Env> {
       if (request.method === "DELETE") {
         const feed = await this.fightFeed();
         if (feed.drop(name)) await this.ctx.storage.put("fightFeed", feed.saved());
+        await this.upTell(name, (row) => (row.length ? [] : null));
       }
       if (request.method === "PUT" && by !== null) return new Response(null, { status: 204 }); // (an invite's: no list)
     }
@@ -729,6 +749,50 @@ export class Directory extends DurableObject<Env> {
     })().finally(() => { this.seeding = null; });
     await this.seeding;
     return feed;
+  }
+
+  /** What each page has of each boss (fights.ts, "every boss's encounters still up"), read once a wake. */
+  upSumRead(): Promise<UpSum> {
+    this.up ??= this.ctx.storage.get("upSum").then((saved) => upSumFrom(saved), (e) => { this.up = null; throw e; });
+    return this.up;
+  }
+
+  /** A page's row changed by `change` (the new row, or null for unchanged), written with what upSum says of it. */
+  async upTell(ch: string, change: (row: FeedFight[]) => FeedFight[] | null) {
+    const sum = await this.upSumRead(), row = (await this.ctx.storage.get<FeedFight[]>("up:" + ch)) ?? [];
+    const next = change(row);
+    if (!next) return;
+    if (next.length) await this.ctx.storage.put("up:" + ch, next); else await this.ctx.storage.delete("up:" + ch);
+    const s = upSummary(next);
+    if (Object.keys(s).length) sum.ch[ch] = s; else delete sum.ch[ch];
+    await this.ctx.storage.put("upSum", sum);
+  }
+
+  /** upSum, every open page's shown fights gathered into it once if they never have been (the first read after it
+   *  began), UP_SEED_MOST pages at most, eight at a time; a page that doesn't answer is left out, not asked again. */
+  async upSumSeeded(): Promise<UpSum> {
+    const sum = await this.upSumRead();
+    if (sum.seeded) return sum;
+    this.upSeeding ??= (async () => {
+      const listed = await this.listedRows(), seen = (n: string) => listed.rows.get(n)?.seen ?? 0;
+      const names = [...(await this.openNames()).keys()].sort((a, b) => seen(b) - seen(a)).slice(0, UP_SEED_MOST);
+      for (let i = 0; i < names.length; i += 8) {
+        await Promise.all(names.slice(i, i + 8).map(async (n) => {
+          try {
+            const r = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(n))
+              .fetch(new Request("https://channel/_fights", { headers: { "x-channel": n } }));
+            if (!r.ok) return;
+            const j = (await r.json()) as { fights?: Fight[] };
+            const fights = (Array.isArray(j.fights) ? j.fights : []).filter((f) => f && typeof f.id === "string" && f.public === true);
+            await this.upTell(n, (row) => { let out = row, any = false; for (const f of fights) { const x = upPut(out, n, f); if (x) { out = x; any = true; } } return any ? out : null; });
+          } catch { /* (left out) */ }
+        }));
+      }
+      sum.seeded = true;
+      await this.ctx.storage.put("upSum", sum);
+    })().finally(() => { this.upSeeding = null; });
+    await this.upSeeding;
+    return sum;
   }
 
   /** GET /channels: every channel handed out that has no watch code, live ones first. Only a channel whose row is
