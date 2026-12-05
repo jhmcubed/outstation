@@ -100,7 +100,9 @@ export function discordReason(s: DiscordSet, f: Fight, why: DiscordWhy): "fight"
   // put up, or shown to anyone now
   if (s.best && best) return "best";
   if (s.slots && slots) return "slots";
-  if (s.all) return "fight";
+  // (a trip's walk out, the teleport after its last kill, isn't a kill: never an "every fight" post, which went up with
+  // the page's card for want of a moment; 12/05/2026, ghillie testing update 10)
+  if (s.all && !f.trip?.end) return "fight";
   if (why === "shown" && s.kept && f.kept) return "kept";
   return null;
 }
