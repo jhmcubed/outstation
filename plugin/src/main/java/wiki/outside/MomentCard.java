@@ -28,8 +28,8 @@ import javax.imageio.ImageIO;
  * A fight's scene moment drawn as its link's picture (12/05/2026, update 10; Jace: "being able to see the glimpse or
  * encounter moment in discord directly would be cooler than having to go to the profile/link to see it"; and "an
  * animated rotating gif of the moment, just as the moments are on someones outside.wiki profile"): the moment turning
- * once round what it looks at, a looping GIF of 600 by 315 (turning; the still picture, 1200 by 630, if that came out
- * past 2 MB: draw), from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
+ * once round what it looks at, a looping GIF of 480 by 252 at 12.5 frames a second (turning; at half the frames if it
+ * came out past 2 MB, and the still picture, 1200 by 630, if even that did: draw), from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
  * splatted over the nearest surface and resolved through the site's 2 px ordered dither, on the black), the ground
  * items' names, the loot's window and the pet's line as the player's client drew them, and what happened written over
  * it ("new personal best", "new collection log slot", a pet, a level...). Sent with the upload as its "card" part; the
@@ -396,15 +396,19 @@ final class MomentCard
 		return out.toByteArray();
 	}
 
-	/** How many frames a turn, and each frame's hundredths of a second (a turn in about 4.8 s, as a profile's tile turns
-	 *  slowly). */
-	static final int TURN_FRAMES = 32, TURN_DELAY = 15;
+	/** How many frames a turn, each frame's hundredths of a second (a turn in 4.8 s, 12.5 frames a second: Jace, 12/05,
+	 *  "would it be possible to make the gif smoother/higher framerate?"), and each of its pixels in the full picture's
+	 *  (2.5: 480 by 252; Discord shows an embed's picture at most 400 wide, and every pixel fewer is room for frames). The
+	 *  dotted moment is all fine detail, so the bytes go by frames times pixels: neither fewer colours, nor writing only
+	 *  what changed, nor WebP (lossless or lossy, measured on a real Nex moment) came out much lighter. */
+	static final int TURN_FRAMES = 60, TURN_DELAY = 8;
+	static final float TURN_CELL = 2.5f;
 
 	/**
 	 * The moment turning once round what it looks at, as a profile's tile turns (12/05/2026, Jace: "an animated rotating
-	 * gif of the moment, just as the moments are on someones outside.wiki profile"): a looping GIF at half the picture's
-	 * size (each of the dither's 2 px cells one pixel; Discord shows it no larger), its colours one palette made from
-	 * the frames, the words over every frame.
+	 * gif of the moment, just as the moments are on someones outside.wiki profile"): a looping GIF, its colours one
+	 * palette made from the frames, the words over every frame; at every other frame (as long a turn, half as smooth)
+	 * if the whole came out past MOST, as a busier moment can.
 	 */
 	static byte[] turning(byte[] moment, String[] words, String address) throws IOException
 	{
@@ -412,13 +416,29 @@ final class MomentCard
 		List<BufferedImage> frames = new ArrayList<>();
 		for (int k = 0; k < TURN_FRAMES; k++)
 		{
-			frames.add(picture(d, words, address, (float) (2 * Math.PI * k / TURN_FRAMES), 1));
+			frames.add(picture(d, words, address, (float) (2 * Math.PI * k / TURN_FRAMES), 1, TURN_CELL));
 		}
-		return Gif.write(frames, TURN_DELAY);
+		byte[] gif = Gif.write(frames, TURN_DELAY);
+		if (gif.length <= MOST)
+		{
+			return gif;
+		}
+		List<BufferedImage> half = new ArrayList<>();
+		for (int k = 0; k < frames.size(); k += 2)
+		{
+			half.add(frames.get(k));
+		}
+		return Gif.write(half, TURN_DELAY * 2);
 	}
 
 	/** The picture at `scale` px a cell (2: 1200 by 630; 1: 600 by 315), the camera turned by `turn` radians. */
 	static BufferedImage picture(Dots d, String[] words, String address, float turn, int scale)
+	{
+		return picture(d, words, address, turn, scale, CELL);
+	}
+
+	/** As above, each cell `cell` of the full picture's pixels (2.5 at scale 1: 480 by 252). */
+	static BufferedImage picture(Dots d, String[] words, String address, float turn, int scale, float cell)
 	{
 		JsonObject meta = d.meta;
 		View v = kept(meta, VH, turn);
@@ -431,7 +451,7 @@ final class MomentCard
 				spacing[i] = a.get(i).getAsFloat();
 			}
 		}
-		int cw = W / CELL, ch = H / CELL;
+		int cw = Math.round(W / cell), ch = Math.round(H / cell);
 		float cx0 = W / 2f, cy0 = VH / 2f - LIFT;
 		float[] depth = new float[cw * ch];
 		java.util.Arrays.fill(depth, Float.MAX_VALUE);
@@ -447,11 +467,11 @@ final class MomentCard
 				continue;
 			}
 			float k = v.focal / c[2];
-			qx[i] = (cx0 + c[0] * k) / CELL;
-			qy[i] = (cy0 + c[1] * k) / CELL;
+			qx[i] = (cx0 + c[0] * k) / cell;
+			qy[i] = (cy0 + c[1] * k) / cell;
 			qz[i] = c[2];
 			int cls = d.cls[i] & 3;
-			qr[i] = Math.max(0.5f, spacing[cls] * d.size[i] * k / CELL);
+			qr[i] = Math.max(0.5f, spacing[cls] * d.size[i] * k / cell);
 		}
 		// the nearest surface, pushed back a little
 		for (int i = 0; i < n; i++)
@@ -545,7 +565,7 @@ final class MomentCard
 		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
 		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 		Fonts f = Fonts.get();
-		float s = scale / (float) CELL;
+		float s = scale / cell;
 		labels(g, d, v, cx0, cy0, f, s);
 		pictures(g, d, s);
 		caption(g, words, address, f, s);

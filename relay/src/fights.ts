@@ -273,15 +273,18 @@ export function cardKey(channel: string, id: string, type: "png" | "gif" = "png"
 /** A moment's picture's bytes at most (discord.ts's "The picture"). */
 export const CARD_MOST = 2 * 1024 * 1024;
 
-/** What a picture is: "png" for a 1200 by 630 PNG (its IHDR read), "gif" for a 600 by 315 GIF (the plugin's turning
- *  moment, its logical screen read), else null. */
+/** What a picture is: "png" for a 1200 by 630 PNG (its IHDR read), "gif" for a 480 by 252 GIF (the plugin's turning
+ *  moment, its logical screen read; 600 by 315 as update 10's first build drew it), else null. */
 export function cardType(b: Uint8Array): "png" | "gif" | null {
   if (b.length < 33 || b.length > CARD_MOST) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.length);
   const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   if (png.every((x, i) => b[i] === x)) return v.getUint32(16) === 1200 && v.getUint32(20) === 630 ? "png" : null;
   const gif = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]; // "GIF89a"
-  if (gif.every((x, i) => b[i] === x)) return v.getUint16(6, true) === 600 && v.getUint16(8, true) === 315 ? "gif" : null;
+  if (gif.every((x, i) => b[i] === x)) {
+    const w = v.getUint16(6, true), h = v.getUint16(8, true);
+    return (w === 480 && h === 252) || (w === 600 && h === 315) ? "gif" : null;
+  }
   return null;
 }
 
@@ -541,7 +544,7 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
     const b = new Uint8Array(await cf.arrayBuffer());
     if (isCard(b)) card = b;
   }
-  // (a turning GIF, 600 by 315, or a still PNG, 1200 by 630)
+  // (a turning GIF, 480 by 252, or a still PNG, 1200 by 630)
   // (meta's public: true, false, or "unlisted", 12/02/2026; anything else the relay's FIGHTS_PUBLIC)
   return { meta, file, public: typeof m.public === "boolean" || m.public === "unlisted" ? m.public : null, moment, card };
 }
