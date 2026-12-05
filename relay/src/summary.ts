@@ -139,7 +139,7 @@ function readGame(sm: Summary, g: Said): boolean {
 
 /** A game message from the plugin (its kept state after it, and whether it was a logout): the session it's in, the one
  *  it ended for the sessions before (archived), whether what's shown changed (tell) and whether to keep it (save). */
-export function heard(sm: Summary | null | undefined, now: number, g: Said, off: boolean):
+export function heard(sm: Summary | null | undefined, now: number, g: Said, off: boolean, before: Summary[] = []):
     { summary: Summary | null; archived?: Summary; tell: boolean; save: boolean } {
   if (off) {
     if (!sm || sm.ended) return { summary: sm || null, tell: false, save: false };
@@ -155,6 +155,7 @@ export function heard(sm: Summary | null | undefined, now: number, g: Said, off:
   if (!sm || (sm.ended && now - sm.ended > SUMMARY_GAP)) {
     archived = sm || undefined;
     sm = startFrom(now, g);
+    floorKills(sm, archived ? [archived, ...before] : before);
     tell = save = true;
   } else if (sm.ended) {
     delete sm.ended; // (back within 15 minutes: the same session)
@@ -164,6 +165,33 @@ export function heard(sm: Summary | null | undefined, now: number, g: Said, off:
   if (readGame(sm, g)) tell = save = true;
   if (sm.seen === undefined || now - sm.seen >= SEEN_EVERY) { sm.seen = now; save = true; }
   return { summary: sm, archived, tell, save };
+}
+
+/** A new session's kill counts at the login never below where an earlier session left them (12/05/2026, Jace of his own
+ *  page: "the nex kc and + amounts don't make sense to me"). The game's kept counts can lag behind (the plugin's, as
+ *  its chat last said them): his session after one that ended at Nex 300 began from 289, and credited the 17 kills
+ *  between them to the new one, in which he killed nothing. */
+export function floorKills(sm: Summary, before: Summary[]): void {
+  const base = (sm.base = sm.base || {});
+  for (const b of before) for (const [key, k] of Object.entries(b.kc || {})) {
+    if (!Number.isInteger(k.last)) continue;
+    base.kills = base.kills || {};
+    if (base.kills[key] === undefined || base.kills[key] < k.last) base.kills[key] = k.last;
+  }
+}
+
+/** A recorded encounter's kill count into the session it was fought in (12/05/2026): exact for every kill, where Dink
+ *  tells one only every so many and the game's kept counts can lag. False when it isn't in the session or says nothing
+ *  new. */
+export function foughtIn(sm: Summary | null | undefined, boss: string, kc: unknown, at: number): boolean {
+  if (!sm || !boss || !Number.isInteger(kc) || (kc as number) < 1 || at < sm.since || (sm.ended && at > sm.ended)) return false;
+  const key = boss.toLowerCase(), b = sm.kc && sm.kc[key], from = sm.base?.kills?.[key];
+  if (b && b.last >= (kc as number)) return false;
+  const k = (sm.kc = sm.kc || {});
+  const first = b ? b.first : from !== undefined && from < (kc as number) ? from : (kc as number) - 1;
+  k[key] = { ...(b || {}), name: b ? b.name : boss, first, last: kc as number };
+  sm.boss = k[key].name;
+  return true;
 }
 
 // a stream's (a channel the plugin's never been heard on): on air, a new one unless the last ended a little while ago

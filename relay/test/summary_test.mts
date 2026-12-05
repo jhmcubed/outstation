@@ -125,3 +125,20 @@ for (const [name, f] of tests) {
   console.log("ok   " + name);
 }
 console.log(passed + " passed");
+
+// (12/05/2026: a new session never starts below where an earlier one left a boss; a recorded encounter's count goes in)
+{
+  const { floorKills, foughtIn } = await import("../src/summary.ts");
+  const before = [{ since: 0, ended: 10, kc: { nex: { name: "Nex", first: 249, last: 300 } } }];
+  const got = heard(null, 100, game(289), false, before as any);
+  const sm = got.summary!;
+  ok(sm.base!.kills!.nex === 300, "the login's stale 289 raised to the last session's 300");
+  heard(sm, 200, game(306), false);
+  ok(sm.kc!.nex.first === 300 && sm.kc!.nex.last === 306, "6 kills, not 17");
+  ok(typeof floorKills === "function");
+  ok(foughtIn(sm, "Nex", 307, 300) && sm.kc!.nex.last === 307 && sm.kc!.nex.first === 300, "an encounter's count in its session");
+  ok(!foughtIn(sm, "Nex", 307, 400), "nothing new");
+  ok(!foughtIn(sm, "Nex", 310, 50), "before the session");
+  ok(foughtIn(sm, "Zulrah", 12, 300) && sm.kc!.zulrah.first === 11, "a boss new to the session: its one kill");
+  console.log("summary: floors and encounters ok");
+}
