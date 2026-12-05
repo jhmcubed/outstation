@@ -1187,7 +1187,15 @@ The manifest's `warning=` stays as the reviewer wrote it; only `commit=` changes
   that ran update 9 keeps Bank and Deathbank on, page or not, and `keepBankForPages` never sets anything (new installs
   start off, as wanted).
 
-Still Jace's, in the real game: the list in update-10/hub-pull-request.md (the Discord post and its test, a real
+**Fixed the same night** (12/05/2026, Jace: yes to the first three; Bank's left as it is): a glimpse's mark on a line
+of its own, the Discord box's Save on its own row with Send a test and Remove in full, and no Outside time for an
+uncredited kill or a visits' run (outstation#90, a2ffa38). Cut as outside-plugin **db0c9c9**
+(db0c9c9850d9167f8fe05249f3fd09a15da4eed1, outside-plugin#34): `gradle test` (262; the cut 206), `hub_cut.py --check`,
+`hub_check.py`, `start_check.py` and the local world again (the three seen, the stage recordings' metas rebuilt, the
+client log clean). The fork's `outside-update-10` now points at db0c9c9 (jhmcubed/plugin-hub 1b58f02); the pull
+request's compare is eb6b59c...db0c9c9.
+
+Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on db0c9c9 (the Discord post and its test, a real
 Mole or KBD twice, a real level, slot or task).
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
