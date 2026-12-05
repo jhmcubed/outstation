@@ -11,6 +11,7 @@
 //   POST <relay>/dink/<channel>?key=<key>                              Dink, as to a Discord webhook (a fallback)
 //   /clips/<channel>...                                                 clips on the player's Outside page (clips.ts)
 //   /fights/<channel>...                                                recorded fights on the player's page, their scene moments (fights.ts)
+//   POST <relay>/recap/<channel>/<id>[?code=]                           an encounter's recap from its ticks' facts, written by Workers AI and kept (recap.ts; 12/05/2026)
 //   /keep/<channel>/<bank|model|clog>                                   their bank, their model and their collection log, for the page (keep.ts)
 //   /keep/<channel>/layout                                              the page's arrangement and theme song (keep.ts; 11/21/2026)
 //   /link/<channel>[/<other>]?key=<key>                                alts under one page: a code, claimed, shown, unlinked (link.ts; update 11)
@@ -150,6 +151,8 @@ import { Records, CHUNK_ID, RECORD_CHUNK, YEAR_MOST, answer as recordAnswer, COR
 import { Lookups } from "./lookups";
 import { BACKUP_DAYS, BACKUP_PREFIX, DAY_RE, type Written, backupDay, backupDue, backupStorage, daysToDrop, seal } from "./backup";
 import { laneOf, tooMany, withinLimits } from "./limits";
+import { recapFor } from "./recap";
+const RECAP_BODY = 4096; // (a recap's facts: about 700 bytes)
 import { type Support, FOUNDERS_MOST, founderNo, foundersFrom, supportList } from "./support";
 
 export { Channel, Aether, Records, Lookups };
@@ -1449,6 +1452,33 @@ export default {
       }
       if (request.method === "GET" || request.method === "POST") return channelStub(env, parts[1]).fetch(toChannel(request, parts[1], "/_fights"));
       return new Response(null, { status: 405 });
+    }
+
+    // an encounter's recap (12/05/2026, recap.ts): POST with the facts Debrief's coach read from its recording; the
+    // channel's list read as the fight page reads it (so only a fight this reader may see), then the recap kept for
+    // those facts, or a new one from Workers AI
+    if (parts[0] === "recap" && parts.length === 3 && NAME.test(parts[1]) && /^[A-Za-z0-9_-]{22}$/.test(parts[2])) {
+      const cors = { "access-control-allow-origin": "*", "cache-control": "no-store" };
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "POST", "access-control-allow-headers": "content-type", "access-control-max-age": "86400" } });
+      if (request.method !== "POST") return new Response(null, { status: 405, headers: cors });
+      if (!fightsOn(env)) return Response.json({ error: "fights aren't on here" }, { status: 404, headers: cors });
+      const n = parseInt(request.headers.get("content-length") || "0") || 0;
+      const text = n > RECAP_BODY ? "" : await request.text();
+      if (!text || text.length > RECAP_BODY) return Response.json({ error: "a recap's body is {\"facts\": …}, 4 KB at most" }, { status: 400, headers: cors });
+      let body: { facts?: unknown };
+      try { body = JSON.parse(text); } catch { return Response.json({ error: "not JSON" }, { status: 400, headers: cors }); }
+      const ask = new URL(url.origin + "/fights/" + encodeURIComponent(parts[1]));
+      ask.searchParams.set("with", parts[2]);
+      const code = url.searchParams.get("code");
+      if (code) ask.searchParams.set("code", code);
+      const r = await channelStub(env, parts[1]).fetch(toChannel(new Request(ask.toString()), parts[1], "/_fights"));
+      if (r.status !== 200) return new Response(r.body, { status: r.status, headers: { ...cors, "content-type": "application/json" } });
+      const list = (await r.json()) as { fights?: Fight[]; history?: import("./fights").TimeEntry[] };
+      const fight = (list.fights || []).find((f) => f.id === parts[2]);
+      if (!fight) return Response.json({ error: "no encounter with that id on this page" }, { status: 404, headers: cors });
+      const got = await recapFor(env, parts[1], fight, list.history || [], body?.facts);
+      if ("error" in got) return Response.json({ error: got.error }, { status: got.status, headers: cors });
+      return Response.json({ id: fight.id, ...got }, { headers: cors });
     }
 
     // kept for a player's page (keep.ts, 11/14/2026): their bank and their model, through the channel

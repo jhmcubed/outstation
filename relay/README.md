@@ -38,6 +38,8 @@ The Records (one object per channel, `src/record.ts`, since 11/10/2026) keep eac
 
 While live, the frames keep the object awake. The last frame lives in memory only. SAFETY.md, "What the relay keeps", says all of it for the people it's about, and for how long.
 
+An encounter's recap (12/05/2026, `src/recap.ts`; `../docs/protocol.md`, "An encounter's recap"): `POST /recap/<channel>/<id>` with the numbers Debrief's coach read from the recording, written by Workers AI (the `AI` binding, on the Free plan's daily allowance) and kept in the CLIPS bucket by the SHA-256 of those numbers. wrangler dev can't start the AI binding without an account, so `npm run dev` and the protocol tests run from `.wrangler-local.jsonc`, wrangler.jsonc without that line (`tools/local-config.mjs`); there a recap answers 503.
+
 ## On this PC
 
 ```bash
@@ -45,7 +47,7 @@ npm install
 ```
 
 ```bash
-npx wrangler dev --port 8790 --var ADMIN_TOKEN:<a long random string>
+npm run dev -- --port 8790 --var ADMIN_TOKEN:<a long random string>
 ```
 
 `wrangler dev` runs the Worker in workerd, with no Cloudflare account needed. To hand out a channel:

@@ -28,6 +28,9 @@
     { "tag": "v3", "new_sqlite_classes": ["Records"] },
     { "tag": "v4", "new_sqlite_classes": ["Lookups"] }
   ],
+  // Workers AI (12/05/2026, src/recap.ts): an encounter's recap, on the Free plan's 10,000 free Neurons a day (past
+  // them a request fails; nothing is billed). Each fight's recap is written once and kept in CLIPS.
+  "ai": { "binding": "AI" }, // (one line: wrangler dev can't start it without an account, so local runs leave this line out: npm run dev, tests/protocol_test.py)
   // the rate limits (12/05/2026; src/limits.ts): what one address may ask in a minute before a Durable Object is woken
   // (Workers Rate Limiting: free, per Cloudflare location, approximate). Fight uploads are never limited.
   "ratelimits": [
