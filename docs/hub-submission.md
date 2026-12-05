@@ -1148,7 +1148,7 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 846fd59, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin fb34677, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1277,6 +1277,15 @@ trip's bar in Recent in outside.wiki's teal, not lime) cut as outside-plugin **8
 passes (16), the client log clean (update-10/local-world-results/stagecheck-846fd59.txt). The relay's half of #107 (the post's line and title name its kind)
 and the bigger star picture (outside-wiki#240) are live for every version. The fork's `outside-update-10` needs moving to
 846fd59, with Jace's OK in the thread; his in-game list is on 846fd59 (item 11: what's new).
+
+**Every long hover wrapped** (12/05/2026, Jace: "there are quite a few that are very long like that across the screen"):
+outstation main baa69ed (#112: a setting's description over 80 characters starts with `WRAP`, a 260 px div inside
+RuneLite's own `<html>`; the side tab's hovers over 48 characters through `tip()`, 220 px; Record my encounters and Put
+each encounter on my page shorter) cut as outside-plugin **fb34677** (fb346771196cd0b1bc0a3b9cc6c2e41dc42d681e,
+outside-plugin#40), on 846fd59. `hub_cut.py --check` matches; `gradle test` (210), `hub_check.py` and `start_check.py`
+pass; the local world on fb34677: every stage passes (16),
+the client log clean (update-10/local-world-results/stagecheck-fb34677.txt). The fork's `outside-update-10`
+needs moving to fb34677, with Jace's OK in the thread.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
