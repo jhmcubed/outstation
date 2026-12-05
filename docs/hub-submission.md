@@ -659,7 +659,7 @@ Jace, before the Reddit post (ghillie's `claude/outside-launch.md`, "Before any 
 default so people arent concerned about privacy as much as they would be if it started on". The one exception to "every
 switch starts on" (11/17/2026). On top of update 9 (eb6b59c), nothing else in it.
 
-- `OutsideConfig.bank()` and `deathbank()` return false; their descriptions say "Off (to begin with). On, …", as the
+- `OutsideConfig.bank()` and `deathbank()` return false; their descriptions say "Off to begin with. On, …", as the
   other off switches do. Their warnings are unchanged and now show the first time a player switches them on.
 - README.hub.md (the Hub's README): the On your page line and Never sent say they start off. README.md's two lines too.
 - **Players who have a page already keep them** (Jace: "i feel like existing pages should stay as they are ... people
