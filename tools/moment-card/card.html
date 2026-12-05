@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8">
+<!-- A fight's moment drawn for its link's preview (12/05/2026; the relay's src/discord.ts, "The picture"; README.md
+     beside this file): the moment as outside.wiki's own moment.js draws it, from the camera it was kept with, and what
+     happened written over it in the game's fonts. render.mjs serves this page with outside.wiki's /_outside/ beside it. -->
+<style>
+@font-face{font-family:"RuneScape Small";src:url(/_outside/media/fonts/runescape-small.woff2)}
+@font-face{font-family:"RuneScape Large";src:url(/_outside/media/fonts/runescape-large.woff2)}
+@font-face{font-family:"RuneScape Chat '07";src:url(/_outside/media/fonts/runescape-chat.woff2)}
+@font-face{font-family:"RuneScape Chat '07";src:url(/_outside/media/fonts/runescape-chat-bold.woff2);font-weight:bold}
+html,body{margin:0;background:#000}
+#c{position:relative;width:1200px;height:630px;overflow:hidden;background:#000;font-family:"RuneScape Small";-webkit-font-smoothing:none;font-smooth:never}
+#m{position:absolute;left:0;top:-40px;width:1200px;height:700px}
+.shade{position:absolute;left:0;right:0;bottom:0;height:230px;background:linear-gradient(to bottom,rgba(0,0,0,0),rgba(0,0,0,.86) 55%,#000)}
+.top{position:absolute;left:36px;top:26px;font-size:32px;color:#9a9a9a;text-shadow:2px 2px #000}
+.top b{color:#0494aa;font-weight:normal}
+.what{position:absolute;left:36px;bottom:92px;font-family:"RuneScape Large";font-size:64px;line-height:64px;color:#b9ff00;text-shadow:3px 3px #000}
+.line{position:absolute;left:36px;bottom:40px;font-family:"RuneScape Chat '07";font-weight:bold;font-size:40px;color:#fff;text-shadow:2px 2px #000}
+.line i{font-style:normal;color:#ff66b2}
+.addr{position:absolute;right:36px;bottom:40px;font-size:32px;color:#0494aa;text-shadow:2px 2px #000}
+.star{font-family:"RuneScape Large"}
+</style>
+<div id="c"><div id="m"></div><div class="shade"></div>
+<div class="top">⊂λ,ｍ⊙ recovered footage <span class="star">✼</span> <b>Outside</b></div>
+<div class="what" id="what"></div><div class="line" id="line"></div><div class="addr" id="addr"></div></div>
+<script src="/_outside/replay/3d/moment.js"></script><script>
+const q=new URLSearchParams(location.search);
+document.getElementById('what').textContent=q.get('what');
+// (the line's ✼ in the game's own glyph: RuneScape Large's)
+const line=document.getElementById('line');
+String(q.get('line')||'').split('✼').forEach((part,i)=>{if(i){const s=document.createElement('span');s.className='star';s.textContent='✼';line.append(s);}line.append(part);});
+document.getElementById('addr').textContent=q.get('addr')||'outside.wiki/sburb';
+window.done=new Promise(async(ok,bad)=>{try{await document.fonts.ready;
+const bytes=new Uint8Array(await (await fetch('/moment.bin')).arrayBuffer());
+const h=OutsideMoment.mount(document.getElementById('m'),bytes,{framing:'kept',idle:false,loop:false,caption:false,grip:false,preserve:true});
+await h.ready;setTimeout(()=>ok(h.meta),5000);}catch(e){bad(String(e))}});
+</script>

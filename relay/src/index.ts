@@ -981,14 +981,20 @@ function almanacAnswer(body: unknown, status = 200): Response {
 //   POST /admin/fights/<channel>/<id>/moment?tick=<t>   the file as the owner's upload takes it (fights.ts, readMoment),
 //   only for a fight with no moment; with &replace=1 (11/28/2026, Jace: "make the change and then lets re-scan"), over
 //   the one it has, for a moment an older plugin made wrong (update 7's second floor, Yama's fire). The admin token.
+// And the picture of a fight's moment (12/05/2026; discord.ts, "The picture"):
+//   POST /admin/fights/<channel>/<id>/card   a 1200 by 630 PNG, from the moment-card workflow: the CARD_TOKEN (or the
+//   admin token); kept, and the Discord post waiting for it sent.
 async function keeperMoment(request: Request, env: Env, parts: string[]): Promise<Response> {
   const auth = request.headers.get("authorization") || "";
-  if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !sameText(auth, "Bearer " + env.ADMIN_TOKEN)) return new Response("no", { status: 403 });
+  const card = parts[4] === "card";
+  const keeperOk = !!env.ADMIN_TOKEN && env.ADMIN_TOKEN.length >= 16 && sameText(auth, "Bearer " + env.ADMIN_TOKEN);
+  const cardOk = card && !!env.CARD_TOKEN && env.CARD_TOKEN.length >= 16 && sameText(auth, "Bearer " + env.CARD_TOKEN);
+  if (!keeperOk && !cardOk) return new Response("no", { status: 403 });
   const name = parts[2] || "", id = parts[3] || "";
-  if (!NAME.test(name) || parts.length !== 5 || parts[4] !== "moment") return new Response("which fight?", { status: 400 });
+  if (!NAME.test(name) || parts.length !== 5 || (parts[4] !== "moment" && !card)) return new Response("which fight?", { status: 400 });
   if (request.method !== "POST") return new Response(null, { status: 405 });
   const url = new URL(request.url);
-  url.searchParams.set("id", id); url.searchParams.set("moment", "1");
+  url.searchParams.set("id", id); url.searchParams.set(card ? "card" : "moment", "1");
   return channelStub(env, name).fetch(toChannel(new Request(url.toString(), request), name, "/_fights_admin"));
 }
 
@@ -1317,6 +1323,14 @@ export default {
       }
       // (a fight's scene moment, 11/21/2026: /fights/<channel>/<id>/moment to keep or take away, /moment.bin to fetch)
       if (parts.length === 4) {
+        // (and its moment's picture, card.png, 12/05/2026: discord.ts, "The picture"; read only)
+        if (/^[A-Za-z0-9_-]{22}$/.test(parts[2]) && (parts[3] === "card.png" || parts[3] === "card.gif")) {
+          if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
+          url.searchParams.set("id", parts[2]); url.searchParams.set("card", "1"); url.searchParams.set("file", "1");
+          url.searchParams.set("type", parts[3].slice(5));
+          url.searchParams.delete("moment");
+          return channelStub(env, parts[1]).fetch(toChannel(new Request(url.toString(), request), parts[1], "/_fights"));
+        }
         if (!/^[A-Za-z0-9_-]{22}$/.test(parts[2]) || (parts[3] !== "moment" && parts[3] !== "moment.bin")) return new Response(null, { status: 404 });
         url.searchParams.set("id", parts[2]);
         url.searchParams.set("moment", "1");

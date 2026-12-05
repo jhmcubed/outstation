@@ -3,8 +3,8 @@
 //
 //   node test/discord_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { DISCORD_NONE, POSTED_MOST, WEBHOOK, discordAsked, discordMessage, discordReason, discordShown, fightLength, postedPut } from "../src/discord.ts";
-import type { Fight } from "../src/fights.ts";
+import { DISCORD_NONE, POSTED_MOST, WEBHOOK, cardWords, discordAsked, discordMessage, discordReason, discordShown, fightLength, postedPut } from "../src/discord.ts";
+import { type Fight, cardType, isCard } from "../src/fights.ts";
 
 let passed = 0;
 const tests: [string, () => void][] = [];
@@ -110,6 +110,55 @@ test("glimpses (update 10): their own tick, on to begin with, their own line; a 
   deepStrictEqual((discordAsked(DISCORD_NONE, { glimpses: false }) as typeof DISCORD_NONE).glimpses, false);
   const mole = fight({ foe: "Giant Mole", times: [{ boss: "Giant Mole", time: "0:45.00", t: 9, by: "outside", best: true }] });
   ok(String(discordMessage("Me", "me", mole, "best").content).includes("(timed by Outside)"));
+});
+
+test("the picture's words: what happened, and who, against what, the time or the item", () => {
+  const best = fight({ foe: "Nex", times: [{ boss: "Nex", time: "0:46.20", t: 9, best: true }] });
+  deepStrictEqual(cardWords("sburb", "sburb", best, "best"), { what: "new personal best", line: "sburb ✼ Nex ✼ 0:46.20" });
+  deepStrictEqual(cardWords("", "sburb", fight({ foe: "Nex", slots: ["Nexling", "Torva full helm (damaged)"] }), "slots"),
+    { what: "new collection log slots", line: "sburb ✼ Nex ✼ Nexling, Torva full helm (damaged)".slice(0, 60) });
+  deepStrictEqual(cardWords("Me", "me", fight({ glimpse: "pet", foe: "Heron" }), "glimpse"), { what: "a pet", line: "Me ✼ Heron" });
+  deepStrictEqual(cardWords("Me", "me", fight({ glimpse: "pet", foe: "a pet" }), "glimpse"), { what: "a pet", line: "Me" });
+  deepStrictEqual(cardWords("Me", "me", fight({ glimpse: "level", foe: "Fishing level 99" }), "glimpse"), { what: "level 99", line: "Me ✼ Fishing" });
+  deepStrictEqual(cardWords("Me", "me", fight({ glimpse: "slot", foe: "Heron" }), "glimpse"), { what: "new collection log slot", line: "Me ✼ Heron" });
+  strictEqual(cardWords("Me", "me", fight({ died: true }), "fight").what, "the subject fell");
+  ok(cardWords("M\u0000e", "me", fight(), "kept").line.startsWith("M e ✼ Vorkath"));
+});
+
+test("with its picture: the post's own embed, the link not unfurled again", () => {
+  const f = fight({ foe: "Nex", card: { size: 9, at: 0, type: "gif" }, times: [{ boss: "Nex", time: "0:46.20", t: 9, best: true }] });
+  const m = discordMessage("sburb", "sburb", f, "best") as { content: string; embeds: { title: string; url: string; image: { url: string } }[] };
+  ok(m.content.endsWith("\n<https://outside.wiki/sburb/fight/AAAAAAAAAAAAAAAAAAAAAA>"));
+  strictEqual(m.embeds[0].image.url, "https://relay.ghillie.workers.dev/fights/sburb/AAAAAAAAAAAAAAAAAAAAAA/card.gif");
+  strictEqual(m.embeds[0].title, "Nex · sburb's fight");
+  strictEqual(m.embeds[0].url, "https://outside.wiki/sburb/fight/AAAAAAAAAAAAAAAAAAAAAA");
+  const g = discordMessage("Me", "me", fight({ glimpse: "slot", foe: "Heron", card: { size: 9, at: 0 } }), "glimpse") as { embeds: { title: string; image: { url: string } }[] };
+  strictEqual(g.embeds[0].title, "a new collection log slot: Heron · Me's glimpse");
+  ok(g.embeds[0].image.url.endsWith("/card.png"));
+  ok(!("embeds" in discordMessage("Me", "me", fight(), "fight")));
+});
+
+test("a picture is a 1200 by 630 PNG or a 600 by 315 GIF", () => {
+  const png = (w: number, h: number) => {
+    const b = new Uint8Array(40);
+    b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+    const v = new DataView(b.buffer);
+    v.setUint32(16, w); v.setUint32(20, h);
+    return b;
+  };
+  ok(isCard(png(1200, 630)));
+  ok(!isCard(png(1200, 631)));
+  ok(!isCard(new Uint8Array(40)));
+  const gif = (w: number, h: number) => {
+    const b = new Uint8Array(40);
+    b.set([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
+    const v = new DataView(b.buffer);
+    v.setUint16(6, w, true); v.setUint16(8, h, true);
+    return b;
+  };
+  strictEqual(cardType(gif(600, 315)), "gif");
+  strictEqual(cardType(gif(1200, 630)), null);
+  strictEqual(cardType(png(1200, 630)), "png");
 });
 
 for (const [name, f] of tests) {

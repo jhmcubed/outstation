@@ -33,8 +33,8 @@ import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyj
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
 import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
-import { DISCORD_NONE, type DiscordSet, type DiscordWhy, discordAsked, discordMessage, discordReason, discordShown, postedPut } from "./discord";
-import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
+import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, postedPut } from "./discord";
+import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -62,6 +62,11 @@ export interface Env {
   NOTES_PAGE?: string; // (tests) the register sends and pages this many notes (11/17/2026)
   RECORD_CHUNKS?: string; // (tests) a channel's record chunks at most (record.ts's RECORD_CHUNKS: 2000)
   ADMIN_TOKEN?: string;
+  CARD_TOKEN?: string; // (12/05/2026, discord.ts's "The picture") the picture-drawing workflow's key for /admin/fights/…/card
+  CARD_DISPATCH?: string; // a GitHub token that may start that workflow in jhmcubed/outstation; unset: posts go at once, as before
+  CARD_REPO?: string; // (tests) where the workflow is asked for ("jhmcubed/outstation"); CARD_API its address (tests)
+  CARD_API?: string;
+  CARD_WAIT_S?: string; // (tests) how long a post waits for its picture (CARD_WAIT)
   OPEN_CLAIM?: string; // "1": the first transmitter claims a channel, as relay.py does (local tests only)
   MAX_VIEWERS?: string; // a ceiling on any channel's viewers ("0" or unset: none beyond the channel's own cap)
   MIN_CLIENT?: string; // the oldest outstation client let in (its v=); older ones are told to update (4026)
@@ -2179,6 +2184,7 @@ export class Channel extends DurableObject<Env> {
     if (p) due.push(p.open ? p.ends : (p.closed || 0) + this.pollKept());
     if (g && g.result) due.push(g.result.at + this.guessKept());
     due.push(...this.witDue());
+    if (this.cardDue) due.push(this.cardDue); // (a Discord post waiting for its picture: discord.ts, "The picture")
     if (due.length) this.ctx.storage.setAlarm(Math.min(...due));
   }
 
@@ -2196,6 +2202,7 @@ export class Channel extends DurableObject<Env> {
       this.broadcast(pyjson({ guess_gone: g.id }));
     }
     if (this.witDue().some((t) => now >= t - 5)) await this.witnessCheck();
+    await this.cardsDue(now);
     this.schedule();
   }
 
@@ -2540,7 +2547,7 @@ export class Channel extends DurableObject<Env> {
     await this.ctx.storage.put("fightTimes", historyGone(await this.fightTimes(), gone.map((f) => f.id), takenDown));
     await this.ctx.storage.delete(gone.map((f) => "fight:" + f.id));
     // (their scene moments with them, and the page's featured fight if it was one: 11/21/2026)
-    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id)]));
+    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id), ...(f.card ? [cardKey(this.name, f.id, f.card.type || "png")] : [])]));
     const featured = await this.ctx.storage.get<string>("fightFeatured");
     if (featured && gone.some((f) => f.id === featured)) await this.ctx.storage.delete("fightFeatured");
   }
@@ -2634,8 +2641,79 @@ export class Channel extends DurableObject<Env> {
       const posted = (await this.ctx.storage.get<string[]>("discordPosted")) || [];
       if (posted.includes(f.id)) return;
       await this.ctx.storage.put("discordPosted", postedPut(posted, f.id)); // (before the send: never twice)
+      // (its moment drawn first, when it has one and the workflow can be asked: discord.ts, "The picture")
+      if (f.moment && !f.card && this.env.CARD_DISPATCH && this.env.CLIPS && (await this.cardAsk(f, reason))) return;
       await this.discordSend(s, discordMessage(this.shownName() || "", this.name, f, reason));
     })().catch(() => undefined));
+  }
+
+  /** The soonest a waiting post gives up on its picture (kept here for schedule(); the alarm is the record's). */
+  cardDue = 0;
+  cardWait(): number { return (parseFloat(this.env.CARD_WAIT_S || "") * 1000) || CARD_WAIT; }
+
+  /** The workflow asked to draw a fight's moment, its post kept waiting for it: true, or false if GitHub refused (the
+   *  post then goes at once). discord.ts, "The picture". */
+  async cardAsk(f: Fight, reason: CardWaiting["reason"]): Promise<boolean> {
+    const words = cardWords(this.shownName() || "", this.name, f, reason);
+    let r: Response;
+    try {
+      r = await fetch((this.env.CARD_API || "https://api.github.com") + "/repos/" + (this.env.CARD_REPO || "jhmcubed/outstation") + "/dispatches", {
+        method: "POST",
+        headers: { authorization: "Bearer " + this.env.CARD_DISPATCH, accept: "application/vnd.github+json", "user-agent": "outside-relay", "content-type": "application/json" },
+        body: JSON.stringify({ event_type: "moment-card", client_payload: { channel: this.name, id: f.id, what: words.what, line: words.line, addr: "outside.wiki/" + this.name } }),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      return false;
+    }
+    if (!r.ok) return false;
+    const waiting = (await this.ctx.storage.get<Record<string, CardWaiting>>("cardWaiting")) || {};
+    const due = Date.now() + this.cardWait();
+    waiting[f.id] = { reason, due };
+    await this.ctx.storage.put("cardWaiting", waiting);
+    this.cardDue = Math.min(...Object.values(waiting).map((w) => w.due));
+    this.schedule();
+    return true;
+  }
+
+  /** The waiting posts whose picture came (`id`) or whose wait is over, sent; the rest left waiting. */
+  async cardsDue(now: number, id?: string) {
+    const waiting = (await this.ctx.storage.get<Record<string, CardWaiting>>("cardWaiting")) || {};
+    const go = Object.keys(waiting).filter((k) => k === id || now >= waiting[k].due - 5);
+    if (go.length) {
+      const s = await this.discordSet();
+      for (const k of go) {
+        const reason = waiting[k].reason;
+        delete waiting[k];
+        const f = await this.ctx.storage.get<Fight>("fight:" + k);
+        // (one taken down or hidden while it waited isn't posted)
+        if (f && f.public === true && s.url && !s.broken) await this.discordSend(s, discordMessage(this.shownName() || "", this.name, f, reason));
+      }
+      if (Object.keys(waiting).length) await this.ctx.storage.put("cardWaiting", waiting);
+      else await this.ctx.storage.delete("cardWaiting");
+    }
+    const left = Object.values(waiting).map((w) => w.due);
+    this.cardDue = left.length ? Math.min(...left) : 0;
+  }
+
+  /** The workflow's picture of a fight's moment (index.ts's /admin/fights/<channel>/<id>/card): kept, and the post
+   *  waiting for it sent (discord.ts, "The picture"). */
+  async cardPut(request: Request, id: string): Promise<Response> {
+    const f = FIGHT_ID.test(id) ? await this.ctx.storage.get<Fight>("fight:" + id) : undefined;
+    if (!f) return json({ error: "no such fight" }, 404);
+    if (!this.env.CLIPS) return json({ error: "no storage here" }, 503);
+    const n = Number(request.headers.get("content-length") || "0");
+    if (n > CARD_MOST) return json({ error: "a picture is 2 MB at most" }, 413);
+    const b = new Uint8Array(await request.arrayBuffer());
+    const type = cardType(b);
+    if (!type) return json({ error: "a picture is a 1200 by 630 PNG or a 600 by 315 GIF" }, 415);
+    if (f.card && (f.card.type || "png") !== type) await this.env.CLIPS.delete(cardKey(this.name, id, f.card.type || "png"));
+    await this.env.CLIPS.put(cardKey(this.name, id, type), b, { httpMetadata: { contentType: "image/" + type } });
+    f.card = { size: b.length, at: Date.now(), ...(type === "gif" ? { type } : {}) };
+    await this.ctx.storage.put("fight:" + id, f);
+    await this.cardsDue(Date.now(), id);
+    this.schedule();
+    return json({ id, card: f.card }, 201);
   }
 
   /** /fights/<channel>[/<id>] (index.ts, which has checked the switch): the list, an upload, a file, shown or kept, taken
@@ -2645,6 +2723,7 @@ export class Channel extends DurableObject<Env> {
     // (the keeper's, index.ts's /admin/fights: only a moment for a fight that has none, 11/26/2026; or, with replace=1,
     // one made again over a moment an older plugin made wrong, 11/28/2026)
     if (keeper) {
+      if (request.method === "POST" && q.get("card") === "1") return this.cardPut(request, q.get("id") || "");
       if (request.method !== "POST" || q.get("moment") !== "1") return json({ error: "only a moment" }, 405);
       const f = FIGHT_ID.test(q.get("id") || "") ? await this.ctx.storage.get<Fight>("fight:" + q.get("id")) : undefined;
       if (!f) return json({ error: "no such fight" }, 404);
@@ -2656,7 +2735,7 @@ export class Channel extends DurableObject<Env> {
     if (q.get("discord") === "1" && !keeper) return this.discordRoute(request, q, owner);
     const id = q.get("id") || "";
     // (the fight's scene moment, 11/21/2026: index.ts's /moment and /moment.bin)
-    const moment = q.get("moment") === "1";
+    const moment = q.get("moment") === "1", card = q.get("card") === "1";
     if (request.method === "GET" || request.method === "HEAD") {
       if (!owner && this.meta.code && (q.get("code") || "") !== this.meta.code) return json({ error: "wrong watch code" }, 403);
       const list = await this.fightList();
@@ -2665,7 +2744,8 @@ export class Channel extends DurableObject<Env> {
         // (an unlisted one to anyone who has its link, as a shown one: fights.ts, "Unlisted")
         if (!f || !openedBy(f, !!owner)) return json({ error: "no such fight" }, 404);
         if (moment && !f.moment) return json({ error: "no moment kept of this fight" }, 404);
-        const r = await serveFile(this.env.CLIPS, moment ? momentKey(this.name, f.id) : fightKey(this.name, f.id), request);
+        if (card && (!f.card || (f.card.type || "png") !== q.get("type"))) return json({ error: "no picture of this fight" }, 404);
+        const r = await serveFile(this.env.CLIPS, card ? cardKey(this.name, f.id, f.card!.type || "png") : moment ? momentKey(this.name, f.id) : fightKey(this.name, f.id), request);
         // (a fight kept to themselves, or on a friends-only page, never kept by a cache along the way; a shown or unlisted
         // one five minutes, so one hidden again or taken down stops being served soon after)
         const h = new Headers(r.headers);
@@ -2780,6 +2860,12 @@ export class Channel extends DurableObject<Env> {
     if (got.moment) {
       await this.env.CLIPS.put(momentKey(this.name, fight.id), got.moment.file, { httpMetadata: { contentType: "application/octet-stream" } });
       fight.moment = { tick: got.moment.tick, size: got.moment.file.length, at: now };
+      // (and its picture, drawn by the plugin as it went up: update 10, discord.ts's "The picture")
+      const type = got.card ? cardType(got.card) : null;
+      if (got.card && type) {
+        await this.env.CLIPS.put(cardKey(this.name, fight.id, type), got.card, { httpMetadata: { contentType: "image/" + type } });
+        fight.card = { size: got.card.length, at: now, ...(type === "gif" ? { type } : {}) };
+      }
     }
     // (update 10: a time timed by Outside is a best only against the page's own Outside times for that boss)
     if (fight.times?.some((k) => k.by === "outside")) fight.times = outsideBests(await this.fightTimes(), fight);

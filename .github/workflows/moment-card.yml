@@ -1,0 +1,61 @@
+# A fight's moment drawn for its Discord post's preview (12/05/2026; tools/moment-card/README.md; relay/src/discord.ts,
+# "The picture"). The relay starts this (repository_dispatch "moment-card", with its CARD_DISPATCH token) when a fight
+# with a scene moment is about to be posted to a page's Discord; the picture goes back to the relay with the repository
+# secret CARD_TOKEN (the relay's secret of the same name), which posts. A public repository's runs cost nothing; each
+# takes about a minute. By hand (Actions, moment-card, Run workflow) it draws one and keeps it as the run's artifact
+# without sending it.
+name: moment-card
+on:
+  repository_dispatch:
+    types: [moment-card]
+  workflow_dispatch:
+    inputs:
+      channel: { description: "the page (channel)", required: true }
+      id: { description: "the fight's id", required: true }
+      what: { description: "what happened (large)", required: true, default: "new personal best" }
+      line: { description: "the line under it", required: true, default: "sburb ✼ Nex ✼ 0:46.20" }
+
+permissions:
+  contents: read
+
+jobs:
+  draw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/moment-card
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: playwright's chromium
+        working-directory: tools/moment-card
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --only-shell chromium
+      - name: the moment drawn
+        working-directory: tools/moment-card
+        # (the payload's words reach the script only through the environment, never the shell's text)
+        env:
+          CHANNEL: ${{ github.event.client_payload.channel || inputs.channel }}
+          ID: ${{ github.event.client_payload.id || inputs.id }}
+          WHAT: ${{ github.event.client_payload.what || inputs.what }}
+          LINE: ${{ github.event.client_payload.line || inputs.line }}
+        run: node render.mjs "$CHANNEL" "$ID" "$WHAT" "$LINE" card.png
+      - name: sent to the relay
+        if: github.event_name == 'repository_dispatch'
+        working-directory: tools/moment-card
+        env:
+          CHANNEL: ${{ github.event.client_payload.channel }}
+          ID: ${{ github.event.client_payload.id }}
+          CARD_TOKEN: ${{ secrets.CARD_TOKEN }}
+        run: |
+          curl -sS --fail-with-body -X POST -H "Authorization: Bearer $CARD_TOKEN" -H "Content-Type: image/png" \
+            --data-binary @card.png "https://relay.ghillie.workers.dev/admin/fights/$CHANNEL/$ID/card"
+      - name: kept as the run's artifact (by hand)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: card
+          path: tools/moment-card/card.png
