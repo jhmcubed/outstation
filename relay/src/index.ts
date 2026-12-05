@@ -1324,9 +1324,10 @@ export default {
       // (a fight's scene moment, 11/21/2026: /fights/<channel>/<id>/moment to keep or take away, /moment.bin to fetch)
       if (parts.length === 4) {
         // (and its moment's picture, card.png, 12/05/2026: discord.ts, "The picture"; read only)
-        if (/^[A-Za-z0-9_-]{22}$/.test(parts[2]) && parts[3] === "card.png") {
+        if (/^[A-Za-z0-9_-]{22}$/.test(parts[2]) && (parts[3] === "card.png" || parts[3] === "card.gif")) {
           if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
           url.searchParams.set("id", parts[2]); url.searchParams.set("card", "1"); url.searchParams.set("file", "1");
+          url.searchParams.set("type", parts[3].slice(5));
           url.searchParams.delete("moment");
           return channelStub(env, parts[1]).fetch(toChannel(new Request(url.toString(), request), parts[1], "/_fights"));
         }

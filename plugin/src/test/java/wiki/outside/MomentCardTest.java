@@ -78,6 +78,14 @@ public class MomentCardTest
 			BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
 			assertEquals(MomentCard.W, img.getWidth());
 			assertEquals(MomentCard.H, img.getHeight());
+			// (and turning: a looping GIF at half the size, every frame)
+			byte[] gif = MomentCard.turning(raw, new String[]{"a pet", "me \u273c Heron"}, "outside.wiki/me");
+			assertEquals("GIF89a", new String(gif, 0, 6, java.nio.charset.StandardCharsets.US_ASCII));
+			javax.imageio.ImageReader r = ImageIO.getImageReadersByFormatName("gif").next();
+			r.setInput(ImageIO.createImageInputStream(new ByteArrayInputStream(gif)));
+			assertEquals(MomentCard.TURN_FRAMES, r.getNumImages(true));
+			assertEquals(MomentCard.W / 2, r.getWidth(0));
+			assertEquals(MomentCard.H / 2, r.getHeight(0));
 		}
 	}
 
@@ -98,6 +106,14 @@ public class MomentCardTest
 		if (out != null)
 		{
 			Files.write(new File(out).toPath(), png);
+		}
+		t0 = System.nanoTime();
+		byte[] gif = MomentCard.turning(Files.readAllBytes(new File(file).toPath()),
+			new String[]{"new personal best", "sburb \u273c Nex \u273c 0:46.20"}, "outside.wiki/sburb");
+		System.out.println("turned in " + (System.nanoTime() - t0) / 1_000_000 + " ms, " + gif.length + " bytes");
+		if (out != null)
+		{
+			Files.write(new File(out.replace(".png", ".gif")).toPath(), gif);
 		}
 	}
 

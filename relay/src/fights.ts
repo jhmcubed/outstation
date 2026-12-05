@@ -22,8 +22,9 @@
 //                                                    MAX_MOMENT; the tick also as the X-Moment-Tick header), one a fight
 //   GET    /fights/<channel>/<id>/moment.bin         the moment (whoever may see the fight)
 //   DELETE /fights/<channel>/<id>/moment             the moment taken away (the owner's)
-//   GET    /fights/<channel>/<id>/card.png           the moment drawn for a link's preview, when it has been (whoever
-//                                                    may see the fight; 12/05/2026, discord.ts's "The picture")
+//   GET    /fights/<channel>/<id>/card.gif|card.png  the moment drawn for a link's preview, when it has been: the
+//                                                    plugin's turning GIF, or a still PNG (whoever may see the fight;
+//                                                    12/05/2026, discord.ts's "The picture")
 //   POST   /fights/<channel>?bestshow=...            410: the switch is gone (12/03/2026, below)
 //   POST   /fights/<channel>/<id>?times=1            its kill times (the owner's; the body {"times": [FightTime, ...]},
 //                                                    at most MAX_TIMES_BODY bytes, [] for "read: the game gave none")
@@ -126,7 +127,7 @@ export interface Fight {
   unlisted?: true; // (with public false) opened by anyone with its link, listed for no one but its owner (12/02/2026)
   up: number; // when it was put up (unix ms)
   moment?: { tick: number; size: number; at: number }; // its scene moment, if its owner kept one (at: when, unix ms)
-  card?: { size: number; at: number }; // (12/05/2026, discord.ts's "The picture") its moment drawn for a link's preview
+  card?: { size: number; at: number; type?: "gif" }; // (12/05/2026, discord.ts's "The picture") its moment drawn for a link's preview: a turning GIF from the plugin, else a still PNG
   kept?: true; // kept for good: never trimmed by days or the most (11/21/2026)
   featured?: true; // (in a list only: the one the page features)
   moment_missing?: string; // why the plugin sent it with no moment, in its own words (11/21/2026; the page may make one)
@@ -265,19 +266,28 @@ export function momentKey(channel: string, id: string): string {
   return `fights/${channel}/${id}.moment.bin`;
 }
 
-export function cardKey(channel: string, id: string): string {
-  return `fights/${channel}/${id}.card.png`;
+export function cardKey(channel: string, id: string, type: "png" | "gif" = "png"): string {
+  return `fights/${channel}/${id}.card.${type}`;
 }
 
-/** A moment's picture's bytes at most (a 1200 by 630 PNG; discord.ts's "The picture"). */
+/** A moment's picture's bytes at most (discord.ts's "The picture"). */
 export const CARD_MOST = 2 * 1024 * 1024;
 
-/** Whether bytes are a PNG of the picture's size (1200 by 630, its IHDR read). */
-export function isCard(b: Uint8Array): boolean {
-  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  if (b.length < 33 || b.length > CARD_MOST || sig.some((x, i) => b[i] !== x)) return false;
+/** What a picture is: "png" for a 1200 by 630 PNG (its IHDR read), "gif" for a 600 by 315 GIF (the plugin's turning
+ *  moment, its logical screen read), else null. */
+export function cardType(b: Uint8Array): "png" | "gif" | null {
+  if (b.length < 33 || b.length > CARD_MOST) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.length);
-  return v.getUint32(16) === 1200 && v.getUint32(20) === 630;
+  const png = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (png.every((x, i) => b[i] === x)) return v.getUint32(16) === 1200 && v.getUint32(20) === 630 ? "png" : null;
+  const gif = [0x47, 0x49, 0x46, 0x38, 0x39, 0x61]; // "GIF89a"
+  if (gif.every((x, i) => b[i] === x)) return v.getUint16(6, true) === 600 && v.getUint16(8, true) === 315 ? "gif" : null;
+  return null;
+}
+
+/** Whether bytes are a picture this relay keeps. */
+export function isCard(b: Uint8Array): boolean {
+  return cardType(b) !== null;
 }
 
 /** The list as a viewer sees it: every fight for the owner, the shown ones for anyone else, and for anyone who names an
@@ -531,6 +541,7 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
     const b = new Uint8Array(await cf.arrayBuffer());
     if (isCard(b)) card = b;
   }
+  // (a turning GIF, 600 by 315, or a still PNG, 1200 by 630)
   // (meta's public: true, false, or "unlisted", 12/02/2026; anything else the relay's FIGHTS_PUBLIC)
   return { meta, file, public: typeof m.public === "boolean" || m.public === "unlisted" ? m.public : null, moment, card };
 }

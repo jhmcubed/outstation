@@ -424,6 +424,7 @@ public class OutsidePlugin extends Plugin
 	private static final MediaType GZIP = MediaType.parse("application/gzip");
 	private static final MediaType OCTETS = MediaType.parse("application/octet-stream");
 	private static final MediaType PNG = MediaType.parse("image/png");
+	private static final MediaType GIF = MediaType.parse("image/gif");
 	/** (11/21/2026, round two) each recording's scene moment makings, by its packed file, till it's packed and built; the
 	 *  sender's timer and whether a send is under way */
 	private final Map<String, EncounterScene.Taken> takenFor = new java.util.concurrent.ConcurrentHashMap<>();
@@ -6805,8 +6806,9 @@ public class OutsidePlugin extends Plugin
 		{
 			panel.encounterStatus("putting it on your page…");
 		}
-		// (its moment drawn as the link's picture first, on the sender's thread: never the client's nor the panel's)
-		executor.execute(() -> postFight(a, p, shown, auto, tries, momentCard(a, p)));
+		// (its moment drawn as the link's picture first, on the moments' own thread, the lowest priority: never the
+		// client's nor the panel's)
+		shelf.slowly(() -> postFight(a, p, shown, auto, tries, momentCard(a, p)));
 	}
 
 	/**
@@ -6823,8 +6825,15 @@ public class OutsidePlugin extends Plugin
 		try
 		{
 			String who = p.summary.player != null && !p.summary.player.isEmpty() ? p.summary.player : a.getChannel();
-			byte[] png = MomentCard.draw(p.moment, MomentCard.words(who, p.summary), "outside.wiki/" + a.getChannel());
-			return p.gz.length + p.moment.length + png.length > FIGHT_MOST || png.length > MomentCard.MOST ? null : png;
+			String[] words = MomentCard.words(who, p.summary);
+			String address = "outside.wiki/" + a.getChannel();
+			// (turning, as a profile's tile turns; the still picture if the turn comes out too big)
+			byte[] pic = MomentCard.turning(p.moment, words, address);
+			if (pic.length > MomentCard.MOST)
+			{
+				pic = MomentCard.draw(p.moment, words, address);
+			}
+			return p.gz.length + p.moment.length + pic.length > FIGHT_MOST || pic.length > MomentCard.MOST ? null : pic;
 		}
 		catch (Throwable ex)
 		{
@@ -6847,7 +6856,8 @@ public class OutsidePlugin extends Plugin
 		if (card != null)
 		{
 			// (the moment's picture: the relay keeps it beside the moment, relay/src/discord.ts's "The picture")
-			mb.addFormDataPart("card", "card.png", RequestBody.create(PNG, card));
+			boolean gif = card.length > 3 && card[0] == 'G' && card[1] == 'I' && card[2] == 'F';
+			mb.addFormDataPart("card", gif ? "card.gif" : "card.png", RequestBody.create(gif ? GIF : PNG, card));
 		}
 		http.newCall(new Request.Builder().url(a.fightsUrl()).header("User-Agent", "outside-plugin/" + VERSION).post(mb.build()).build()).enqueue(new Callback()
 		{

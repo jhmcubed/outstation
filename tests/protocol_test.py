@@ -1966,6 +1966,15 @@ class Moments(Base):
             self.assertEqual("card" in self.entry(fid), has)
             st, h, out = self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))
             self.assertEqual((st, out if has else None), (200, card) if has else (404, None))
+        # (the plugin's turning GIF, 600 by 315: served as card.gif, never as card.png)
+        gif = b"GIF89a" + struct.pack("<HH", 600, 315) + bytes(30) + b";"
+        body, ct = fight_upload({"foe": "Vardorvis", "ticks": 210, "public": True}, FIGHT, moment=MOMENT, moment_tick=60, card=gif)
+        st, _, out = self.send("POST", "/fights/%s?key=%s" % (self.ch, k), body, {"Content-Type": ct})
+        fid = json.loads(out)["fight"]["id"]
+        self.assertEqual(self.entry(fid)["card"]["type"], "gif")
+        st, h, out = self.send("GET", "/fights/%s/%s/card.gif" % (self.ch, fid))
+        self.assertEqual((st, out, h.get("content-type")), (200, gif, "image/gif"))
+        self.assertEqual(self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))[0], 404)
 
     async def test_a_moment_kept_listed_served_replaced_and_gone_with_the_fight(self):
         st, got = self.up(meta={"foe": "Vardorvis", "ticks": 210})

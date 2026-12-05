@@ -26,8 +26,10 @@ import javax.imageio.ImageIO;
 
 /**
  * A fight's scene moment drawn as its link's picture (12/05/2026, update 10; Jace: "being able to see the glimpse or
- * encounter moment in discord directly would be cooler than having to go to the profile/link to see it"): 1200 by 630,
- * the moment from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
+ * encounter moment in discord directly would be cooler than having to go to the profile/link to see it"; and "an
+ * animated rotating gif of the moment, just as the moments are on someones outside.wiki profile"): the moment turning
+ * once round what it looks at, a looping GIF of 600 by 315 (turning; the still picture, 1200 by 630, if that came out
+ * past 2 MB: draw), from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
  * splatted over the nearest surface and resolved through the site's 2 px ordered dither, on the black), the ground
  * items' names, the loot's window and the pet's line as the player's client drew them, and what happened written over
  * it ("new personal best", "new collection log slot", a pet, a level...). Sent with the upload as its "card" part; the
@@ -36,7 +38,7 @@ import javax.imageio.ImageIO;
  *
  * It reads the moment's own file (ghillie's replay/3d/MOMENT-FORMAT.md), so it draws whatever EncounterScene wrote, and
  * a test draws a real one. The camera is moment.js's keptView and viewMatrix; the splat its two passes and resolve, in
- * software. About a quarter of a second on the sender's thread, never the client's.
+ * software. About two seconds for a turn, on the moments' own thread at the lowest priority, never the client's.
  */
 final class MomentCard
 {
@@ -360,10 +362,10 @@ final class MomentCard
 		}
 	}
 
-	static View kept(JsonObject meta, int h)
+	static View kept(JsonObject meta, int h, float turn)
 	{
 		JsonObject c = meta.has("camera") && meta.get("camera").isJsonObject() ? meta.getAsJsonObject("camera") : null;
-		float yaw = c != null ? c.get("yaw").getAsFloat() : 0f, pitch = c != null ? c.get("pitch").getAsFloat() : 0.55f;
+		float yaw = (c != null ? c.get("yaw").getAsFloat() : 0f) + turn, pitch = c != null ? c.get("pitch").getAsFloat() : 0.55f;
 		int zoom = c != null ? c.get("zoom").getAsInt() : 512;
 		int to2048 = (int) Math.floor((float) (pitch * 325.9493f) + 0.5) & 2047;
 		int over = Math.max(0, Math.min(100, h - 334));
@@ -385,19 +387,41 @@ final class MomentCard
 
 	// ---- the drawing ----------------------------------------------------------------------------------------------
 
-	/** The moment's picture as a PNG, with `words` (what happened, and the line under it) and `address` written over it. */
+	/** The moment's still picture as a PNG, with `words` (what happened, and the line under it) and `address` over it. */
 	static byte[] draw(byte[] moment, String[] words, String address) throws IOException
 	{
-		BufferedImage img = picture(read(moment), words, address);
+		BufferedImage img = picture(read(moment), words, address, 0f, CELL);
 		ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 18);
 		ImageIO.write(img, "png", out);
 		return out.toByteArray();
 	}
 
-	static BufferedImage picture(Dots d, String[] words, String address)
+	/** How many frames a turn, and each frame's hundredths of a second (a turn in about 4.8 s, as a profile's tile turns
+	 *  slowly). */
+	static final int TURN_FRAMES = 40, TURN_DELAY = 12;
+
+	/**
+	 * The moment turning once round what it looks at, as a profile's tile turns (12/05/2026, Jace: "an animated rotating
+	 * gif of the moment, just as the moments are on someones outside.wiki profile"): a looping GIF at half the picture's
+	 * size (each of the dither's 2 px cells one pixel; Discord shows it no larger), its colours one palette made from
+	 * the frames, the words over every frame.
+	 */
+	static byte[] turning(byte[] moment, String[] words, String address) throws IOException
+	{
+		Dots d = read(moment);
+		List<BufferedImage> frames = new ArrayList<>();
+		for (int k = 0; k < TURN_FRAMES; k++)
+		{
+			frames.add(picture(d, words, address, (float) (2 * Math.PI * k / TURN_FRAMES), 1));
+		}
+		return Gif.write(frames, TURN_DELAY);
+	}
+
+	/** The picture at `scale` px a cell (2: 1200 by 630; 1: 600 by 315), the camera turned by `turn` radians. */
+	static BufferedImage picture(Dots d, String[] words, String address, float turn, int scale)
 	{
 		JsonObject meta = d.meta;
-		View v = kept(meta, VH);
+		View v = kept(meta, VH, turn);
 		float[] spacing = {9, 9, 4, 5};
 		if (meta.has("spacing") && meta.get("spacing").isJsonArray())
 		{
@@ -487,8 +511,9 @@ final class MomentCard
 			}
 		}
 		// the resolve: the weighted colour where enough is covered, by the dither; the edge's fade
-		BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
-		int[] px = new int[W * H];
+		int pw = cw * scale, ph = ch * scale;
+		BufferedImage img = new BufferedImage(pw, ph, BufferedImage.TYPE_INT_RGB);
+		int[] px = new int[pw * ph];
 		float fade = 0.035f * Math.min(cw, ch);
 		for (int y = 0; y < ch; y++)
 		{
@@ -508,27 +533,28 @@ final class MomentCard
 				int r = Math.min(255, Math.round(wr[at] / ww[at] * 255)), g = Math.min(255, Math.round(wg[at] / ww[at] * 255)),
 					b = Math.min(255, Math.round(wb[at] / ww[at] * 255));
 				int rgb = r << 16 | g << 8 | b;
-				for (int yy = 0; yy < CELL; yy++)
+				for (int yy = 0; yy < scale; yy++)
 				{
-					java.util.Arrays.fill(px, (y * CELL + yy) * W + x * CELL, (y * CELL + yy) * W + x * CELL + CELL, rgb);
+					java.util.Arrays.fill(px, (y * scale + yy) * pw + x * scale, (y * scale + yy) * pw + x * scale + scale, rgb);
 				}
 			}
 		}
-		img.setRGB(0, 0, W, H, px, 0, W);
+		img.setRGB(0, 0, pw, ph, px, 0, pw);
 
 		Graphics2D g = img.createGraphics();
 		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
 		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
 		Fonts f = Fonts.get();
-		labels(g, d, v, cx0, cy0, f);
-		pictures(g, d);
-		caption(g, words, address, f);
+		float s = scale / (float) CELL;
+		labels(g, d, v, cx0, cy0, f, s);
+		pictures(g, d, s);
+		caption(g, words, address, f, s);
 		g.dispose();
 		return img;
 	}
 
 	/** The ground items' names over their tiles at the anchor frame, as RuneLite's Ground Items plugin writes them. */
-	private static void labels(Graphics2D g, Dots d, View v, float cx0, float cy0, Fonts f)
+	private static void labels(Graphics2D g, Dots d, View v, float cx0, float cy0, Fonts f, float s)
 	{
 		JsonObject meta = d.meta;
 		if (!meta.has("labels") || !meta.get("labels").isJsonArray())
@@ -543,6 +569,11 @@ final class MomentCard
 			try
 			{
 				JsonObject l = e.getAsJsonObject();
+				// (turning, at half the size, only the names worth a colour: the plain white ones crowd it)
+				if (s < 1 && "#ffffff".equalsIgnoreCase(l.get("color").getAsString()))
+				{
+					continue;
+				}
 				int from = l.has("from") ? l.get("from").getAsInt() : 0, to = l.has("to") ? l.get("to").getAsInt() : Integer.MAX_VALUE;
 				if (frame < from || frame >= to)
 				{
@@ -556,10 +587,10 @@ final class MomentCard
 				}
 				String key = at.get(0).getAsInt() + "," + at.get(2).getAsInt();
 				int k = stacked.merge(key, 1, Integer::sum) - 1;
-				float s = v.focal / c[2];
+				float z = v.focal / c[2];
 				String text = l.get("text").getAsString();
 				int w = g.getFontMetrics().stringWidth(text);
-				int x = Math.round(cx0 + c[0] * s - w / 2f), y = Math.round(cy0 + c[1] * s) - 15 * k;
+				int x = Math.round((cx0 + c[0] * z) * s - w / 2f), y = Math.round((cy0 + c[1] * z) * s) - 15 * k;
 				g.setColor(Color.BLACK);
 				g.drawString(text, x + 1, y + 1);
 				g.setColor(Color.decode(l.get("color").getAsString()));
@@ -573,38 +604,44 @@ final class MomentCard
 	}
 
 	/** The loot's window centred, and the pet's line low on the left, as the player's client drew them. */
-	private static void pictures(Graphics2D g, Dots d)
+	private static void pictures(Graphics2D g, Dots d, float s)
 	{
 		if (d.window != null)
 		{
-			double k = Math.min(1, Math.min(W * 0.42 / d.window.getWidth(), H * 0.42 / d.window.getHeight()));
+			double k = s * Math.min(1, Math.min(W * 0.42 / d.window.getWidth(), H * 0.42 / d.window.getHeight()));
 			int w = (int) Math.round(d.window.getWidth() * k), h = (int) Math.round(d.window.getHeight() * k);
-			g.drawImage(d.window, (W - w) / 2, (H - h) / 2 - 30, w, h, null);
+			g.drawImage(d.window, Math.round((W * s - w) / 2), Math.round((H * s - h) / 2 - 30 * s), w, h, null);
 		}
 		if (d.chat != null)
 		{
-			double k = Math.min(1, Math.min((W - 72) / (double) d.chat.getWidth(), H / 5.0 / d.chat.getHeight()));
+			double k = s * Math.min(1, Math.min((W - 72) / (double) d.chat.getWidth(), H / 5.0 / d.chat.getHeight()));
 			int w = (int) Math.round(d.chat.getWidth() * k), h = (int) Math.round(d.chat.getHeight() * k);
-			g.drawImage(d.chat, 36, H - 150 - h, w, h, null);
+			g.drawImage(d.chat, Math.round(36 * s), Math.round((H - 150) * s) - h, w, h, null);
 		}
 	}
 
 	/** The words: whose file, what happened large in lime, the line under it, the page's address. */
-	private static void caption(Graphics2D g, String[] words, String address, Fonts f)
+	private static void caption(Graphics2D g, String[] words, String address, Fonts f, float s)
 	{
-		g.setPaint(new GradientPaint(0, H - 230, new Color(0, 0, 0, 0), 0, H - 100, new Color(0, 0, 0, 220)));
-		g.fillRect(0, H - 230, W, 230);
+		boolean half = s < 1;
+		int w0 = Math.round(W * s), h0 = Math.round(H * s), m = Math.round(36 * s);
+		Font small = half ? f.small16 : f.small32, smallFb = half ? f.fallback16 : f.fallback32;
+		Font line = half ? f.bold16 : f.bold32, lineFb = half ? f.fallback16 : f.fallback32;
+		Font big = half ? f.bold32 : f.bold48, bigFb = half ? f.fallback24 : f.fallback48;
+		int sh = half ? 1 : 2;
+		g.setPaint(new GradientPaint(0, h0 - 230 * s, new Color(0, 0, 0, 0), 0, h0 - 100 * s, new Color(0, 0, 0, 220)));
+		g.fillRect(0, Math.round(h0 - 230 * s), w0, Math.round(230 * s) + 1);
 		g.setColor(Color.BLACK);
-		g.fillRect(0, H - 40, W, 40);
-		mixed(g, "⊂λ,ｍ⊙ recovered footage ✼ ", 36, 54, f.small32, f.fallback32, new Color(0x9a9a9a), 2);
-		int at = 36 + width(g, "⊂λ,ｍ⊙ recovered footage ✼ ", f.small32, f.fallback32);
-		mixed(g, "Outside", at, 54, f.small32, f.fallback32, TEAL, 2);
-		mixed(g, words[0], 36, H - 100, f.bold48, f.fallback48, LIME, 3);
-		mixed(g, words.length > 1 ? words[1] : "", 36, H - 48, f.bold32, f.fallback32, Color.WHITE, 2);
+		g.fillRect(0, Math.round(h0 - 40 * s), w0, Math.round(40 * s) + 1);
+		String head = "⊂λ,ｍ⊙ recovered footage ✼ ";
+		mixed(g, head, m, Math.round(54 * s), small, smallFb, new Color(0x9a9a9a), sh);
+		mixed(g, "Outside", m + width(g, head, small, smallFb), Math.round(54 * s), small, smallFb, TEAL, sh);
+		mixed(g, words[0], m, Math.round(h0 - 100 * s), big, bigFb, LIME, half ? 2 : 3);
+		mixed(g, words.length > 1 ? words[1] : "", m, Math.round(h0 - 48 * s), line, lineFb, Color.WHITE, sh);
 		if (address != null)
 		{
-			int w = width(g, address, f.small32, f.fallback32);
-			mixed(g, address, W - 36 - w, H - 48, f.small32, f.fallback32, TEAL, 2);
+			int w = width(g, address, small, smallFb);
+			mixed(g, address, w0 - m - w, Math.round(h0 - 48 * s), small, smallFb, TEAL, sh);
 		}
 	}
 
@@ -665,7 +702,7 @@ final class MomentCard
 	/** The game's fonts as RuneLite has them (FontManager), at whole multiples of their own size, else the JVM's. */
 	static final class Fonts
 	{
-		Font small16, small32, bold32, bold48, fallback32, fallback48;
+		Font small16, small32, bold16, bold32, bold48, fallback16, fallback24, fallback32, fallback48;
 		private static Fonts made;
 
 		static synchronized Fonts get()
@@ -688,8 +725,11 @@ final class MomentCard
 			}
 			f.small16 = small.deriveFont(16f);
 			f.small32 = small.deriveFont(32f);
+			f.bold16 = bold.deriveFont(16f);
 			f.bold32 = bold.deriveFont(32f);
 			f.bold48 = bold.deriveFont(48f);
+			f.fallback16 = new Font(Font.SANS_SERIF, Font.BOLD, 12);
+			f.fallback24 = new Font(Font.SANS_SERIF, Font.BOLD, 18);
 			f.fallback32 = new Font(Font.SANS_SERIF, Font.BOLD, 24);
 			f.fallback48 = new Font(Font.SANS_SERIF, Font.BOLD, 36);
 			made = f;

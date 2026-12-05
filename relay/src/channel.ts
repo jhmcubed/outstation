@@ -34,7 +34,7 @@ import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
 import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
 import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, postedPut } from "./discord";
-import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, isCard, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -2547,7 +2547,7 @@ export class Channel extends DurableObject<Env> {
     await this.ctx.storage.put("fightTimes", historyGone(await this.fightTimes(), gone.map((f) => f.id), takenDown));
     await this.ctx.storage.delete(gone.map((f) => "fight:" + f.id));
     // (their scene moments with them, and the page's featured fight if it was one: 11/21/2026)
-    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id), ...(f.card ? [cardKey(this.name, f.id)] : [])]));
+    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id), ...(f.card ? [cardKey(this.name, f.id, f.card.type || "png")] : [])]));
     const featured = await this.ctx.storage.get<string>("fightFeatured");
     if (featured && gone.some((f) => f.id === featured)) await this.ctx.storage.delete("fightFeatured");
   }
@@ -2705,9 +2705,11 @@ export class Channel extends DurableObject<Env> {
     const n = Number(request.headers.get("content-length") || "0");
     if (n > CARD_MOST) return json({ error: "a picture is 2 MB at most" }, 413);
     const b = new Uint8Array(await request.arrayBuffer());
-    if (!isCard(b)) return json({ error: "a picture is a 1200 by 630 PNG" }, 415);
-    await this.env.CLIPS.put(cardKey(this.name, id), b, { httpMetadata: { contentType: "image/png" } });
-    f.card = { size: b.length, at: Date.now() };
+    const type = cardType(b);
+    if (!type) return json({ error: "a picture is a 1200 by 630 PNG or a 600 by 315 GIF" }, 415);
+    if (f.card && (f.card.type || "png") !== type) await this.env.CLIPS.delete(cardKey(this.name, id, f.card.type || "png"));
+    await this.env.CLIPS.put(cardKey(this.name, id, type), b, { httpMetadata: { contentType: "image/" + type } });
+    f.card = { size: b.length, at: Date.now(), ...(type === "gif" ? { type } : {}) };
     await this.ctx.storage.put("fight:" + id, f);
     await this.cardsDue(Date.now(), id);
     this.schedule();
@@ -2742,8 +2744,8 @@ export class Channel extends DurableObject<Env> {
         // (an unlisted one to anyone who has its link, as a shown one: fights.ts, "Unlisted")
         if (!f || !openedBy(f, !!owner)) return json({ error: "no such fight" }, 404);
         if (moment && !f.moment) return json({ error: "no moment kept of this fight" }, 404);
-        if (card && !f.card) return json({ error: "no picture of this fight" }, 404);
-        const r = await serveFile(this.env.CLIPS, card ? cardKey(this.name, f.id) : moment ? momentKey(this.name, f.id) : fightKey(this.name, f.id), request);
+        if (card && (!f.card || (f.card.type || "png") !== q.get("type"))) return json({ error: "no picture of this fight" }, 404);
+        const r = await serveFile(this.env.CLIPS, card ? cardKey(this.name, f.id, f.card!.type || "png") : moment ? momentKey(this.name, f.id) : fightKey(this.name, f.id), request);
         // (a fight kept to themselves, or on a friends-only page, never kept by a cache along the way; a shown or unlisted
         // one five minutes, so one hidden again or taken down stops being served soon after)
         const h = new Headers(r.headers);
@@ -2859,9 +2861,10 @@ export class Channel extends DurableObject<Env> {
       await this.env.CLIPS.put(momentKey(this.name, fight.id), got.moment.file, { httpMetadata: { contentType: "application/octet-stream" } });
       fight.moment = { tick: got.moment.tick, size: got.moment.file.length, at: now };
       // (and its picture, drawn by the plugin as it went up: update 10, discord.ts's "The picture")
-      if (got.card) {
-        await this.env.CLIPS.put(cardKey(this.name, fight.id), got.card, { httpMetadata: { contentType: "image/png" } });
-        fight.card = { size: got.card.length, at: now };
+      const type = got.card ? cardType(got.card) : null;
+      if (got.card && type) {
+        await this.env.CLIPS.put(cardKey(this.name, fight.id, type), got.card, { httpMetadata: { contentType: "image/" + type } });
+        fight.card = { size: got.card.length, at: now, ...(type === "gif" ? { type } : {}) };
       }
     }
     // (update 10: a time timed by Outside is a best only against the page's own Outside times for that boss)

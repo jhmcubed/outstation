@@ -35,7 +35,10 @@
 // the moment itself, with what happened written over it, rather than the page's card. Cloudflare's free plan gives a
 // request 10 ms, far too little to draw a moment of 2 MB, so the drawing is done by a GitHub workflow in this repository
 // (.github/workflows/moment-card.yml, tools/moment-card: the moment drawn by outside.wiki's own moment.js in headless
-// Chromium): the relay starts it with the GitHub token CARD_DISPATCH (repository_dispatch "moment-card", with the words
+// Chromium). Since update 10 the plugin draws it itself as the fight goes up (MomentCard.java: the moment turning once,
+// a looping GIF of 600 by 315, as a profile's tile turns; Jace: "an animated rotating gif of the moment"), so such a
+// fight is posted at once, its picture as the post's own embed so the GIF plays; the workflow is for older plugins'
+// fights.: the relay starts it with the GitHub token CARD_DISPATCH (repository_dispatch "moment-card", with the words
 // cardWords gives), the workflow sends the picture back to POST /admin/fights/<channel>/<id>/card with CARD_TOKEN, the
 // relay keeps it in R2 (fights.ts's cardKey; served at /fights/<channel>/<id>/card.png to whoever may open the fight,
 // outside.wiki's fight preview using it as its picture) and posts. A post whose picture hasn't come within CARD_WAIT
@@ -122,6 +125,18 @@ export function discordMessage(name: string, channel: string, f: Fight, reason: 
   else if (reason === "glimpse") line = `✼ **${who}** · ${glimpseWords(f, foe)}`;
   else if (reason === "kept") line = `✼ **${who}** kept ${foe} (${fightLength(f)}) for good`;
   else line = `✼ **${who}** · ${foe} · ${f.died ? "fell after " : ""}${fightLength(f)}`;
+  // (with the moment's picture, update 10: the post carries it as its own embed, so a turning GIF plays in Discord, and
+  // the link in <> so Discord doesn't unfurl it a second time)
+  if (reason !== "test" && f.card) {
+    const picture = "https://relay.ghillie.workers.dev/fights/" + encodeURIComponent(channel) + "/" + f.id + "/card." + (f.card.type || "png");
+    const title = f.glimpse ? `${glimpseWords(f, foe)} · ${who}'s glimpse` : `${foe} · ${who}'s fight`;
+    return {
+      content: line + "\n<" + link + ">",
+      username: "Outside",
+      allowed_mentions: { parse: [] },
+      embeds: [{ title: title.slice(0, 256), url: link, color: 0xb9ff00, image: { url: picture } }],
+    };
+  }
   return {
     content: reason === "test" ? line + "\nhttps://outside.wiki/" + encodeURIComponent(channel) : line + "\n" + link,
     username: "Outside",
