@@ -28,6 +28,13 @@
     { "tag": "v3", "new_sqlite_classes": ["Records"] },
     { "tag": "v4", "new_sqlite_classes": ["Lookups"] }
   ],
+  // the rate limits (12/05/2026; src/limits.ts): what one address may ask in a minute before a Durable Object is woken
+  // (Workers Rate Limiting: free, per Cloudflare location, approximate). Fight uploads are never limited.
+  "ratelimits": [
+    { "name": "LIMIT_WRITES", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LIMIT_READS", "namespace_id": "1002", "simple": { "limit": 300, "period": 60 } }
+  ],
+  // (the same Cron Trigger makes the day's backup at its first tick after 09:00 UTC: src/backup.ts, 12/05/2026)
   // the almanac (11/09/2026, src/almanac.ts): every 5 minutes the Directory asks whichever of its sources is due (the
   // world list each time, Jagex's news every 20 minutes, the Wiki's prices about once a day, its names once a day)
   "triggers": { "crons": ["*/5 * * * *"] },

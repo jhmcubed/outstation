@@ -32,6 +32,7 @@ import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
+import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
 import { DISCORD_NONE, type DiscordSet, type DiscordWhy, discordAsked, discordMessage, discordReason, discordShown, postedPut } from "./discord";
 import { type Fight, type TimeEntry, FIGHT_ID, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
@@ -84,8 +85,13 @@ export interface Env {
                         // GET/POST /test/listed/<channel> shows what it stores of a row on the open list, and how often it's asked
   LISTING_CHECK_SECONDS?: string; // (tests) how old a live row on the open list may be before it's asked for again (listed.ts's LISTING_CHECK_MS: 300)
   HELD_SECONDS?: string; // (tests: "0") every public read of the Directory held this long instead of its own (held.ts's HOLD_MS)
+  LIMIT_WRITES?: RateLimit; // what one address may change in a minute (limits.ts, 12/05/2026; wrangler.jsonc's "ratelimits")
+  LIMIT_READS?: RateLimit; // and read, of what reaches a Durable Object
+  LIMITS?: string; // (tests: "off") both limits off (limits.ts)
+  BACKUP_DAYS?: string; // how many days of backups are kept (backup.ts: 14)
 }
 
+const DISCORD_TESTS = 5, DISCORD_TEST_WINDOW = 10 * 60_000; // the owner's test messages to their webhook (12/05/2026)
 const MAX_MESSAGE = 512 * 1024; // a frame is 10-70 KB; anything bigger is thrown away
 const VIEWER_TEXT = 2048; // anything longer from a viewer is thrown away unread
 const CHAT_KEPT = 50;
@@ -786,6 +792,12 @@ export class Channel extends DurableObject<Env> {
     if (role === "_emotes") return this.emotes(request, q, ip);
     if (role === "_takedown") return this.takedown(request, q, ip);
     if (role === "_code") return this.setCode(request, q, ip);
+    // (the day's backup and putting one back, 12/05/2026; backup.ts: the Directory's and the keeper's only, reached by no
+    // public address. A restore replaces the whole storage, then _reset restarts this object so nothing in memory
+    // writes the old state back over it.)
+    if (role === "_backup" && request.method === "POST") return json(await backupStorage(this.ctx.storage, this.env, q.get("day") || "", "channels/" + this.name + ".obk"));
+    if (role === "_restore" && request.method === "POST") return this.restoreFrom(q.get("day") || "", q.get("confirm") === "1");
+    if (role === "_reset" && request.method === "POST") this.ctx.abort("restored from a backup");
 
     // the client's version, then the key, so a refused socket never counts as the channel's, even for a moment
     // (a version turned away isn't a wrong key: it doesn't count towards the wrong-key limit). The game's v= is the
@@ -2486,6 +2498,7 @@ export class Channel extends DurableObject<Env> {
   // stays theirs.
 
   fightsUploads: number[] = []; // (in memory: a sleep forgets, which only loosens it)
+  discordTests: number[] = []; // the owner's Discord test messages lately (the same)
   momentsUploads: number[] = []; // (the same, for scene moments)
 
   /** The list, trimmed (kept for good, the featured one, each boss's best and a fight that filled a collection log
@@ -2545,6 +2558,19 @@ export class Channel extends DurableObject<Env> {
     return no ? [403, no[1]] : true;
   }
 
+  /** The keeper's restore (backup.ts): without confirm, what it would do; with it, the storage replaced by the day's. */
+  async restoreFrom(day: string, confirm: boolean): Promise<Response> {
+    let got: unknown;
+    try { got = await backupRead(this.env, day, "channels/" + this.name + ".obk"); } catch (e) { return json({ error: "the backup didn't open: " + String(e) }, 500); }
+    if (!got || typeof got !== "object") return json({ error: "no backup of " + this.name + " on " + day }, 404);
+    const entries = got as Record<string, unknown>, now = await this.ctx.storage.list();
+    const theirs = Object.keys(entries), gone = [...now.keys()].filter((k) => !(k in entries)), added = theirs.filter((k) => !now.has(k));
+    const plan = { channel: this.name, day, keys: theirs.length, now: now.size, would_add: added.slice(0, 50), would_delete: gone.slice(0, 50) };
+    if (!confirm) return json({ ...plan, done: false, how: "POST again with ?confirm=1 to replace this channel's storage with it" });
+    const n = await restoreStorage(this.ctx.storage, entries);
+    return json({ ...plan, done: true, written: n });
+  }
+
   /** The owner's Discord webhook and what goes to it (discord.ts). */
   async discordSet(): Promise<DiscordSet> {
     return { ...DISCORD_NONE, ...((await this.ctx.storage.get<DiscordSet>("discord")) || {}) };
@@ -2559,6 +2585,12 @@ export class Channel extends DurableObject<Env> {
     if (request.method !== "POST") return new Response(null, { status: 405 });
     if (q.get("test") === "1") {
       if (!had.url) return json({ error: "paste a webhook first" }, 400);
+      // (12/05/2026, the protection audit: a test message is the only post an owner sends at will, so at most
+      // DISCORD_TESTS in DISCORD_TEST_WINDOW; in memory, which a sleep forgets, which only loosens it)
+      const t = Date.now();
+      this.discordTests = this.discordTests.filter((x) => t - x < DISCORD_TEST_WINDOW);
+      if (this.discordTests.length >= DISCORD_TESTS) return json({ error: "a few tests at a time: try again in a few minutes" }, 429);
+      this.discordTests.push(t);
       const sent = await this.discordSend(had, discordMessage(this.shownName() || "", this.name, { id: "", foe: "", label: "", at: 0, ticks: 0, died: false, taken: 0, dealt: 0, size: 0, public: true, up: 0 }, "test"));
       return sent === true ? json({ ok: true }) : json({ error: sent }, 502);
     }
@@ -2577,7 +2609,8 @@ export class Channel extends DurableObject<Env> {
   async discordSend(s: DiscordSet, message: Record<string, unknown>): Promise<true | string> {
     let r: Response;
     try {
-      r = await fetch(s.url + "?wait=false", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(message) });
+      r = await fetch(s.url + "?wait=false", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(message),
+                                               signal: AbortSignal.timeout(10_000) }); // (12/05/2026: never held open by a stalled answer)
     } catch {
       return "Discord didn't answer: try again";
     }

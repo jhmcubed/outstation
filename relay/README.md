@@ -61,7 +61,7 @@ Settling (an outstation choosing where it stood on outside.wiki's globe, 11/08/2
 ## On Cloudflare
 
 These are done once, by the account's owner:
-- Sign up, and take the Workers Paid plan ($5 a month).
+- Sign up. (The account is on Workers' Free plan, as of 12/05/2026: 100,000 Worker and 100,000 Durable Object requests a day for the whole account, reset at 00:00 UTC; the Workers Paid plan, $5 a month, lifts that. Below, "The budget".)
 - Pick the `workers.dev` subdomain in the dashboard.
 - Then run each of these:
 
@@ -133,6 +133,20 @@ collection log item from `src/drop-rates.ts`, never from the Wiki: it's written 
 read), so the relay asks nothing more of the Wiki. When ghillie's file is made again: `python3 tools/drop_rates.py
 --ghillie <ghillie>` (`--check` says whether it still matches), then deploy.
 
+## Keeping it up (12/05/2026, the hardening audit)
+
+**The rate limits** (`src/limits.ts`; `ratelimits` in `wrangler.jsonc`): checked in the Worker before any Durable Object is woken, so one address asking in a loop can't spend the day's Durable Object budget and take every page down. Per address and Cloudflare location, a minute at a time: 60 writes (POST, PUT, DELETE) and 300 reads that reach a channel or the lookups. Over it: 429 with `retry-after: 60`. **Never limited: a fight's upload and its moment** (every fight still uploads), the held reads (the globe, the open list, the aether, the Array, the stars, the almanac), files straight from R2, sockets, preflights and `/admin`. Workers Rate Limiting is free on the Free plan (a binding with one was accepted on this account, 12/05/2026). `LIMITS` "off" turns both off (`../tests/protocol_test.py` does). The owner's Discord test message is also held to 5 in 10 minutes, and every post to a webhook gives up after 10 seconds.
+
+**The backups** (`src/backup.ts`): every day at the Cron Trigger's first tick after 09:00 UTC, the Directory writes the Directory's, the aether's and every handed-out channel's whole storage (pages, settings, fight lists and times, Discord webhooks, key hashes) into the `CLIPS` bucket under `backups/<day>/`, sealed with AES-256-GCM under a key drawn from `ADMIN_TOKEN`, plus the bucket's inventory and a plain `manifest.json`; 14 days kept (`BACKUP_DAYS`). Not the fights' and clips' files themselves (R2 already holds them; a copy would double what counts against R2's free 10 GB), nor the year's records (encrypted by the plugin, which keeps the original). From this PC:
+
+```bash
+npm run backup
+```
+
+lists the days; `npm run backup -- now` makes one now; `npm run backup -- get <day>` fetches and opens a day into `relay/backups/<day>/` (git-ignored: it holds the webhooks, delete it when done); `npm run backup -- open <file.obk>` opens one file. The token comes from `ADMIN_TOKEN` or `.dev.vars`. A channel put back as a day had it: `POST /admin/backups/<day>/channels/<channel>/restore` says what it would change; with `?confirm=1` it replaces that channel's storage and restarts its object. **Changing `ADMIN_TOKEN` makes older backups unreadable**: run `npm run backup -- get` for a day you want first.
+
+**The budget** (`tools/budget.py`, `../.github/workflows/budget.yml`): every hour GitHub reads today's Worker and Durable Object requests from Cloudflare's analytics and opens an issue labelled `budget` (GitHub emails it) when either has passed 70%, or, four hours or more into the UTC day, is on pace to run out by midnight; a comment each time it passes 85, 95 and 100%. It needs two repository secrets, `CF_API_TOKEN` (a Cloudflare API token with only Account ▸ Account Analytics ▸ Read) and `CF_ACCOUNT_ID`; `BUDGET_DISCORD_WEBHOOK`, if set, gets the same line. `python3 relay/tools/budget.py --dry-run` with the two set prints today's numbers.
+
 ## Settings
 
 The `vars` in `wrangler.jsonc`:
@@ -146,4 +160,6 @@ The `vars` in `wrangler.jsonc`:
 - `TEST_FORGET`: "1" answers `POST /test/forget` by putting the Directory to sleep as Cloudflare does (its memory gone), so `../tests/protocol_test.py`'s `Kept` can see the Array's events, the stars and the open list come back from storage; and `GET /test/listed/<channel>`, what the Directory's storage holds of that channel's row and how often it's asked the channel since it woke (`POST`, with fields to put into the stored row, as a telling that was lost). For the tests only; never on Cloudflare (unset, the routes are 404).
 - `FIGHTS`, `FIGHTS_PUBLIC`, `FIGHTS_MOST`, `FIGHTS_DAYS`, `FIGHTS_KEPT` (11/20/2026; `FIGHTS_KEPT` 11/21/2026): recorded fights on players' pages (`src/fights.ts`; `../docs/protocol.md`, "Recorded fights"). `FIGHTS` "on" opens them; anything else is off (every `/fights` route 404s, and the page shows no section). `FIGHTS_PUBLIC` "1" shows a new fight to anyone unless its player says otherwise ("0", the default: kept to themselves until they show it). `FIGHTS_MOST` a page's fights at most (20; the oldest goes), `FIGHTS_DAYS` how long each is kept (30; "0" until its player takes it down), `FIGHTS_KEPT` how many a page may keep for good (12; a kept fight, and the featured one, is never trimmed by the two before it nor counted against the most). A fight may also be unlisted (12/02/2026, `?public=unlisted`): opened by anyone with its link, listed for no one but its owner. Each one Jace's call (ghillie's lab); off until then. The files go in the `CLIPS` bucket under `fights/`.
 - `HELD_SECONDS`: every public read of the Directory held this long instead of its own (`src/held.ts`, 12/02/2026: 10 s for `/channels`, 5 s for `/array/events`, 30 s for `/array/fights` and `/stars`, 60 s for `/almanac`); "0" holds nothing, as `../tests/protocol_test.py` sets it, since its tests read what they've just changed. Unset on Cloudflare.
+- `LIMITS`: "off" turns the rate limits off (`src/limits.ts`; the tests). Unset on Cloudflare. The limits themselves are the `ratelimits` in `wrangler.jsonc`.
+- `BACKUP_DAYS`: how many days of backups are kept (14 when unset; `src/backup.ts`).
 - `LISTING_CHECK_SECONDS`: how old a row on the open list that says live may be before the Directory asks its channel again (300 when unset; any other row, six times that), shorter for the tests.
