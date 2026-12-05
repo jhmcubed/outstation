@@ -3514,6 +3514,38 @@ public class OutsidePlugin extends Plugin
 				}
 			}
 
+			// hub:cut alts
+			@Override
+			public void linksOpened()
+			{
+				linkCall("GET", null, null);
+			}
+
+			@Override
+			public void linkCode()
+			{
+				linkCall("POST", null, null);
+			}
+
+			@Override
+			public void linkClaim(String code)
+			{
+				linkCall("POST", null, "&code=" + java.net.URLEncoder.encode(code, java.nio.charset.StandardCharsets.UTF_8));
+			}
+
+			@Override
+			public void linkShown(String alt, boolean shown)
+			{
+				linkCall("POST", null, "&alt=" + java.net.URLEncoder.encode(alt, java.nio.charset.StandardCharsets.UTF_8) + "&shown=" + (shown ? "1" : "0"));
+			}
+
+			@Override
+			public void unlink(String other)
+			{
+				linkCall("DELETE", other, null);
+			}
+			// hub:end alts
+
 			@Override
 			public void takeDown()
 			{
@@ -6734,6 +6766,115 @@ public class OutsidePlugin extends Plugin
 			}
 		});
 	}
+
+	// hub:cut alts
+	/**
+	 * Alts under one page (update 11, 12/05/2026; relay/src/link.ts, docs/hub-submission.md "Update 11"): the page's
+	 * links read (GET), a code asked for or claimed, a link shown or not (POST), unlinked (DELETE /<other>). Each only on
+	 * the player's press in the Page tab; a code given is copied to the clipboard.
+	 */
+	private void linkCall(String method, String other, String extra)
+	{
+		Attach a = key();
+		if (panel == null)
+		{
+			return;
+		}
+		if (a == null)
+		{
+			panel.links(null, null, 0, null, "make your Outside page first");
+			return;
+		}
+		boolean asking = "POST".equals(method) && extra == null;
+		Request.Builder rb = new Request.Builder().url(a.linkUrl(other, extra)).header("User-Agent", "outside-plugin/" + VERSION);
+		if ("POST".equals(method))
+		{
+			rb.post(RequestBody.create(JSON, "{}"));
+		}
+		else if ("DELETE".equals(method))
+		{
+			rb.delete();
+		}
+		http.newCall(rb.build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+				panel.links(null, null, 0, null, "the relay's out of reach: try again in a bit");
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					JsonObject o = null;
+					try
+					{
+						o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
+					}
+					catch (RuntimeException ignored)
+					{
+						// (said by its code)
+					}
+					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
+					if (res.code() == 200 && o != null && asking && o.has("code"))
+					{
+						String code = o.get("code").getAsString();
+						String shown = code.substring(0, 4) + " " + code.substring(4);
+						boolean copied = false;
+						try
+						{
+							java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(code), null);
+							copied = true;
+						}
+						catch (IllegalStateException | java.awt.HeadlessException ex)
+						{
+							// (shown all the same)
+						}
+						panel.links(null, null, 0, "code " + shown + (copied ? " (copied)" : "") + ": type it in your alt's side tab, under Link to my main, within 10 minutes", null);
+						return;
+					}
+					if (res.code() == 200 && o != null && o.has("links") && o.get("links").isJsonObject())
+					{
+						JsonObject l = o.getAsJsonObject("links");
+						OutsidePanel.LinkRow main = l.has("main") && l.get("main").isJsonObject() ? linkRow(l.getAsJsonObject("main")) : null;
+						List<OutsidePanel.LinkRow> alts = new ArrayList<>();
+						if (l.has("alts") && l.get("alts").isJsonArray())
+						{
+							for (JsonElement e : l.getAsJsonArray("alts"))
+							{
+								if (e.isJsonObject())
+								{
+									alts.add(linkRow(e.getAsJsonObject()));
+								}
+							}
+						}
+						int most = l.has("most") && l.get("most").isJsonPrimitive() ? l.get("most").getAsInt() : 10;
+						panel.links(main, alts, most, null, extra != null && extra.startsWith("&code=") ? "linked: your main chooses whether the pages show it"
+							: "DELETE".equals(method) ? "unlinked" : null);
+						return;
+					}
+					panel.links(null, null, 0, null, res.code() == 403 ? "the relay didn't take your page's key"
+						: error != null ? error : "the relay said " + res.code());
+				}
+				catch (IOException | RuntimeException ex)
+				{
+					panel.links(null, null, 0, null, "the relay's answer couldn't be read");
+				}
+			}
+		});
+	}
+
+	private static OutsidePanel.LinkRow linkRow(JsonObject o)
+	{
+		OutsidePanel.LinkRow k = new OutsidePanel.LinkRow();
+		k.channel = o.has("channel") && o.get("channel").isJsonPrimitive() ? o.get("channel").getAsString() : "";
+		k.name = o.has("name") && o.get("name").isJsonPrimitive() ? o.get("name").getAsString() : k.channel;
+		k.shown = o.has("shown") && o.get("shown").isJsonPrimitive() && o.get("shown").getAsBoolean();
+		return k;
+	}
+	// hub:end alts
 
 	// hub:cut discord
 	// hub:cut webhooks

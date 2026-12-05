@@ -131,6 +131,23 @@ public class OutsidePanel extends PluginPanel
 		void friendsOnly(boolean on);
 
 		void copyFriendsLink();
+		// hub:cut alts
+
+		/** (update 11, 12/05/2026; relay/src/link.ts) "Your characters" opened: the page's links read (GET /link). */
+		void linksOpened();
+
+		/** "Add a character": a one-time code for an alt (POST /link/<main>), copied. */
+		void linkCode();
+
+		/** "Link to my main": the code typed, claimed with this character's own key (POST /link/<alt>&code=). */
+		void linkClaim(String code);
+
+		/** An alt's link shown on both pages, or kept to the two (POST /link/<main>&alt=&shown=). */
+		void linkShown(String alt, boolean shown);
+
+		/** Unlink: an alt from the main's list, or the main from the alt's (DELETE /link/<channel>/<other>). */
+		void unlink(String other);
+		// hub:end alts
 
 		void takeDown();
 
@@ -281,6 +298,25 @@ public class OutsidePanel extends PluginPanel
 	private final JButton accessButton = new JButton("Make it friends only");
 	private final JPanel friendsLink = new JPanel();
 	private final JLabel accessStatus = small(" ");
+	// hub:cut alts
+	// (update 11, 12/05/2026: alts under one page)
+	private final JButton linksOpen = new JButton("Your characters");
+	private final JPanel linksBox = new JPanel();
+	private final JPanel linksList = new JPanel();
+	private final JButton linkAdd = new JButton("Add a character");
+	private final JLabel linkCodeLine = small(" ");
+	private final javax.swing.JTextField linkCodeBox = new javax.swing.JTextField();
+	private final JPanel linkClaimRow = new JPanel(new BorderLayout(4, 0));
+	private final JLabel linksLine = small(" ");
+
+	/** One link as the relay tells it: the other character's channel and name, and whether it's shown. */
+	public static final class LinkRow
+	{
+		String channel;
+		String name;
+		boolean shown;
+	}
+	// hub:end alts
 	private boolean friends;
 	// (11/16/2026: the page's chat tended on the page, with the plugin alone)
 	private final JLabel tendStatus = small(" ");
@@ -516,6 +552,68 @@ public class OutsidePanel extends PluginPanel
 		pageTab.add(friendsLink);
 		accessStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		pageTab.add(left(accessStatus));
+		// hub:cut alts
+		// (update 11, 12/05/2026: alts under one page; the plan's, docs/hub-submission.md "Update 11"; Jace, 11/22/2026:
+		// private to begin with, a row of names under the main's on its page. One button until it's opened, read then)
+		pageTab.add(Box.createVerticalStrut(12));
+		pageTab.add(left(heading("Your characters")));
+		pageTab.add(left(note("Link your alts to this page with a one-time code. Each keeps its own page.",
+			"Link your other characters to this one: press Add a character here, then type the code in the alt's own"
+			+ " Outside side tab, under Link to my main, within 10 minutes. Each character keeps its own page and key; the"
+			+ " main's page lists its alts and each alt's links back, only for the links you show. Links start private."
+			+ " Up to 10 alts. Unlink from either side, at once.")));
+		pageTab.add(Box.createVerticalStrut(4));
+		linksOpen.setToolTipText(tip("your alts, or your main, as the relay has them: read when you press it"));
+		linksOpen.addActionListener(e ->
+		{
+			boolean open = !linksBox.isVisible();
+			linksBox.setVisible(open);
+			if (open)
+			{
+				linksLine.setText("reading your links…");
+				hooks.linksOpened();
+			}
+			revalidate();
+		});
+		pageTab.add(wide(linksOpen));
+		linksBox.setLayout(new BoxLayout(linksBox, BoxLayout.Y_AXIS));
+		linksBox.setVisible(false);
+		linksList.setLayout(new BoxLayout(linksList, BoxLayout.Y_AXIS));
+		linksList.setOpaque(false);
+		linksBox.add(linksList);
+		linkAdd.setToolTipText(tip("a code for an alt, copied: type it in the alt's Outside side tab within 10 minutes"));
+		linkAdd.addActionListener(e ->
+		{
+			linksLine.setText("asking for a code…");
+			hooks.linkCode();
+		});
+		linksBox.add(Box.createVerticalStrut(4));
+		linksBox.add(wide(linkAdd));
+		linkCodeLine.setForeground(LIME);
+		linkCodeLine.setVisible(false);
+		linksBox.add(left(linkCodeLine));
+		linkCodeBox.setToolTipText(tip("the code your main's side tab gave, under Add a character"));
+		linkClaimRow.add(linkCodeBox, BorderLayout.CENTER);
+		JButton claim = button("Link to my main", () ->
+		{
+			String c = linkCodeBox.getText().trim();
+			if (c.isEmpty())
+			{
+				linksLine.setText("<html><div style='width:155px'>type the code from your main's side tab</div></html>");
+				return;
+			}
+			linksLine.setText("linking…");
+			hooks.linkClaim(c);
+		});
+		claim.setMargin(new java.awt.Insets(2, 4, 2, 4));
+		linkClaimRow.add(claim, BorderLayout.EAST);
+		linkClaimRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
+		linksBox.add(Box.createVerticalStrut(4));
+		linksBox.add(linkClaimRow);
+		linksLine.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		linksBox.add(left(linksLine));
+		pageTab.add(linksBox);
+		// hub:end alts
 		pageTab.add(Box.createVerticalStrut(12));
 		pageTab.add(left(heading("Field reports with Dink")));
 		pageTab.add(left(note("Using Dink? Paste this on its own line in its Primary Webhook URLs: what you switch on there shows on your page."
@@ -1550,6 +1648,83 @@ public class OutsidePanel extends PluginPanel
 			revalidate();
 		});
 	}
+
+	// hub:cut alts
+	/** (update 11) the page's links as the relay has them: its main ({@code main}, an alt's) or its alts; or, with both
+	 *  null, only {@code words}. {@code code}: a code just given, and its minutes. */
+	public void links(LinkRow main, List<LinkRow> alts, int most, String code, String words)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			if (main != null || alts != null)
+			{
+				linksList.removeAll();
+				if (main != null)
+				{
+					JPanel row = new JPanel(new BorderLayout(4, 0));
+					row.setOpaque(false);
+					JLabel l = small("<html><div style='width:120px'>an alt of " + esc(main.name) + (main.shown ? "" : " (private)") + "</div></html>");
+					l.setToolTipText(tip(main.shown ? "both pages show the link: your main chooses" : "only you see the link: your main chooses whether the pages show it"));
+					row.add(l, BorderLayout.CENTER);
+					row.add(unlinkButton(main.channel, "unlink from " + main.name + ": both pages forget it at once"), BorderLayout.EAST);
+					row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+					linksList.add(row);
+				}
+				for (LinkRow a : alts != null ? alts : java.util.Collections.<LinkRow>emptyList())
+				{
+					JPanel row = new JPanel(new BorderLayout(4, 0));
+					row.setOpaque(false);
+					javax.swing.JCheckBox shown = new javax.swing.JCheckBox(a.name, a.shown);
+					shown.setToolTipText(tip("ticked: your page lists " + a.name + ", and theirs links back; unticked: only you see it"));
+					shown.addActionListener(e ->
+					{
+						linksLine.setText("saving…");
+						hooks.linkShown(a.channel, shown.isSelected());
+					});
+					row.add(shown, BorderLayout.CENTER);
+					row.add(unlinkButton(a.channel, "unlink " + a.name + ": both pages forget it at once"), BorderLayout.EAST);
+					row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+					linksList.add(row);
+				}
+				boolean alt = main != null, full = alts != null && alts.size() >= most;
+				// (its row with it: an alt has no Add a character, and no gap where it was)
+				linkAdd.getParent().setVisible(!alt);
+				linkAdd.setEnabled(!full);
+				// (a main can't be an alt: the box to claim a code only while there's nothing linked)
+				linkClaimRow.setVisible(!alt && (alts == null || alts.isEmpty()));
+			}
+			if (code != null)
+			{
+				linkCodeLine.setText("<html><div style='width:155px'>" + esc(code) + "</div></html>");
+				linkCodeLine.setVisible(true);
+			}
+			else if (main != null || alts != null)
+			{
+				linkCodeLine.setVisible(false);
+			}
+			String line = words != null ? words : main != null ? "linked to your main"
+				: alts != null && !alts.isEmpty() ? alts.size() + " of " + most + " alts: ticked ones show on the pages" : "no characters linked";
+			linksLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
+			revalidate();
+			repaint();
+		});
+	}
+
+	private JButton unlinkButton(String other, String why)
+	{
+		JButton x = button("x", () ->
+		{
+			linksLine.setText("unlinking…");
+			hooks.unlink(other);
+		});
+		// (the game's own font has no ✕: a system font's, as the goals' list does)
+		x.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
+		x.setText(x.getFont().canDisplay('\u2715') ? "\u2715" : x.getFont().canDisplay('\u00d7') ? "\u00d7" : "x");
+		x.setMargin(new java.awt.Insets(0, 6, 0, 6));
+		x.setToolTipText(tip(why));
+		return x;
+	}
+	// hub:end alts
 
 	// hub:cut discord
 	/** "Save", or a tick: the webhook only when one's pasted and Save pressed, cleared from the box at once. */

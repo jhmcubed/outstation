@@ -1328,6 +1328,15 @@ A new send (the webhook to the relay) is reviewed by the Hub: its own switch, an
 
 ## Update 11 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026, to 11 on 12/04/2026): alts under one page
 
+**Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,
+with these particulars: the code is 8 characters (no 0/O/1/I/L), typed with any case, spaces or dashes; it lives as its
+hash in the Directory beside its main, so the alt's channel finds the main from the code alone. The side tab's Page tab
+has **Your characters** (one button until it's opened, read then): Add a character (the code shown and copied), Link to
+my main (only while nothing's linked), each alt a tick (shown or not) and a ✕; on an alt, "an alt of <main>" and its ✕.
+Names are the game's as each side last showed them. The page's switcher row: ghillie's outside.wiki, from GET /game's
+`alts` / `main`. **To try in the local world:** two characters (two clients), a code from one claimed by the other, a
+wrong code, the tick, the ✕ from each side, a third character's code refused on the main.
+
 ### Update 11 also: more glimpses (built 12/05/2026, hub part `kinds`, not in any cut yet)
 
 ghillie, 12/05/2026: "maybe we could also include the option to capture a drop over a certain value? kind of similar to
