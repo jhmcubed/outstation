@@ -34,6 +34,7 @@ import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
 import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
 import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordHook, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, hookId, hooksOf, postedPut } from "./discord";
+import { recapKey } from "./recap"; // (its recap, recap.ts, goes with a fight: 12/05/2026)
 import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
@@ -56,6 +57,7 @@ export interface Env {
   RECORD?: DurableObjectNamespace; // your year (record.ts, 11/10/2026): each channel's encrypted record and public summary
   LOOKUPS?: DurableObjectNamespace; // the lookups (lookup.ts, lookups.ts, 11/10/2026): Wise Old Man, RuneProfile and the icons, kept and shared
   WOM_UPDATE_EVERY_SECONDS?: string; // (tests) how often each of the Array's players is updated on Wise Old Man (index.ts, womTick)
+  AI?: import("./recap").RecapAi; // Workers AI (12/05/2026, recap.ts): an encounter's recap, on the Free plan's daily allowance
   WOM_API_KEY?: string; // Wise Old Man's API key (11/11/2026): a secret (`wrangler secret put WOM_API_KEY`), sent only to api.wiseoldman.net (lookup.ts)
   LOOKUP_UPSTREAM?: string; // (tests) the lookups' sources all fetched under this address instead of the real hosts (lookup.ts's want)
   WITNESS_WAIT_S?: string; // (tests) the wait before the hiscores are asked again after a logout, every time (witness.ts's WITNESS_WAITS)
@@ -2647,7 +2649,7 @@ export class Channel extends DurableObject<Env> {
     await this.ctx.storage.put("fightTimes", historyGone(await this.fightTimes(), gone.map((f) => f.id), takenDown));
     await this.ctx.storage.delete(gone.map((f) => "fight:" + f.id));
     // (their scene moments with them, and the page's featured fight if it was one: 11/21/2026)
-    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id), ...(f.card ? [cardKey(this.name, f.id, f.card.type || "png")] : [])]));
+    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id), recapKey(this.name, f.id), ...(f.card ? [cardKey(this.name, f.id, f.card.type || "png")] : [])]));
     const featured = await this.ctx.storage.get<string>("fightFeatured");
     if (featured && gone.some((f) => f.id === featured)) await this.ctx.storage.delete("fightFeatured");
   }

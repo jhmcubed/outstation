@@ -1156,6 +1156,30 @@ zigzagged steps from the dot before, low bytes then high; r, g and b as steps mo
 player or NPC, an effect or item). About 200,000 dots, 0.6 MB. The relay checks only that it's gzip, starts `OMNT` and
 has a version from 1 to 9; never a player's name in it (its foes are NPCs, named as the recording's are).
 
+## An encounter's recap (12/05/2026)
+
+Two or three plain sentences about one encounter, written by a small model on Cloudflare's Workers AI (relay/src/recap.ts,
+its header says why it's built this way) from numbers Debrief's coach read from the recording
+(jhmcubed/debrief, src/coach/coach.ts: the study page's "recap it" and the Outside MCP server's `recap_encounter`).
+
+    POST /recap/<channel>/<id>[?code=<watch code>]   body {"facts": TickFacts}, 4 KB at most
+         200 {"id", "recap", "facts": {"encounter", "ticks"}, "model", "cached": bool, "at"}
+         400 facts that don't fit the fight (the error names which); 404 not an encounter this reader may see (as the
+         fight page's ?with= list: shown, or unlisted with its link; never one kept to themselves, a glimpse, or a
+         friends-only page's without its code); 405 anything but POST; 429 the fight's 3 sets of facts, or the relay's
+         200 new recaps a day (UTC), used up; 502/503 the model gave nothing, or isn't there (wrangler dev)
+
+TickFacts is exactly `{"v", "length", "kill_seconds", "died", "attacks", "specials", "lost_ticks", "no_target_ticks",
+"lost_stretches": [{"from", "ticks", "phase"}] (3 at most), "weapon_swaps", "lost_after_swaps", "hits_taken",
+"damage_taken", "damage_taken_unprotected", "biggest_hits": [{"t", "amount", "protected"}] (3 at most),
+"protection_off_ticks", "phase_ticks": [n, ...] (12 at most)}`: whole numbers bounded by the fight's ticks (damage by a
+million), booleans, `kill_seconds` seconds or null, `phase` a phase's number or null; `v` a coach version the relay
+takes (1). No strings: nothing a reader sends reaches the model as words. `died` must be the fight's, `kill_seconds`
+within 1.2 s of the game's kill time when the relay has one. The relay adds its own facts (`encounter`: the boss, the
+kill time and count, the personal best, the page's earlier kills of the boss). A recap is kept in CLIPS
+(`recaps/<channel>/<id>.json`, by the SHA-256 of the facts it was written from), served again to whoever sends the
+same facts, and goes with its fight (trimmed or taken down).
+
 ## Your fights in your Discord (12/04/2026)
 
 The page's owner pastes a Discord webhook into Edit my page and ticks which fights go to it: every fight (`all`),
