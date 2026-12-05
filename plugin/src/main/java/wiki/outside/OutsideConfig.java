@@ -41,6 +41,15 @@ public interface OutsideConfig extends Config
 	String encountersSection = "encounters";
 	// hub:end encounters
 
+	// hub:cut glimpses
+	// (12/05/2026, Jace in his test of update 10: "i don't like how this is organized with the new glimpses entries":
+	// glimpses under their own heading, after Encounters, each switch without "Glimpse:"; the keys kept, so settings
+	// carry over)
+	@ConfigSection(name = "Glimpses", description = "Moments outside a fight (a pet, a level, a log slot, a combat task), recorded and"
+		+ " put on your page as an encounter is", position = 7)
+	String glimpsesSection = "glimpses";
+	// hub:end glimpses
+
 	@ConfigSection(name = "Advanced", description = "Your page's key, if you were given one", position = 9, closedByDefault = true)
 	String advancedSection = "advanced";
 
@@ -725,14 +734,14 @@ public interface OutsideConfig extends Config
 	// says what can reach the owner's Discord, as an encounter does)
 	@ConfigItem(
 		keyName = "glimpses",
-		name = "Glimpses",
+		name = "Record glimpses",
 		description = "On (to begin with): a moment outside a fight that you tick below (a pet, a level, a collection log slot,"
 			+ " a combat task) is recorded as a glimpse, from the game's own line for about 4 seconds, with its scene moment,"
 			+ " and kept and put on your page as an encounter is (Put each encounter on my page). Nothing is recorded"
 			+ " before the game's line, never during an encounter (it's in the encounter), never in the Wilderness, a PvP"
 			+ " area or on a PvP world. Needs Record my encounters on",
-		position = 5,
-		section = encountersSection
+		position = 0,
+		section = glimpsesSection
 	)
 	default boolean glimpses()
 	{
@@ -741,10 +750,10 @@ public interface OutsideConfig extends Config
 
 	@ConfigItem(
 		keyName = "glimpsePets",
-		name = "Glimpse: pets",
+		name = "Pets",
 		description = "A pet's coming (the game's \"You have a funny feeling…\"), skilling pets too, till it's beside you",
-		position = 6,
-		section = encountersSection
+		position = 1,
+		section = glimpsesSection
 	)
 	default boolean glimpsePets()
 	{
@@ -753,10 +762,10 @@ public interface OutsideConfig extends Config
 
 	@ConfigItem(
 		keyName = "glimpseLevel",
-		name = "Glimpse: levels from",
+		name = "Levels from",
 		description = "A level gained at or above this one (99: only 99s; 0: none)",
-		position = 7,
-		section = encountersSection
+		position = 2,
+		section = glimpsesSection
 	)
 	@net.runelite.client.config.Range(min = 0, max = 99)
 	default int glimpseLevel()
@@ -766,11 +775,11 @@ public interface OutsideConfig extends Config
 
 	@ConfigItem(
 		keyName = "glimpseSlots",
-		name = "Glimpse: collection log slots",
+		name = "Collection log slots",
 		description = "A new collection log slot outside a fight (the game's \"New item added to your collection log\" line,"
 			+ " which the game's own Collection log notification setting turns on)",
-		position = 8,
-		section = encountersSection
+		position = 3,
+		section = glimpsesSection
 	)
 	default boolean glimpseSlots()
 	{
@@ -779,10 +788,10 @@ public interface OutsideConfig extends Config
 
 	@ConfigItem(
 		keyName = "glimpseTasks",
-		name = "Glimpse: combat tasks",
+		name = "Combat tasks",
 		description = "A combat achievement task completed outside a fight",
-		position = 9,
-		section = encountersSection
+		position = 4,
+		section = glimpsesSection
 	)
 	default boolean glimpseTasks()
 	{
