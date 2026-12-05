@@ -36,7 +36,7 @@
 // request 10 ms, far too little to draw a moment of 2 MB, so the drawing is done by a GitHub workflow in this repository
 // (.github/workflows/moment-card.yml, tools/moment-card: the moment drawn by outside.wiki's own moment.js in headless
 // Chromium). Since update 10 the plugin draws it itself as the fight goes up (MomentCard.java: the moment turning once,
-// a looping GIF of 600 by 315, as a profile's tile turns; Jace: "an animated rotating gif of the moment"), so such a
+// a looping GIF of 480 by 252, as a profile's tile turns; Jace: "an animated rotating gif of the moment"), so such a
 // fight is posted at once, its picture as the post's own embed so the GIF plays; the workflow is for older plugins'
 // fights.: the relay starts it with the GitHub token CARD_DISPATCH (repository_dispatch "moment-card", with the words
 // cardWords gives), the workflow sends the picture back to POST /admin/fights/<channel>/<id>/card with CARD_TOKEN, the
