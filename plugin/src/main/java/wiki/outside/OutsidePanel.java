@@ -349,7 +349,8 @@ public class OutsidePanel extends PluginPanel
 		// (11/15/2026, the plugin first: a player from the Plugin Hub with no outstation and no invite makes their own page
 		// here, under the name they're logged in as; docs/protocol.md "Claiming a name")
 		start.setLayout(new BoxLayout(start, BoxLayout.Y_AXIS));
-		start.add(left(note("No page yet. Log in, then make one, named after your character.",
+		start.add(left(note("No page yet. Log in, then make one: named after your character, it shows your gear, stats, quests and more."
+			+ " Each character has its own page and key.",
 			"No page yet. Log in, then make one: it's named after the character you're logged in as,"
 			+ " and shows what you wear and carry, your stats, quests, diaries and slayer task, updated when you ask, a"
 			+ " minute after you log in and hourly while you play. Each character has a page and a key of its own.")));
@@ -361,11 +362,11 @@ public class OutsidePanel extends PluginPanel
 		claimStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		start.add(left(claimStatus));
 		// hub:cut live
-		start.add(left(note("Have one already? Paste its station key in the settings (Advanced).",
+		start.add(left(note("Have one already? Paste its station key in the plugin's settings (Advanced, Station key).",
 			"Have a page already, on another computer, the trail camera or a friend's"
 			+ " invite? Paste its station key in the plugin's settings (Advanced, Station key) instead.")));
 		// hub:end live
-		// hub:only start.add(left(note("Have one already? Paste its station key in the settings (Advanced).",
+		// hub:only start.add(left(note("Have one already? Copy its station key on that computer, then paste it in the plugin's settings here (Advanced, Station key).",
 		// hub:only 	"Have a page already, made on another computer? There, the Page tab's Copy my station key; then paste it"
 		// hub:only 	+ " here in the plugin's settings (Advanced, Station key).")));
 		start.add(Box.createVerticalStrut(10));
@@ -426,7 +427,8 @@ public class OutsidePanel extends PluginPanel
 
 		// the page: when it goes, and what goes with it
 		JPanel pageTab = tab();
-		pageTab.add(left(note("Updates by itself as you play, or when you press Update my page. What goes on it: the plugin's settings.",
+		pageTab.add(left(note("Updates a minute after you log in, then hourly, or when you press Update my page; never from the Wilderness or PvP."
+			+ " Each part has its switch in the plugin's settings.",
 			"Your page updates when you press Update my page, and by itself"
 			+ " a minute after you log in and every hour you're logged in; never from the Wilderness or a PvP world. What goes on it is in the plugin's"
 			+ " settings, each part its own switch.")));
@@ -437,7 +439,7 @@ public class OutsidePanel extends PluginPanel
 		// Jace: one of them shown as its 3D model, the rest listed under it)
 		pageTab.add(Box.createVerticalStrut(12));
 		pageTab.add(left(heading("Your goals")));
-		pageTab.add(left(note("Items you're after, with your kill count and how dry you are for each.",
+		pageTab.add(left(note("Items you're after: your page shows your kill count and how dry you are for each, and the one picked as a 3D model.",
 			"Items you're after: your page shows your kill count where each"
 			+ " drops and how dry you are for it, and the one picked here as its 3D model (or none).")));
 		pageTab.add(Box.createVerticalStrut(6));
@@ -453,7 +455,7 @@ public class OutsidePanel extends PluginPanel
 		// (11/15/2026: your year, kept by this plugin; docs/record.md)
 		pageTab.add(Box.createVerticalStrut(12));
 		pageTab.add(left(heading("Your year")));
-		pageTab.add(left(note("Where you've been, what you did and found. Only you can see it.",
+		pageTab.add(left(note("Where you've been, what you did and found, kept on this PC. Only you can see it (the relay gets an encrypted copy).",
 			"Where you've been, what you did and what you found, kept on this PC"
 			+ " and shown only to you. To see it, an encrypted copy goes to the relay: only your computers hold its key.")));
 		pageTab.add(Box.createVerticalStrut(6));
@@ -478,7 +480,8 @@ public class OutsidePanel extends PluginPanel
 		pageTab.add(left(accessStatus));
 		pageTab.add(Box.createVerticalStrut(12));
 		pageTab.add(left(heading("Field reports with Dink")));
-		pageTab.add(left(note("Using Dink? Paste this into its Primary Webhook URLs. Keep it to yourself: it holds your station key.",
+		pageTab.add(left(note("Using Dink? Paste this on its own line in its Primary Webhook URLs: what you switch on there shows on your page."
+			+ " Keep it to yourself: it holds your station key.",
 			"Use the Dink plugin? Paste this on its own line in Dink's Primary"
 			+ " Webhook URLs: what you switch on in Dink then shows on your page and the globe as it happens. Nothing from the"
 			+ " Wilderness or PvP is ever shown. It holds your station key: keep it to yourself.")));
@@ -491,7 +494,7 @@ public class OutsidePanel extends PluginPanel
 		// from people off of their profile": the page opens with a link only this browser has, good for 12 hours)
 		// (11/17/2026, Jace: the page's chat, while nothing transmits, is its register: visitors sign it, you read it later)
 		pageTab.add(left(heading("Your page's register")));
-		pageTab.add(left(note("Read the notes visitors leave, take one back or ban its writer.",
+		pageTab.add(left(note("Read the notes visitors leave, take one back or ban its writer. The link works for 12 hours.",
 			"Visitors sign your page's register. Read it, take back a note or"
 			+ " ban whoever wrote it, on your page itself, opened as its owner: the link works for 12 hours, in the browser it"
 			+ " opens in.")));
@@ -507,7 +510,7 @@ public class OutsidePanel extends PluginPanel
 		// to manually paste it": the aether takes an outstation's own name with its key, asked for on the page otherwise)
 		// (11/22/2026: the same key signs notes in any page's register, with the lime star)
 		pageTab.add(left(heading("The aether and registers")));
-		pageTab.add(left(note("Chat across Outside.wiki and sign any register under your own name.",
+		pageTab.add(left(note("Opens Outside.wiki as you: chat in the aether and sign any register under your own name, with your lime star.",
 			"Outside.wiki's chat across every page, and every page's"
 			+ " register. Your name is yours there: this opens your page in your browser with your key, kept in that"
 			+ " browser, so the aether lets you in under your own name and your notes in any register carry your lime"
@@ -518,7 +521,7 @@ public class OutsidePanel extends PluginPanel
 		// hub:cut talk
 		// (11/16/2026: the page chat's emotes, from here as from the outstation's settings; Emotes)
 		pageTab.add(left(heading("Your emotes")));
-		pageTab.add(left(note("Pictures your page's chat shows for :name:. Copy one, name it, paste it.",
+		pageTab.add(left(note("Pictures your page's chat shows for :name:. Copy one, name it, paste it: 256 KB at most, 30 in all.",
 			"Pictures your page's chat shows for :name:. Copy a picture"
 			+ " (from a browser, a screenshot), name it, then paste it here: 256 KB at most, 30 in all. One of the same name is"
 			+ " replaced.")));
@@ -541,7 +544,8 @@ public class OutsidePanel extends PluginPanel
 		// (11/15/2026, "Open your own" led by the plugin: an outstation transmits to the same page with the same key, and a
 		// key made here is kept with the account, not in the settings, so this is how it's handed over)
 		pageTab.add(left(heading("A feed")));
-		pageTab.add(left(note("The trail camera adds your game to your page. Paste this key into its first screen; keep it to yourself.",
+		pageTab.add(left(note("The trail camera adds your game to your page, live. Paste this key into its first screen. Keep it to yourself:"
+			+ " whoever has it can send to your page.",
 			"The trail camera adds your game itself to your page: a few frames"
 			+ " a second, its sound if you want, a chat. It takes this page's station key: copy it, and paste it into its first screen."
 			+ " Keep it to yourself: whoever has it can send to your page.")));
@@ -549,7 +553,7 @@ public class OutsidePanel extends PluginPanel
 		// (11/19/2026, Jace: a player with only the plugin needs their key too, for Outside on another computer: his Mac had
 		// none, and his PC's went missing; the Hub's version had no way to show it)
 		// hub:only pageTab.add(left(heading("Your page's key")));
-		// hub:only pageTab.add(left(note("For another computer: paste it there in the settings (Advanced). Keep it to yourself.",
+		// hub:only pageTab.add(left(note("For Outside on another computer: paste it there in the plugin's settings (Advanced, Station key). Keep it to yourself: whoever has it can change your page.",
 		// hub:only 	"For Outside on another computer: copy it here, then paste"
 		// hub:only 	+ " it there in the plugin's settings, Advanced, Station key. Keep it to yourself: whoever has it can change your"
 		// hub:only 	+ " page.")));
@@ -578,7 +582,8 @@ public class OutsidePanel extends PluginPanel
 		// hub:cut model
 		// your character: the model on the page, its motions
 		JPanel charTab = tab();
-		charTab.add(left(note("Press Capture, then do an emote within 8 seconds. Your page keeps it under its name.",
+		charTab.add(left(note("Press Capture, then do an emote within 8 seconds (or stand still). Your page keeps it under its name. Capture a"
+			+ " still sets your page's still.",
 			"Press capture, then do an emote within 8 seconds: it's recorded from its start to its end, your pet's"
 			+ " with it. Do nothing, and it records you and your pet standing. Your page shows it, and keeps it under its name."
 			+ " Capture a still keeps you as you are the moment you press it, as your page's still; until you do, your still is"
@@ -647,14 +652,19 @@ public class OutsidePanel extends PluginPanel
 		// (11/21/2026, ghillie's claude/outstation.md, "Encounters on Outside: the night's design": a third tab, beside
 		// Page and Model: recording at the top, then the recent ones, newest first)
 		JPanel fightTab = tab();
-		fightTab.add(left(note("Your boss and raid fights, recorded here. With Put each on my page, each goes up as it ends.",
+		// (12/05/2026, Jace: "is this text really correct now that we are including glimpses?": it names them, and the
+		// names taken out stays in sight)
+		fightTab.add(left(note("Your boss and raid fights, and glimpses (a pet, a level, a log slot), recorded here. With Put"
+			+ " each on my page, each goes up as it ends, other players' names taken out.",
 			"Your fights at bosses and raids, recorded to this computer tick"
-			+ " by tick, from the start to the kill, your death or your leaving. With Put each on my page, each goes to your"
-			+ " page as it ends, with a moment of its scene; other players' names taken out first.")));
+			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight (a pet,"
+			+ " a level, a collection log slot, a combat task) as the plugin's Glimpse settings tick them. With Put each on my"
+			+ " page, each goes to your page as it ends, with a moment of its scene; other players' names taken out first.")));
 		fightTab.add(Box.createVerticalStrut(6));
 		recordOn.setSelected(hooks.recordingOn());
-		recordOn.setToolTipText("<html><div style='width:220px'>On, a recording starts by itself at a boss or a raid, never in"
-			+ " the Wilderness or PvP. Also in the plugin's settings, Encounters.</div></html>");
+		recordOn.setToolTipText("<html><div style='width:220px'>On, a recording starts by itself at a boss or a raid, and for a"
+			+ " glimpse the Glimpse settings tick, never in the Wilderness or PvP. Also in the plugin's settings,"
+			+ " Encounters.</div></html>");
 		recordOn.addActionListener(e -> hooks.setRecordingOn(recordOn.isSelected()));
 		JPanel onRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 2));
 		onRow.add(recordOn);
@@ -697,8 +707,8 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(wide(discordOpen));
 		discordBox.setLayout(new BoxLayout(discordBox, BoxLayout.Y_AXIS));
 		discordBox.setVisible(false);
-		discordBox.add(left(note("Posts the fights ticked below to your channel, if they're shown to anyone. Paste a webhook:"
-			+ " Server Settings, Integrations, Webhooks.",
+		discordBox.add(left(note("Posts what's ticked below to your channel, if it's shown to anyone. Paste a webhook (Server Settings,"
+			+ " Integrations, Webhooks): the relay keeps it, and it's never shown again.",
 			"The relay posts each fight's Outside link to your"
 			+ " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
 			+ " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
@@ -1506,8 +1516,8 @@ public class OutsidePanel extends PluginPanel
 		}
 		else if (fightRows.isEmpty())
 		{
-			fightList.add(left(small("<html><div style='width:155px'>None yet: your next boss or raid shows here, or press"
-				+ " Record now.</div></html>")));
+			fightList.add(left(small("<html><div style='width:155px'>None yet: your next boss, raid or glimpse shows here,"
+				+ " or press Record now.</div></html>")));
 		}
 		else
 		{
@@ -2222,14 +2232,6 @@ public class OutsidePanel extends PluginPanel
 	private static String tip(String words)
 	{
 		return "<html><div style='width:220px'>" + words + "</div></html>";
-	}
-
-	/** A heading that carries its section's whole explanation on hover too. */
-	private static JLabel heading(String t, String whole)
-	{
-		JLabel l = heading(t);
-		l.setToolTipText(tip(whole));
-		return l;
 	}
 
 	private static JLabel small(String t)
