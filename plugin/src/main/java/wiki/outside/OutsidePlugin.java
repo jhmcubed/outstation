@@ -6828,10 +6828,16 @@ public class OutsidePlugin extends Plugin
 			String[] words = MomentCard.words(who, p.summary);
 			String address = "outside.wiki/" + a.getChannel();
 			// (turning, as a profile's tile turns; the still picture if the turn comes out too big)
-			byte[] pic = MomentCard.turning(p.moment, words, address);
+			// (the new log slots named on the ground and kept in view; a log slot glimpse's item is its foe)
+			java.util.Set<String> marks = new java.util.HashSet<>(p.summary.slots);
+			if ("slot".equals(p.summary.glimpse) && p.summary.foe instanceof String)
+			{
+				marks.add((String) p.summary.foe);
+			}
+			byte[] pic = MomentCard.turning(p.moment, words, address, marks);
 			if (pic.length > MomentCard.MOST)
 			{
-				pic = MomentCard.draw(p.moment, words, address);
+				pic = MomentCard.draw(p.moment, words, address, marks);
 			}
 			return p.gz.length + p.moment.length + pic.length > FIGHT_MOST || pic.length > MomentCard.MOST ? null : pic;
 		}

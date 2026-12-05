@@ -75,6 +75,7 @@ test("the message: its line, the fight's link, no mentions, names cleaned", () =
   const m = discordMessage("Oran Berries", "oranberries", fight({ times: [{ boss: "Vorkath", time: "1:12", t: 1, best: true }] }), "best");
   strictEqual(m.content, "✼ **Oran Berries** · Vorkath · new personal best, 1:12\nhttps://outside.wiki/oranberries/fight/AAAAAAAAAAAAAAAAAAAAAA");
   deepStrictEqual(m.allowed_mentions, { parse: [] });
+  strictEqual(m.avatar_url, "https://outside.wiki/discord-avatar.png");
   const s = discordMessage("", "sburb", fight({ foe: "@everyone <@1>", slots: ["Draconic visage", "Vorkath's head"] }), "slots");
   ok(String(s.content).startsWith("✼ **sburb** · everyone 1 · new collection log slots: Draconic visage, Vorkath's head"));
   const d = discordMessage("x", "x", fight({ died: true, ticks: 100 }), "fight");

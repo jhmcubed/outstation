@@ -271,7 +271,7 @@ export function cardKey(channel: string, id: string, type: "png" | "gif" = "png"
 }
 
 /** A moment's picture's bytes at most (discord.ts's "The picture"). */
-export const CARD_MOST = 3 * 1024 * 1024;
+export const CARD_MOST = 4 * 1024 * 1024;
 
 /** What a picture is: "png" for a 1200 by 630 PNG (its IHDR read), "gif" for a 400 by 210 GIF (the plugin's turning
  *  moment, its logical screen read; 480 by 252 and 600 by 315 as update 10's first builds drew it), else null. */

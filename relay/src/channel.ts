@@ -2703,7 +2703,7 @@ export class Channel extends DurableObject<Env> {
     if (!f) return json({ error: "no such fight" }, 404);
     if (!this.env.CLIPS) return json({ error: "no storage here" }, 503);
     const n = Number(request.headers.get("content-length") || "0");
-    if (n > CARD_MOST) return json({ error: "a picture is 3 MB at most" }, 413);
+    if (n > CARD_MOST) return json({ error: "a picture is 4 MB at most" }, 413);
     const b = new Uint8Array(await request.arrayBuffer());
     const type = cardType(b);
     if (!type) return json({ error: "a picture is a 1200 by 630 PNG or a 400 by 210 GIF" }, 415);

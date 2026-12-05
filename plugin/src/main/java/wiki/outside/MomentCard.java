@@ -29,7 +29,7 @@ import javax.imageio.ImageIO;
  * encounter moment in discord directly would be cooler than having to go to the profile/link to see it"; and "an
  * animated rotating gif of the moment, just as the moments are on someones outside.wiki profile"): the moment turning
  * once round what it looks at, a looping GIF of 400 by 210 at 12.5 frames a second, a turn in 7.7 s (turning; at half the
- * frames if it came out past 3 MB, and the still picture, 1200 by 630, if even that did: draw), from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
+ * frames if it came out past 4 MB, and the still picture, 1200 by 630, if even that did: draw), from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
  * splatted over the nearest surface and resolved through the site's 2 px ordered dither, on the black), the ground
  * items' names, the loot's window and the pet's line as the player's client drew them, and what happened written over
  * it ("new personal best", "new collection log slot", a pet, a level...). Sent with the upload as its "card" part; the
@@ -44,7 +44,7 @@ final class MomentCard
 {
 	static final int W = 1200, H = 630;
 	/** a picture at most, as the relay takes it (its CARD_MOST) */
-	static final int MOST = 3 * 1024 * 1024;
+	static final int MOST = 4 * 1024 * 1024;
 	/** the view's own height and how far it's lifted, as the relay's sketch frames it (the caption's room below) */
 	private static final int VH = 700, LIFT = 40;
 	private static final int CELL = 2;
@@ -147,6 +147,8 @@ final class MomentCard
 		int[] rgb;
 		byte[] cls;
 		BufferedImage window, chat;
+		/** the names whose ground items are always named and kept in view (the new log slots) */
+		java.util.Set<String> marks = java.util.Collections.emptySet();
 	}
 
 	static Dots read(byte[] file) throws IOException
@@ -362,6 +364,77 @@ final class MomentCard
 		}
 	}
 
+	/** The least the closer framing keeps round the player: 4 tiles (a new pet comes out within 3), and the most it
+	 *  brings the camera in: four times the player's own zoom. */
+	static final float NEAR_LEAST = 512, NEAR_MOST = 4;
+
+	/**
+	 * The camera brought in on the player (12/05/2026; at Discord's size the player's own zoom, out over a whole arena,
+	 * left them and their pet a few dots): close enough that everything within NEAR_LEAST of them, and the marked items
+	 * on the ground, stay in the picture all the way round the turn, clear of the words at its foot; never further out
+	 * than the player had it.
+	 */
+	static void closer(View v, Dots d)
+	{
+		float r = NEAR_LEAST;
+		JsonObject meta = d.meta;
+		List<float[]> seen = new ArrayList<>();
+		seen.add(new float[]{0, 0});
+		if (!d.marks.isEmpty() && meta.has("labels") && meta.get("labels").isJsonArray())
+		{
+			int frame = meta.has("frame") ? meta.get("frame").getAsInt() : 0;
+			for (JsonElement e : meta.getAsJsonArray("labels"))
+			{
+				try
+				{
+					JsonObject l = e.getAsJsonObject();
+					int from = l.has("from") ? l.get("from").getAsInt() : 0, to = l.has("to") ? l.get("to").getAsInt() : Integer.MAX_VALUE;
+					if (frame < from || frame >= to || !marked(d, l.get("text").getAsString()))
+					{
+						continue;
+					}
+					JsonArray at = l.getAsJsonArray("at");
+					seen.add(new float[]{at.get(0).getAsFloat(), at.get(2).getAsFloat()});
+				}
+				catch (RuntimeException ex)
+				{
+					// (a label it can't read: left out)
+				}
+			}
+		}
+		// (turning round the middle of the player and the marked items, far enough out for all of them)
+		float tx = 0, tz = 0;
+		for (float[] q : seen)
+		{
+			tx += q[0] / seen.size();
+			tz += q[1] / seen.size();
+		}
+		for (float[] q : seen)
+		{
+			r = Math.max(r, (float) Math.hypot(q[0] - tx, q[1] - tz) + (q[0] == 0 && q[1] == 0 ? 0 : 160));
+		}
+		float dist = (float) Math.sqrt(v.ex * v.ex + v.ey * v.ey + v.ez * v.ez);
+		v.ex += tx;
+		v.ez -= tz;
+		// (across: 40% of the width each side; up and down, the ground's depth foreshortened by the pitch: 26% of the
+		// height, the words below taking the rest)
+		float want = Math.min(0.40f * W * dist / r, 0.26f * H * dist / (r * Math.max(0.2f, v.sp)));
+		v.focal = Math.max(v.focal, Math.min(want, v.focal * NEAR_MOST));
+	}
+
+	/** Whether a ground item's label (its name, then the price the Ground Items plugin adds) is one of the marks. */
+	static boolean marked(Dots d, String text)
+	{
+		for (String m : d.marks)
+		{
+			if (m != null && !m.isEmpty() && (text.equals(m) || text.startsWith(m + " (") || text.startsWith(m + " x")))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	static View kept(JsonObject meta, int h, float turn)
 	{
 		JsonObject c = meta.has("camera") && meta.get("camera").isJsonObject() ? meta.getAsJsonObject("camera") : null;
@@ -390,7 +463,15 @@ final class MomentCard
 	/** The moment's still picture as a PNG, with `words` (what happened, and the line under it) and `address` over it. */
 	static byte[] draw(byte[] moment, String[] words, String address) throws IOException
 	{
-		BufferedImage img = picture(read(moment), words, address, 0f, CELL);
+		return draw(moment, words, address, java.util.Collections.emptySet());
+	}
+
+	/** As above, the ground items named `marks` (a fight's new log slots) always named and kept in view. */
+	static byte[] draw(byte[] moment, String[] words, String address, java.util.Set<String> marks) throws IOException
+	{
+		Dots d = read(moment);
+		d.marks = marks;
+		BufferedImage img = picture(d, words, address, 0f, CELL);
 		ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 18);
 		ImageIO.write(img, "png", out);
 		return out.toByteArray();
@@ -413,7 +494,14 @@ final class MomentCard
 	 */
 	static byte[] turning(byte[] moment, String[] words, String address) throws IOException
 	{
+		return turning(moment, words, address, java.util.Collections.emptySet());
+	}
+
+	/** As above, the ground items named `marks` (a fight's new log slots) always named and kept in view. */
+	static byte[] turning(byte[] moment, String[] words, String address, java.util.Set<String> marks) throws IOException
+	{
 		Dots d = read(moment);
+		d.marks = marks;
 		List<BufferedImage> frames = new ArrayList<>();
 		for (int k = 0; k < TURN_FRAMES; k++)
 		{
@@ -443,6 +531,7 @@ final class MomentCard
 	{
 		JsonObject meta = d.meta;
 		View v = kept(meta, VH, turn);
+		closer(v, d);
 		float[] spacing = {9, 9, 4, 5};
 		if (meta.has("spacing") && meta.get("spacing").isJsonArray())
 		{
@@ -590,8 +679,9 @@ final class MomentCard
 			try
 			{
 				JsonObject l = e.getAsJsonObject();
-				// (turning, at half the size, only the names worth a colour: the plain white ones crowd it)
-				if (s < 1 && "#ffffff".equalsIgnoreCase(l.get("color").getAsString()))
+				// (turning, small, only the names worth a colour and the marked ones (the new log slots): the plain white ones
+				// crowd it)
+				if (s < 1 && "#ffffff".equalsIgnoreCase(l.get("color").getAsString()) && !marked(d, l.get("text").getAsString()))
 				{
 					continue;
 				}
@@ -610,6 +700,11 @@ final class MomentCard
 				int k = stacked.merge(key, 1, Integer::sum) - 1;
 				float z = v.focal / c[2];
 				String text = l.get("text").getAsString();
+				if (s < 0.5f && text.contains(" (GE:"))
+				{
+					// (small, the name without the prices the Ground Items plugin adds)
+					text = text.substring(0, text.indexOf(" (GE:"));
+				}
 				int w = g.getFontMetrics().stringWidth(text);
 				int x = Math.round((cx0 + c[0] * z) * s - w / 2f), y = Math.round((cy0 + c[1] * z) * s) - 15 * k;
 				g.setColor(Color.BLACK);
@@ -641,9 +736,16 @@ final class MomentCard
 		}
 	}
 
-	/** The words: whose file, what happened large in lime, the line under it, the page's address. */
+	/** The words: whose file, what happened large in lime, the line under it, the page's address. Small (turning, for
+	 *  Discord), one line at the foot instead, what happened in lime and the line after it, the address up top, so the
+	 *  moment keeps the picture (12/05/2026). */
 	private static void caption(Graphics2D g, String[] words, String address, Fonts f, float s)
 	{
+		if (s < 0.5f)
+		{
+			slim(g, words, address, f, s);
+			return;
+		}
 		boolean half = s < 1;
 		int w0 = Math.round(W * s), h0 = Math.round(H * s), m = Math.round(36 * s);
 		Font small = half ? f.small16 : f.small32, smallFb = half ? f.fallback16 : f.fallback32;
@@ -664,6 +766,29 @@ final class MomentCard
 			int w = width(g, address, small, smallFb);
 			mixed(g, address, w0 - m - w, Math.round(h0 - 48 * s), small, smallFb, TEAL, sh);
 		}
+	}
+
+	private static void slim(Graphics2D g, String[] words, String address, Fonts f, float s)
+	{
+		int w0 = Math.round(W * s), h0 = Math.round(H * s), m = 8;
+		g.setPaint(new GradientPaint(0, h0 - 44, new Color(0, 0, 0, 0), 0, h0 - 16, new Color(0, 0, 0, 230)));
+		g.fillRect(0, h0 - 44, w0, 45);
+		g.setPaint(new GradientPaint(0, 0, new Color(0, 0, 0, 200), 0, 24, new Color(0, 0, 0, 0)));
+		g.fillRect(0, 0, w0, 24);
+		mixed(g, "⊂λ,ｍ⊙ recovered footage", m, 15, f.small16, f.fallback16, new Color(0x9a9a9a), 1);
+		if (address != null)
+		{
+			mixed(g, address, w0 - m - width(g, address, f.small16, f.fallback16), 15, f.small16, f.fallback16, TEAL, 1);
+		}
+		int x = m, y = h0 - 8;
+		mixed(g, words[0], x, y, f.bold16, f.fallback16, LIME, 1);
+		x += width(g, words[0], f.bold16, f.fallback16) + 8;
+		String rest = words.length > 1 && words[1] != null ? words[1] : "";
+		while (rest.length() > 2 && x + width(g, rest, f.small16, f.fallback16) > w0 - m)
+		{
+			rest = rest.substring(0, rest.length() - 2).trim() + "…";
+		}
+		mixed(g, rest, x, y, f.small16, f.fallback16, Color.WHITE, 1);
 	}
 
 	/** Text in the game's font, any letter it hasn't in the fallback, with a shadow `sh` px down and right. */
