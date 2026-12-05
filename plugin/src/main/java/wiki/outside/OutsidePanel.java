@@ -659,8 +659,12 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(left(note("Your boss and raid fights, and glimpses (a pet, a level, a log slot), recorded here. With Put"
 			+ " each on my page, each goes up as it ends, other players' names taken out.",
 			"Your fights at bosses and raids, recorded to this computer tick"
-			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight (a pet,"
-			+ " a level, a collection log slot, a combat task) as the plugin's Glimpses settings tick them. With Put each on my"
+			// hub:cut kinds
+			+ " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight ("
+			+ OutsideConfig.GLIMPSE_KINDS_LONG + ") as the plugin's Glimpses settings tick them. With Put each on my"
+			// hub:end kinds
+			// hub:else kinds + " by tick, from the start to the kill, your death or your leaving; and glimpses, a moment outside a fight (a pet,"
+			// hub:else kinds + " a level, a collection log slot, a combat task) as the plugin's Glimpses settings tick them. With Put each on my"
 			+ " page, each goes to your page as it ends, with a moment of its scene; other players' names taken out first.")));
 		fightTab.add(Box.createVerticalStrut(6));
 		recordOn.setSelected(hooks.recordingOn());
@@ -729,7 +733,11 @@ public class OutsidePanel extends PluginPanel
 		discordSlots.setToolTipText(tip("a fight that added to your collection log"));
 		discordKept.setToolTipText(tip("a fight you keep for good on your page"));
 		discordAll.setToolTipText(tip("every fight that goes up, shown to anyone"));
-		discordGlimpses.setToolTipText(tip("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone"));
+		// hub:cut kinds
+		discordGlimpses.setToolTipText(tip("each glimpse that goes up (" + OutsideConfig.GLIMPSE_KINDS + "), shown to anyone,"
+			+ " and an encounter marked with one (a purple, a kill count)"));
+		// hub:end kinds
+		// hub:else kinds discordGlimpses.setToolTipText(tip("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone"));
 		// (Save a row of its own, then Send a test and Remove side by side: three in a row were cut to "Send..." and
 		// "Remo..." in the tab's width; 12/05/2026, the local world's test of update 10)
 		JPanel saveRow = new JPanel(new GridLayout(1, 1));
@@ -1685,6 +1693,24 @@ public class OutsidePanel extends PluginPanel
 				return "a log slot";
 			case "task":
 				return "a combat task";
+			// hub:cut kinds
+			case "drop":
+				return "a big drop";
+			case "purple":
+				return "a purple";
+			case "kc":
+				return "a kill count";
+			case "clue":
+				return "a clue";
+			case "quest":
+				return "a quest";
+			case "diary":
+				return "a diary";
+			case "xp":
+				return "experience";
+			case "death":
+				return "a death";
+			// hub:end kinds
 			default:
 				return kind;
 		}

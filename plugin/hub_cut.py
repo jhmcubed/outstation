@@ -13,6 +13,9 @@ this script writes that repository's tree from here, leaving out the parts not s
     11/16/2026: a line goes when any region round it goes, so the live part can hold the globe's and the year's);
   - `// hub:only` lines: kept only in the cut, their marker taken off (a line the lean plugin needs in place of a
     region, e.g. a default), and dropped from nothing else: in the whole plugin they're comments;
+  - `// hub:else <part>[,<part>…] <code>` lines: a `// hub:only` line for while every part it names is out (its marker
+    taken off), dropped once one is in (12/05/2026, update 11's big drops: the glimpses' list of kinds says "a big drop"
+    only once drops is submitted, though glimpses is in already);
   - Markdown's words for the cut alone, hidden in an HTML comment in the whole plugin's own:
         <!-- hub:else <part>[,<part>…]
         …the cut's wording…
@@ -66,6 +69,9 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
   glimpses (12/04/2026, update 10) moments outside a fight (a pet, a level from a setting's level up, a collection log
           slot, a combat task), each its own switch: recorded from the game's own line for a few ticks with their scene
           moment, and sent as an encounter is, marked a glimpse (Jace named them)
+  drops   (12/05/2026, for update 11) a glimpse of a big drop outside a fight: one item (a stack as one) worth at least
+          "Drops worth at least" at the Grand Exchange's prices, from a monster, a clue, a chest or a pocket (Dink's Min
+          Loot value); a kind of glimpse, so it needs glimpses in too
 
     python3 plugin/hub_cut.py ../outside-plugin           write the cut there (its .git and build left alone)
     python3 plugin/hub_cut.py --check ../outside-plugin   say whether it matches; write nothing
@@ -80,7 +86,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses"]
+PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds"]
 SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses"]   # (12/04/2026, update 10: "discord" and "glimpses", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
@@ -118,6 +124,7 @@ CUT = re.compile(r"^\s*(?://|<!--)\s*hub:cut\s+([a-z,]+)\s*(?:-->)?\s*$")
 END = re.compile(r"^\s*(?://|<!--)\s*hub:end\s+([a-z,]+)\s*(?:-->)?\s*$")
 ONLY = re.compile(r"^(\s*)//\s*hub:only\s?(.*)$")
 ELSE = re.compile(r"^\s*<!--\s*hub:else\s+([a-z,]+)\s*$")
+JELSE = re.compile(r"^(\s*)//\s*hub:else\s+([a-z,]+)\s(.*)$")
 
 
 def out_parts():
@@ -156,6 +163,15 @@ def cut_text(text, out, name="?"):
             stack.pop()
             continue
         if any(gone for _, gone, _ in stack):
+            continue
+        je = JELSE.match(line)
+        if je:
+            parts = je.group(2).split(",")
+            bad = [p for p in parts if p not in PARTS]
+            if bad:
+                raise SystemExit("%s:%d: no such part %s" % (name, n, bad))
+            if all(p in out for p in parts):
+                keep.append(je.group(1) + je.group(3))
             continue
         o = ONLY.match(line)
         keep.append(o.group(1) + o.group(2) if o else line)

@@ -84,6 +84,11 @@ final class EncounterStrip
 		 *  pet's name once it was seen */
 		String glimpse;
 		String petName;
+		// hub:cut kinds
+		/** (update 11) what else happened in it, each {kind, what}: a glimpse's other kinds, an encounter's purple or
+		 *  kill count milestone (Encounters' "mark" lines) */
+		final List<Object> marks = new ArrayList<>();
+		// hub:end kinds
 		// hub:end glimpses
 		/** (not strip.js's; update 10, 12/04/2026) the game's kill times in it, as the relay's FightTime (EncounterTimes),
 		 *  or null for none read, so the owner's page reads them as before */
@@ -551,6 +556,15 @@ final class EncounterStrip
 			{
 				s.petName = (String) Js.get(o, "name");
 			}
+			// hub:cut kinds
+			else if ("mark".equals(e) && Js.get(o, "kind") instanceof String && Js.get(o, "what") instanceof String && s.marks.size() < 12)
+			{
+				Map<String, Object> mk = new LinkedHashMap<>();
+				mk.put("kind", Js.get(o, "kind"));
+				mk.put("what", Js.get(o, "what"));
+				s.marks.add(mk);
+			}
+			// hub:end kinds
 			// hub:end glimpses
 			else if ("npcdef".equals(e) && Js.truthy(Js.get(o, "def")))
 			{
@@ -787,6 +801,13 @@ final class EncounterStrip
 			// (update 10: a glimpse, not a fight: the page and Discord say what it caught)
 			o.put("glimpse", s.glimpse);
 		}
+		// hub:cut kinds
+		if (!s.marks.isEmpty())
+		{
+			// (update 11: what else it caught, so the page and Discord say all of it, once)
+			o.put("marks", new ArrayList<Object>(s.marks));
+		}
+		// hub:end kinds
 		// hub:end glimpses
 		if (s.times != null)
 		{

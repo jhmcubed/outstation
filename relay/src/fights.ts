@@ -141,10 +141,21 @@ export interface Fight {
   // (update 10, 12/04/2026) a glimpse, not a fight: a moment outside a fight the plugin caught from the game's own line
   // (a pet, a level, a collection log slot, a combat task), as its header said; absent for an encounter
   glimpse?: Glimpse;
+  // (update 11, 12/05/2026) what else happened in it, each once: a glimpse's other kinds (a clue's big drop and its log
+  // slot), an encounter's (a raid's purple, a kill count milestone, a big drop at a boss), so it goes up and to Discord once
+  marks?: FightMark[];
 }
 
-export const GLIMPSES = ["pet", "level", "slot", "task"] as const;
+// (update 11, 12/05/2026: a big drop, a raid purple, a kill count milestone, a clue, a quest, a diary, experience past
+// 99, a death; ghillie: "or just build all of them and we can subtract from there")
+export const GLIMPSES = ["pet", "level", "slot", "task", "drop", "purple", "kc", "clue", "quest", "diary", "xp", "death"] as const;
 export type Glimpse = (typeof GLIMPSES)[number];
+export interface FightMark {
+  kind: Glimpse;
+  what: string;
+}
+/** at most this many marks a fight carries (the plugin's MARKS_MOST) */
+export const FIGHT_MARKS_MOST = 12;
 
 /** at most this many collection log slots a fight names (a raid's chest names a few at most) */
 export const FIGHT_SLOTS_MOST = 20;
@@ -514,6 +525,16 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
   if (typeof m.kc === "number" && Number.isInteger(m.kc) && m.kc > 0 && m.kc <= 10_000_000) meta.kc = m.kc;
   // (a glimpse, update 10: one of its kinds, anything else left out)
   if (typeof m.glimpse === "string" && (GLIMPSES as readonly string[]).includes(m.glimpse)) meta.glimpse = m.glimpse as Glimpse;
+  // (its marks, update 11: each of a kind, with its words; anything else left out)
+  if (Array.isArray(m.marks)) {
+    const marks: FightMark[] = [];
+    for (const x of m.marks.slice(0, FIGHT_MARKS_MOST)) {
+      const k = x && typeof x === "object" ? (x as Record<string, unknown>).kind : null;
+      const w = x && typeof x === "object" ? text((x as Record<string, unknown>).what, 80) : "";
+      if (typeof k === "string" && (GLIMPSES as readonly string[]).includes(k) && w) marks.push({ kind: k as Glimpse, what: w });
+    }
+    if (marks.length) meta.marks = marks;
+  }
   // (its trip, if it's part of one: update 8; a bad one refuses the upload)
   const trip = readTrip(m.trip);
   if (Array.isArray(trip)) return trip;

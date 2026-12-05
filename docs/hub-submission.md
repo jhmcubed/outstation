@@ -1312,6 +1312,32 @@ A new send (the webhook to the relay) is reviewed by the Hub: its own switch, an
 
 ## Update 11 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026, to 11 on 12/04/2026): alts under one page
 
+### Update 11 also: more glimpses (built 12/05/2026, hub part `kinds`, not in any cut yet)
+
+ghillie, 12/05/2026: "maybe we could also include the option to capture a drop over a certain value? kind of similar to
+dink's options", then "kc milestones, definitely purples, clues maybe but that might overlap and send more than one if
+value of loot is more than threshold or you get a clog, virtual levels, or just build all of them and we can subtract
+from there". Built in the whole plugin behind `kinds` (`// hub:cut kinds`, and `// hub:else kinds` lines holding update
+10's words, so the cut with `kinds` out is byte for byte update 10's); add `kinds` to SUBMITTED for update 11.
+
+- **The settings** (Glimpses section, positions 5 to 13; each starts on but Deaths): **Big drops worth at least**
+  (1,000,000; one item, a stack as one, at Grand Exchange prices, as Dink's Min Loot value; NpcLootReceived,
+  ServerNpcLoot, and the Loot Tracker's EVENT and PICKPOCKET loot), **Raid purples** (the Loot Tracker's raid reward,
+  by the three raids' unique names), **Kill counts every** (100: the first and every 100th, from the count line),
+  **Clues from** (Elite; and any tier's every 100th), **Quests** (the quest scroll's title), **Achievement diaries**
+  (the message box's line), **Levels past 99** (from StatChanged's experience), **Experience every** (50 million past
+  99; 200M always), **Deaths** (off; outside a fight only).
+- **One moment, one recording.** A second kind while a glimpse records is a `mark` line on it (a clue whose casket is a
+  big drop and a log slot goes up once, carrying all three); a kind while an encounter records is a mark on the
+  encounter (a purple, a kill count milestone, a big drop at a boss), never a glimpse of its own; a drop or purple within
+  `DROP_AFTER` (10) ticks of an encounter ending is that encounter's. The meta carries `marks: [{kind, what}]`.
+- **The relay** keeps the new kinds and `marks` (12 at most); Discord's glimpses tick posts an encounter with marks too,
+  once, its line naming every mark; its picture's words lead with a purple.
+- **outside.wiki** (ghillie `claude/update-11-glimpses`, on the unshipped update 10 page branch): the new kinds' words,
+  and a tile's marks in its facts and spoken label.
+- **To try in the local world:** each kind's line or event once outside a fight, a kill count line inside one (a mark,
+  no glimpse), a clue line then its casket's loot (one recording, marked drop), a drop just after a boss kill (none).
+
 **The order since 11/23/2026** (Jace: "let's swap update 8 for update 9. i want trips to come after update 7 ships"): update 8 is **trips** (planned in "Update 7 (planned, 11/22/2026)" below, under **Trips**), update 9 was these alts (update 10 since 12/03/2026, when update 9 became the Encounters tab organized and `!outside`).
 
 Jace: "plan the alts linking for update 8" (after "people like might being able to have one profile that ties all of
