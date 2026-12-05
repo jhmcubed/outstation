@@ -137,6 +137,10 @@ test("with its picture: the post's own embed, the link not unfurled again", () =
   ok(k.content.startsWith("✼ **sburb** · Nex · kc 1,198 · 1:51.00\n"));
   strictEqual(k.embeds[0].title, "Nex · kc 1,198 · sburb's fight");
   ok(String(discordMessage("sburb", "sburb", fight({ foe: "Nex", times: [{ boss: "Nex", time: "1:51.00", t: 9 }] }), "fight").content).startsWith("✼ **sburb** · Nex · 1:51.00\n"));
+  // (a trip's walk out isn't a kill: no every-fight post for it; 12/05/2026)
+  const every = { ...DISCORD_NONE, url: "https://discord.com/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyz0123456789", all: true };
+  strictEqual(discordReason(every, fight({ trip: { id: "p9DRGz-a-lKE", no: 3, end: "left" } }), "put"), null);
+  strictEqual(discordReason(every, fight({ trip: { id: "p9DRGz-a-lKE", no: 2 } }), "put"), "fight");
   ok(String(discordMessage("sburb", "sburb", fight({ foe: "Nex", ticks: 100 }), "kept").content).startsWith("✼ **sburb** · Nex · kept for good · 1:00\n"));
   strictEqual(cardWords("sburb", "sburb", fight({ foe: "Nex", kc: 1198 }), "fight").what, "kc 1,198");
   strictEqual(m.embeds[0].url, "https://outside.wiki/sburb/fight/AAAAAAAAAAAAAAAAAAAAAA");
