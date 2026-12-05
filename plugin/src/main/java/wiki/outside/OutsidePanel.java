@@ -1925,7 +1925,7 @@ public class OutsidePanel extends PluginPanel
 		if (r.best)
 		{
 			// (12/05/2026, Jace: "it doesnt seem very clear that each pb is kept until its replaced": the mark says so)
-			JLabel best = small("best time · kept until beaten");
+			JLabel best = small("best time · kept on page until beaten");
 			best.setForeground(GOLD);
 			best.setToolTipText(tip("Your quickest kill of this boss on your page (a raid's, of its team size). Your page keeps"
 				+ " it until you beat it, then the new one takes its place. Tick keep once beaten to keep this one after that."));
