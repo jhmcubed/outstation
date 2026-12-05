@@ -360,7 +360,7 @@ public class OutsidePanel extends PluginPanel
 		claimStatus.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		start.add(left(claimStatus));
 		// hub:cut live
-		start.add(left(small("<html><div style='width:155px'>Have a page already, on another computer, an outstation or a friend's"
+		start.add(left(small("<html><div style='width:155px'>Have a page already, on another computer, the trail camera or a friend's"
 			+ " invite? Paste its station key in the plugin's settings (Advanced, Station key) instead.</div></html>")));
 		// hub:end live
 		// hub:only start.add(left(small("<html><div style='width:155px'>Have a page already, made on another computer? There,"
@@ -530,8 +530,8 @@ public class OutsidePanel extends PluginPanel
 		// hub:cut live
 		// (11/15/2026, "Open your own" led by the plugin: an outstation transmits to the same page with the same key, and a
 		// key made here is kept with the account, not in the settings, so this is how it's handed over)
-		pageTab.add(left(heading("A transmission")));
-		pageTab.add(left(small("<html><div style='width:155px'>The outstation program adds your game itself to your page: a few frames"
+		pageTab.add(left(heading("A feed")));
+		pageTab.add(left(small("<html><div style='width:155px'>The trail camera adds your game itself to your page: a few frames"
 			+ " a second, its sound if you want, a chat. It takes this page's key: copy it, and paste it into its first screen."
 			+ " Keep it to yourself: whoever has it can send to your page.</div></html>")));
 		// hub:end live
@@ -926,8 +926,8 @@ public class OutsidePanel extends PluginPanel
 		{
 			friends = Boolean.TRUE.equals(friendsOnly);
 			access.setText("<html><div style='width:155px'>" + (friendsOnly == null ? "Anyone with the link, unless you've made it friends only."
-				: friends ? "Friends only: only those you give the friends' link to. It's off the globe and the feed."
-				: "Anyone with the link, and you show on Outside.wiki's globe and feed while you play.") + "</div></html>");
+				: friends ? "Friends only: only those you give the friends' link to. It's off the globe and its field reports."
+				: "Anyone with the link, and you show on Outside.wiki's globe and its field reports while you play.") + "</div></html>");
 			accessButton.setText(friends ? "Open it to anyone" : "Make it friends only");
 			infoAccess.setText(friendsOnly == null ? "…" : friends ? "friends only" : "anyone");
 			friendsLink.setVisible(friends);

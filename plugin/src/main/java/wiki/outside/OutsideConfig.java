@@ -49,7 +49,7 @@ public interface OutsideConfig extends Config
 		name = "Station key",
 		// hub:cut live
 		description = "Your station key (it starts outstation1:): made for you by \"Make my Outside page\" in the Outside side tab,"
-			+ " or from the outstation or a friend's invite. With it, what you wear and carry and your stats show on your Outside page."
+			+ " or from the trail camera or a friend's invite. With it, what you wear and carry and your stats show on your Outside page."
 			+ " To copy it, use the side tab's Copy my station key: this box won't let it be copied.",
 		// hub:end live
 		// hub:only description = "Your page's key (it starts outstation1:): made for you by \"Make my Outside page\" in the Outside"
@@ -71,7 +71,7 @@ public interface OutsideConfig extends Config
 		name = "Send to my Outside page",
 		// hub:cut live
 		description = "What's switched on below goes to the Outside relay (on Cloudflare, unless your key names another),"
-			+ " and your Outside page shows it to anyone. While you play, you also show on Outside.wiki's globe and feed,"
+			+ " and your Outside page shows it to anyone. While you play, you also show on Outside.wiki's globe and its field reports,"
 			+ " unless your page is friends only (the Outside side tab). Off: nothing more is sent, and your gear, stats and progress come off your page.",
 		// hub:end live
 		// hub:only description = "What's switched on below goes to the Outside relay (on Cloudflare) when you press Update my page in the"
@@ -252,13 +252,13 @@ public interface OutsideConfig extends Config
 		name = "Follow me on the globe",
 		description = "Off (to begin with). On, your light on Outside.wiki's globe travels to the rough area"
 			+ " you were in two minutes ago (a square of the map about 128 tiles a side), at most once a minute, while"
-			+ " you're logged in with this plugin (or your outstation's transmitting). In an instance (a raid, a boss room), the area it's opened from. Never in"
+			+ " you're logged in with this plugin (or your trail camera's rolling). In an instance (a raid, a boss room), the area it's opened from. Never in"
 			+ " the Wilderness (whatever \"In the Wilderness too\" says), a PvP area, or on a PvP or Deadman world: there,"
 			+ " what was sent is cleared at once. Ferox Enclave and the PvP minigames are safe.",
 		warning = "On, the rough area you were in two minutes ago (a square of the map about 128 tiles a side) goes to"
 			+ " the Outside relay, a server not controlled or verified by the RuneLite developers, at most once a"
 			+ " minute, and anyone who opens Outside.wiki's globe can see it while you're logged in with this plugin or your"
-			+ " outstation's transmitting.",
+			+ " trail camera's rolling.",
 		position = 1,
 		section = doingSection
 	)
@@ -390,11 +390,11 @@ public interface OutsideConfig extends Config
 		keyName = "recordPath",
 		name = "Record my exact path for my year",
 		description = "Off (to begin with). On, the exact tile you're on goes into your year's record on this PC (and its"
-			+ " encrypted copy, if you keep one). If you also run the outstation app, the tile goes to it through your"
+			+ " encrypted copy, if you keep one). If you also run the trail camera, the tile goes to it through your"
 			+ " relay too, only while the app is open: the relay passes it on, never keeps it, and never shows it to anyone."
 			+ " On a boat, where it is at sea. Never in the Wilderness, a PvP area, or on a PvP or Deadman world (Ferox"
 			+ " Enclave and the PvP minigames are safe).",
-		warning = "On, while your outstation app is open, the exact tile you're on (and your world) goes to the Outside"
+		warning = "On, while your trail camera is open, the exact tile you're on (and your world) goes to the Outside"
 			+ " relay, a 3rd-party server not controlled or verified by the RuneLite developers, every few seconds while you"
 			+ " move, for the app's record. The relay doesn't keep it. Without the app open, it stays on this PC.",
 		position = 2,
@@ -424,8 +424,8 @@ public interface OutsideConfig extends Config
 		keyName = "reports",
 		name = "Levels, kills, drops and log slots",
 		description = "Your levels as you gain them, kill counts, collection log slots, pets, clue counts, quests, diary tiers,"
-			+ " combat tasks, slayer tasks and drops worth at least the amount below, as the game tells you them, for your page's event log and Outside.wiki's feed (as"
-			+ " Dink would send them; while your outstation transmits, Dink's go through it instead)",
+			+ " combat tasks, slayer tasks and drops worth at least the amount below, as the game tells you them, for your page's event log and Outside.wiki's field reports (as"
+			+ " Dink would send them; while your trail camera rolls, Dink's go through it instead)",
 		position = 0,
 		section = reportsSection
 	)
