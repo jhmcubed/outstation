@@ -3514,6 +3514,38 @@ public class OutsidePlugin extends Plugin
 				}
 			}
 
+			// hub:cut alts
+			@Override
+			public void linksOpened()
+			{
+				linkCall("GET", null, null);
+			}
+
+			@Override
+			public void linkCode()
+			{
+				linkCall("POST", null, null);
+			}
+
+			@Override
+			public void linkClaim(String code)
+			{
+				linkCall("POST", null, "&code=" + java.net.URLEncoder.encode(code, java.nio.charset.StandardCharsets.UTF_8));
+			}
+
+			@Override
+			public void linkShown(String alt, boolean shown)
+			{
+				linkCall("POST", null, "&alt=" + java.net.URLEncoder.encode(alt, java.nio.charset.StandardCharsets.UTF_8) + "&shown=" + (shown ? "1" : "0"));
+			}
+
+			@Override
+			public void unlink(String other)
+			{
+				linkCall("DELETE", other, null);
+			}
+			// hub:end alts
+
 			@Override
 			public void takeDown()
 			{
@@ -3781,6 +3813,47 @@ public class OutsidePlugin extends Plugin
 			{
 				discordCall(true, new JsonObject());
 			}
+			// hub:cut webhooks
+
+			@Override
+			public void discordHooks(List<OutsidePanel.Hook> list, int reveal)
+			{
+				JsonArray hooks = new JsonArray();
+				for (OutsidePanel.Hook h : list)
+				{
+					JsonObject o = new JsonObject();
+					if (h.keep >= 0)
+					{
+						o.addProperty("keep", h.keep);
+					}
+					else
+					{
+						o.addProperty("url", h.url);
+					}
+					o.addProperty("all", h.all);
+					o.addProperty("best", h.best);
+					o.addProperty("slots", h.slots);
+					o.addProperty("kept", h.kept);
+					o.addProperty("glimpses", h.glimpses);
+					hooks.add(o);
+				}
+				JsonObject body = new JsonObject();
+				body.add("hooks", hooks);
+				discordOne(reveal >= 0 ? "reveal" : null, reveal, body);
+			}
+
+			@Override
+			public void discordTest(int i)
+			{
+				discordOne("test", i, new JsonObject());
+			}
+
+			@Override
+			public void discordReveal(int i)
+			{
+				discordOne("reveal", i, null);
+			}
+			// hub:end webhooks
 			// hub:end discord
 			// hub:end encounters
 		};
@@ -6694,7 +6767,157 @@ public class OutsidePlugin extends Plugin
 		});
 	}
 
+	// hub:cut alts
+	/**
+	 * Alts under one page (update 11, 12/05/2026; relay/src/link.ts, docs/hub-submission.md "Update 11"): the page's
+	 * links read (GET), a code asked for or claimed, a link shown or not (POST), unlinked (DELETE /<other>). Each only on
+	 * the player's press in the Page tab; a code given is copied to the clipboard.
+	 */
+	private void linkCall(String method, String other, String extra)
+	{
+		Attach a = key();
+		if (panel == null)
+		{
+			return;
+		}
+		if (a == null)
+		{
+			panel.links(null, null, 0, null, "make your Outside page first");
+			return;
+		}
+		boolean asking = "POST".equals(method) && extra == null;
+		Request.Builder rb = new Request.Builder().url(a.linkUrl(other, extra)).header("User-Agent", "outside-plugin/" + VERSION);
+		if ("POST".equals(method))
+		{
+			rb.post(RequestBody.create(JSON, "{}"));
+		}
+		else if ("DELETE".equals(method))
+		{
+			rb.delete();
+		}
+		http.newCall(rb.build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+				panel.links(null, null, 0, null, "the relay's out of reach: try again in a bit");
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					JsonObject o = null;
+					try
+					{
+						o = gson.fromJson(res.body() == null ? "" : res.body().string(), JsonObject.class);
+					}
+					catch (RuntimeException ignored)
+					{
+						// (said by its code)
+					}
+					String error = o != null && o.has("error") && o.get("error").isJsonPrimitive() ? o.get("error").getAsString() : null;
+					if (res.code() == 200 && o != null && asking && o.has("code"))
+					{
+						String code = o.get("code").getAsString();
+						String shown = code.substring(0, 4) + " " + code.substring(4);
+						boolean copied = false;
+						try
+						{
+							java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(code), null);
+							copied = true;
+						}
+						catch (IllegalStateException | java.awt.HeadlessException ex)
+						{
+							// (shown all the same)
+						}
+						panel.links(null, null, 0, "code " + shown + (copied ? " (copied)" : "") + ": type it in your alt's side tab, under Link to my main, within 10 minutes", null);
+						return;
+					}
+					if (res.code() == 200 && o != null && o.has("links") && o.get("links").isJsonObject())
+					{
+						JsonObject l = o.getAsJsonObject("links");
+						OutsidePanel.LinkRow main = l.has("main") && l.get("main").isJsonObject() ? linkRow(l.getAsJsonObject("main")) : null;
+						List<OutsidePanel.LinkRow> alts = new ArrayList<>();
+						if (l.has("alts") && l.get("alts").isJsonArray())
+						{
+							for (JsonElement e : l.getAsJsonArray("alts"))
+							{
+								if (e.isJsonObject())
+								{
+									alts.add(linkRow(e.getAsJsonObject()));
+								}
+							}
+						}
+						int most = l.has("most") && l.get("most").isJsonPrimitive() ? l.get("most").getAsInt() : 10;
+						panel.links(main, alts, most, null, extra != null && extra.startsWith("&code=") ? "linked: your main chooses whether the pages show it"
+							: "DELETE".equals(method) ? "unlinked" : null);
+						return;
+					}
+					panel.links(null, null, 0, null, res.code() == 403 ? "the relay didn't take your page's key"
+						: error != null ? error : "the relay said " + res.code());
+				}
+				catch (IOException | RuntimeException ex)
+				{
+					panel.links(null, null, 0, null, "the relay's answer couldn't be read");
+				}
+			}
+		});
+	}
+
+	private static OutsidePanel.LinkRow linkRow(JsonObject o)
+	{
+		OutsidePanel.LinkRow k = new OutsidePanel.LinkRow();
+		k.channel = o.has("channel") && o.get("channel").isJsonPrimitive() ? o.get("channel").getAsString() : "";
+		k.name = o.has("name") && o.get("name").isJsonPrimitive() ? o.get("name").getAsString() : k.channel;
+		k.shown = o.has("shown") && o.get("shown").isJsonPrimitive() && o.get("shown").getAsBoolean();
+		return k;
+	}
+	// hub:end alts
+
 	// hub:cut discord
+	// hub:cut webhooks
+	/** (update 11) the next discordCall's address: "test" or "reveal" of webhook {@link #discordAt}, else null */
+	private String discordWhat;
+	private int discordAt;
+
+	/** (update 11, several webhooks) a discordCall about webhook {@code i}: "test" sends it a test, "reveal" reads the
+	 *  setting with its whole address; null reads or changes the list. On the Swing thread, as every press is. */
+	private void discordOne(String what, int i, JsonObject body)
+	{
+		discordWhat = what == null ? "list" : what;
+		discordAt = i;
+		discordCall("test".equals(what), body);
+	}
+
+	/** The relay's "hooks" (relay/src/discord.ts) as the side tab shows them. */
+	static List<OutsidePanel.Hook> hooksOf(JsonArray a)
+	{
+		List<OutsidePanel.Hook> list = new ArrayList<>();
+		for (JsonElement e : a)
+		{
+			if (!e.isJsonObject())
+			{
+				continue;
+			}
+			JsonObject o = e.getAsJsonObject();
+			java.util.function.Predicate<String> on = k -> o.has(k) && o.get(k).isJsonPrimitive() && o.get(k).getAsBoolean();
+			OutsidePanel.Hook h = new OutsidePanel.Hook();
+			h.shortUrl = o.has("short") && o.get("short").isJsonPrimitive() ? o.get("short").getAsString() : "";
+			h.url = o.has("url") && o.get("url").isJsonPrimitive() ? o.get("url").getAsString() : null;
+			h.all = on.test("all");
+			h.best = on.test("best");
+			h.slots = on.test("slots");
+			h.kept = on.test("kept");
+			h.glimpses = !o.has("glimpses") || on.test("glimpses");
+			h.broken = o.has("broken") && o.get("broken").isJsonPrimitive() ? o.get("broken").getAsString() : null;
+			list.add(h);
+		}
+		return list;
+	}
+	// hub:end webhooks
+
 	/**
 	 * The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts; docs/hub-submission.md, "A later update:
 	 * Discord posting from the plugin"): its owner's setting on the relay, the same one Edit my page shows, read (body
@@ -6714,6 +6937,14 @@ public class OutsidePlugin extends Plugin
 			return;
 		}
 		Request.Builder rb = new Request.Builder().url(a.discordUrl(test)).header("User-Agent", "outside-plugin/" + VERSION);
+		// hub:cut webhooks
+		String what = discordWhat;
+		discordWhat = null;
+		if (what != null)
+		{
+			rb.url(a.discordUrl(what, discordAt));
+		}
+		// hub:end webhooks
 		if (body != null)
 		{
 			rb.post(RequestBody.create(JSON, body.toString()));
@@ -6753,6 +6984,14 @@ public class OutsidePlugin extends Plugin
 						java.util.function.Predicate<String> on = k -> d.has(k) && d.get(k).isJsonPrimitive() && d.get(k).getAsBoolean();
 						String broken = d.has("broken") && d.get("broken").isJsonPrimitive() ? d.get("broken").getAsString() : null;
 						int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
+						// hub:cut webhooks
+						if (d.has("hooks") && d.get("hooks").isJsonArray())
+						{
+							panel.discordHooks(hooksOf(d.getAsJsonArray("hooks")), posted, body == null || body.has("hooks") && "reveal".equals(what) ? null
+								: body.has("hooks") ? "saved: send a test to see it" : null);
+							return;
+						}
+						// hub:end webhooks
 						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), !d.has("glimpses") || on.test("glimpses"), broken, posted,
 							body == null ? null : body.has("url") && "".equals(body.get("url").getAsString()) ? "taken off: nothing's posted"
 								: body.has("url") ? "saved: send a test to see it" : null);

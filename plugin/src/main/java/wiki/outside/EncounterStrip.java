@@ -587,6 +587,13 @@ final class EncounterStrip
 			{
 				s.end = Js.get(o, "reason");
 				noCredit |= Boolean.FALSE.equals(Js.get(o, "credit"));
+				// hub:cut relabel
+				// (a "Record now" named after a place, renamed for its boss: update 11, Encounters.relabel)
+				if (Js.get(o, "label") instanceof String)
+				{
+					s.label = Js.get(o, "label");
+				}
+				// hub:end relabel
 				Object te = Js.get(o, "tripEnd");
 				s.tripEnd = te instanceof String ? (String) te : null;
 				// (a visits' run's first recording: its trip given at its end; 11/28/2026, Encounters' visits)

@@ -834,6 +834,11 @@ final class Encounters
 	private int runOut;
 	/** a run ended (or stopped by hand): none starts again till they're out of its instance */
 	private boolean runStopped;
+	// hub:cut relabel
+	/** a "Record now" named after a place no boss is of (Zul-Andra, the Sisterhood Sanctuary): renamed after the first
+	 *  boss's area it reaches or the first boss of a place of its own that fights them (update 11, 12/05/2026) */
+	private boolean placeLabel;
+	// hub:end relabel
 	// hub:cut glimpses
 	/** the glimpse this recording is (its kind), or null; the glimpse asked for by the next start(); its end's tick */
 	private String glimpse, glimpseNext;
@@ -919,6 +924,10 @@ final class Encounters
 		}
 		handStopped = null;
 		start(unnamedLabel(), false, null, Collections.emptySet(), 1, null, null, 0);
+		// hub:cut relabel
+		Presence.Area at = here();
+		placeLabel = at != null && recordedArea(at) == null;
+		// hub:end relabel
 		return null;
 	}
 
@@ -955,6 +964,10 @@ final class Encounters
 			name = unnamedLabel();
 		}
 		label = name;
+		// hub:cut relabel
+		placeLabel = false;
+		relabelled = null;
+		// hub:end relabel
 		automatic = auto;
 		area = at;
 		watchedIds = watched;
@@ -1281,6 +1294,13 @@ final class Encounters
 		}
 		end.addProperty("ticks", stopped.ticks());
 		end.addProperty("endedMs", System.currentTimeMillis());
+		// hub:cut relabel
+		if (relabelled != null)
+		{
+			// (the header's place, renamed for the boss it turned out to be: EncounterStrip reads it over the header's)
+			end.addProperty("label", relabelled);
+		}
+		// hub:end relabel
 		// (a trip ends with this one, unless it's a kill with the next to begin at once, or a part at the length limit)
 		boolean tripGoesOn = tripId != null && (split || tripGoesOn(reason));
 		// (a visit: left alive at a boss outside an instance; its trip stays open for the next, VISIT_GAP_MS)
@@ -1675,6 +1695,9 @@ final class Encounters
 			moves(me);
 		}
 		tick.add("ui", ui());
+		// hub:cut relabel
+		relabel();
+		// hub:end relabel
 
 		boolean watchedSeen = false;
 		// (a boss's own place: whether any of its NPCs is in sight, for its leaving; 11/22/2026)
@@ -1892,6 +1915,35 @@ final class Encounters
 			host.recording(words(), true);
 		}
 	}
+
+	// hub:cut relabel
+	/** the label a "Record now" named after a place was renamed to (relabel), or null */
+	private String relabelled;
+
+	/**
+	 * A "Record now" pressed at a place no boss is of, renamed for the boss it's of (update 11, 12/05/2026; the relay's
+	 * FEED_AS counted "Zul-Andra" and "Poison Waste" under Zulrah, "Sisterhood Sanctuary" under the Nightmare, after
+	 * Phas3r_IM's, Boulder Bros' and Don Danz's hand recordings): the first boss's or raid's area of Discord's they stand
+	 * in (Zulrah's shrine, the Nightmare's arena), else the first boss of a place of its own that fights them. Once.
+	 */
+	private void relabel()
+	{
+		if (!placeLabel)
+		{
+			return;
+		}
+		Presence.Area b = bossArea();
+		NPC own = b == null ? bossOnMe(null) : null;
+		String name = b != null ? b.name : nameOf(own);
+		if (name == null || name.trim().isEmpty())
+		{
+			return;
+		}
+		placeLabel = false;
+		label = name;
+		relabelled = name;
+	}
+	// hub:end relabel
 
 	/** An automatic recording's end: after the kill or a death in the area, the next starts only with the next fight. */
 	private void stopAuto(String why)

@@ -1830,7 +1830,7 @@ class Fights(Base):
         self.assertEqual(st, 403)
         st, _, out = self.send("GET", "/fights/%s?discord=1&key=%s" % (self.ch, k))
         self.assertEqual(st, 200)
-        self.assertEqual(json.loads(out)["discord"], {"set": False, "all": False, "best": True, "slots": True, "kept": True, "glimpses": True, "posted": 0})
+        self.assertEqual(json.loads(out)["discord"], {"set": False, "all": False, "best": True, "slots": True, "kept": True, "glimpses": True, "posted": 0, "hooks": []})
         st, _, out = self.send("POST", "/fights/%s?discord=1&key=%s" % (self.ch, k), json.dumps({"url": "https://example.com/hook"}).encode(), js)
         self.assertEqual(st, 400)
         self.assertIn("isn't a Discord webhook", json.loads(out)["error"])
@@ -1841,13 +1841,40 @@ class Fights(Base):
         d = json.loads(out)["discord"]
         self.assertEqual((d["set"], d["all"], d["best"], d["kept"]), (True, True, True, False))
         st, _, out = self.send("GET", "/fights/%s?discord=1&key=%s" % (self.ch, k))
-        self.assertNotIn(b"discord.com", out)
+        self.assertNotIn(b"aaaaaaaa", out)   # (update 11: shortened, never whole unless revealed)
         self.assertTrue(json.loads(out)["discord"]["set"])
+        self.assertEqual(json.loads(out)["discord"]["hooks"][0]["short"], "discord.com/\u20265678/aaaa\u2026")
         # (an upload still goes up with a webhook set: the post is in the background, and its failure is the post's alone)
         st, got = self.up({"foe": "Vardorvis", "ticks": 210, "public": True, "slots": ["Executioner's axe head"]})
         self.assertEqual(st, 201)
         st, _, out = self.send("POST", "/fights/%s?discord=1&key=%s" % (self.ch, k), json.dumps({"url": ""}).encode(), js)
         self.assertFalse(json.loads(out)["discord"]["set"])
+
+    async def test_several_webhooks_each_its_own_ticks_shortened_and_revealed(self):
+        # (update 11, 12/05/2026: relay/src/discord.ts, "several webhooks")
+        one = "https://discord.com/api/webhooks/123456789012345678/" + "a" * 68
+        two = "https://discord.com/api/webhooks/223456789012345679/" + "b" * 68
+        k = urllib.parse.quote(self.key)
+        js = {"Content-Type": "application/json"}
+        post = lambda q, body: self.send("POST", "/fights/%s?discord=1&key=%s%s" % (self.ch, k, q), json.dumps(body).encode(), js)
+        st, _, out = post("", {"hooks": [{"url": one}, {"url": two, "all": True, "best": False}]})
+        self.assertEqual(st, 200)
+        d = json.loads(out)["discord"]
+        self.assertEqual([(h["short"], h["all"], h["best"]) for h in d["hooks"]], [("discord.com/\u20265678/aaaa\u2026", False, True), ("discord.com/\u20265679/bbbb\u2026", True, False)])
+        self.assertTrue(d["set"])
+        self.assertNotIn(b"bbbbbbbb", out)
+        st, _, out = self.send("GET", "/fights/%s?discord=1&key=%s&reveal=1" % (self.ch, k))
+        self.assertEqual(json.loads(out)["discord"]["hooks"][1]["url"], two)
+        self.assertNotIn("url", json.loads(out)["discord"]["hooks"][0])
+        self.assertEqual(self.send("GET", "/fights/%s?discord=1&reveal=1" % self.ch)[0], 403)
+        # (kept by place, ticks changed, order swapped)
+        st, _, out = post("", {"hooks": [{"keep": 1, "kept": False}, {"keep": 0}]})
+        self.assertEqual([(h["short"][-10:], h["kept"]) for h in json.loads(out)["discord"]["hooks"]], [("5679/bbbb\u2026", False), ("5678/aaaa\u2026", True)])
+        # (update 10's plugin: its POST changes the first alone; "" takes it away, the next moves up)
+        st, _, out = post("", {"url": ""})
+        self.assertEqual([h["short"][-10:] for h in json.loads(out)["discord"]["hooks"]], ["5678/aaaa\u2026"])
+        self.assertEqual(post("", {"hooks": [{"url": one}] * 2})[0], 400)
+        self.assertEqual(post("", {"hooks": [{"keep": 4}]})[0], 400)
 
     async def test_the_switch_for_a_bosss_best_with_the_kept_ones_is_gone(self):
         # (12/03/2026: a boss's best shows with its boss; a page from before is told why)
@@ -2850,6 +2877,72 @@ class Game(Base):
 def game_post(channel, key, body):
     """(status, JSON or None) from POST /game/<channel>?key= (the Hub's plugin, 11/16/2026)."""
     return http("POST", "/game/%s?key=%s&v=0.3.0" % (channel, urllib.parse.quote(key)), body)
+
+
+class Alts(Base):
+    """Alts under one page (update 11, 12/05/2026; relay/src/link.ts, docs/protocol.md "Alts under one page"): a main
+    hands out a one-time code, an alt claims it with its own key, the main shows a link or keeps it, either unlinks."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        self.alt = "t" + secrets.token_hex(5)
+        st, got = admin("POST", "/admin/channels/" + self.alt)
+        self.assertEqual(st, 200)
+        self.alt_key = got["key"]
+        self.third = "t" + secrets.token_hex(5)
+        self.third_key = admin("POST", "/admin/channels/" + self.third)[1]["key"]
+        # (the names as the game shows them: a page's name must fit its channel)
+        self.main_name, self.alt_name = self.ch.upper(), self.alt.upper()
+        for ch, key in ((self.ch, self.key), (self.alt, self.alt_key), (self.third, self.third_key)):
+            self.assertEqual(game_post(ch, key, {"game": {"name": ch.upper(), "skills": {"Attack": [1, 1, 0]}}})[0], 204)
+
+    def link(self, method, ch, key, q=""):
+        return http(method, "/link/%s?key=%s%s" % (ch, urllib.parse.quote(key), q))
+
+    async def test_a_code_links_an_alt_private_then_shown_then_unlinked(self):
+        self.assertEqual(self.link("POST", self.ch, "wrong-key-123456")[0], 403)
+        st, got = self.link("POST", self.ch, self.key)
+        self.assertEqual(st, 200)
+        code = got["code"]
+        self.assertRegex(code, r"^[A-HJKMNP-Z2-9]{8}$")
+        # (typed loosely: lower case, a space)
+        st, got = self.link("POST", self.alt, self.alt_key, "&code=" + urllib.parse.quote(code[:4].lower() + " " + code[4:]))
+        self.assertEqual(st, 200, got)
+        self.assertEqual((got["links"]["main"]["channel"], got["links"]["main"]["name"], got["links"]["main"]["shown"]), (self.ch, self.main_name, False))
+        st, got = self.link("GET", self.ch, self.key)
+        self.assertEqual([(a["channel"], a["name"], a["shown"]) for a in got["links"]["alts"]], [(self.alt, self.alt_name, False)])
+        # (private to begin with: neither page says)
+        self.assertNotIn("alts", http("GET", "/game/%s?code=" % self.ch)[1])
+        self.assertNotIn("main", http("GET", "/game/%s?code=" % self.alt)[1])
+        # (one use)
+        self.assertEqual(self.link("POST", self.third, self.third_key, "&code=" + code)[0], 404)
+        # (only the main shows it)
+        self.assertEqual(self.link("POST", self.alt, self.alt_key, "&alt=%s&shown=1" % self.ch)[0], 403)
+        self.assertEqual(self.link("POST", self.ch, self.key, "&alt=%s&shown=1" % self.alt)[0], 200)
+        self.assertEqual(http("GET", "/game/%s?code=" % self.ch)[1]["alts"], [{"channel": self.alt, "name": self.alt_name}])
+        self.assertEqual(http("GET", "/game/%s?code=" % self.alt)[1]["main"], {"channel": self.ch, "name": self.main_name})
+        # (the alt unlinks: gone from both)
+        st, got = http("DELETE", "/link/%s/%s?key=%s" % (self.alt, self.ch, urllib.parse.quote(self.alt_key)))
+        self.assertEqual(st, 200)
+        self.assertNotIn("main", got["links"])
+        self.assertEqual(self.link("GET", self.ch, self.key)[1]["links"]["alts"], [])
+        self.assertNotIn("alts", http("GET", "/game/%s?code=" % self.ch)[1])
+
+    async def test_what_cant_be_linked(self):
+        # (a wrong code; a page's own code; an alt that's a main; a main that's an alt)
+        self.assertEqual(self.link("POST", self.alt, self.alt_key, "&code=ABCDEFGH")[0], 404)
+        own = self.link("POST", self.ch, self.key)[1]["code"]
+        self.assertEqual(self.link("POST", self.ch, self.key, "&code=" + own)[0], 409)
+        code = self.link("POST", self.ch, self.key)[1]["code"]
+        self.assertEqual(self.link("POST", self.alt, self.alt_key, "&code=" + code)[0], 200)
+        # (the alt can't give codes; the main can't become the third's alt)
+        self.assertEqual(self.link("POST", self.alt, self.alt_key)[0], 409)
+        third = self.link("POST", self.third, self.third_key)[1]["code"]
+        self.assertEqual(self.link("POST", self.ch, self.key, "&code=" + third)[0], 409)
+        # (the main unlinks from its side)
+        self.assertEqual(http("DELETE", "/link/%s/%s?key=%s" % (self.ch, self.alt, urllib.parse.quote(self.key)))[0], 200)
+        self.assertNotIn("main", self.link("GET", self.alt, self.alt_key)[1]["links"])
+        self.assertEqual(http("DELETE", "/link/%s/%s?key=%s" % (self.ch, self.alt, urllib.parse.quote(self.key)))[0], 404)
 
 
 class Snapshot(Base):

@@ -33,7 +33,7 @@ import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyj
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
 import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
-import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, postedPut } from "./discord";
+import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordHook, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, hookId, hooksOf, postedPut } from "./discord";
 import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
@@ -47,6 +47,7 @@ import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOT
 import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
 import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
+import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, renamed, shownSet, triesLeft, unlinked } from "./link";
 
 export interface Env {
   CHANNEL: DurableObjectNamespace<Channel>;
@@ -381,7 +382,8 @@ export class Channel extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "sessions", "guess", "game", "witness", "cwit", "presence"]);
+      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "sessions", "guess", "game", "witness", "cwit", "presence", "links"]);
+      this.links = (got.get("links") as Links) || LINKS_NONE;
       const pr = got.get("presence") as { presence: Presence | null; at: number; seen: number } | undefined;
       if (pr) { this.presence = pr.presence; this.presenceAt = pr.at || 0; this.seenAt = pr.seen || 0; }
       this.wit = (got.get("witness") as Wit) || {};
@@ -414,6 +416,10 @@ export class Channel extends DurableObject<Env> {
   // storage
 
   saveMeta() { this.ctx.storage.put("meta", this.meta); }
+  /** (update 11, link.ts) the alts linked to this page, or its main */
+  links: Links = LINKS_NONE;
+  linkTries: number[] = []; // (wrong codes lately: in memory, as discordTests)
+  saveLinks() { this.links.main || this.links.alts.length ? this.ctx.storage.put("links", this.links) : this.ctx.storage.delete("links"); }
   saveChat() { this.ctx.storage.put("chat", this.chat); }
   saveNotes() { this.ctx.storage.put("notes", this.notes); }
   notesPage(): number { const n = parseInt(this.env.NOTES_PAGE || "", 10); return n > 0 ? n : NOTES_PAGE; }
@@ -785,6 +791,8 @@ export class Channel extends DurableObject<Env> {
     if (role === "_dm") return this.takeDm(request);
     if (role === "_invites") return this.invites(request, q, ip);
     if (role === "_game") return this.readGame(q);
+    if (role === "_link") return this.linkRoute(request, q, ip);
+    if (role === "_linked") return this.linkedBy(request);
     if (role === "_chat") return this.readChat(q);
     if (role === "_register") return this.readRegister(q);
     if (role === "_log") return this.readLog(q);
@@ -1449,9 +1457,100 @@ export class Channel extends DurableObject<Env> {
     if (this.game.empty) return json({ error: "no game state for that outstation" }, 404);
     const heard = this.heard();
     return json({ game: this.game.kept, at: this.game.at, connected: this.sockets("game").length > 0,
+                  ...linksPublic(this.links),
                   ...(this.game.snap ? { snap: this.game.snap } : {}),
                   ...(this.seenAt ? { seen: this.seenAt } : {}),
                   ...(heard && this.presence ? { presence: this.presence } : {}) });
+  }
+
+  // ---- alts under one page (update 11, 12/05/2026; link.ts)
+
+  /** The other side of a link told what changed (link.ts): an internal request, never routed from outside. */
+  async tellLinked(other: string, body: Record<string, unknown>): Promise<Response> {
+    const stub = this.env.CHANNEL.get(this.env.CHANNEL.idFromName(other));
+    return stub.fetch("https://ch/_linked", { method: "POST", headers: { "x-channel": other, "content-type": "application/json" },
+                                             body: JSON.stringify({ ...body, from: this.name, name: this.shownName() || this.name }) });
+  }
+
+  /** GET, POST or DELETE /link/<channel>[/<other>] (link.ts): the owner's only, by the key. */
+  async linkRoute(request: Request, q: URLSearchParams, ip: string): Promise<Response> {
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    const no = await this.checkKey(q.get("key") || "", ip);
+    if (no) return json({ error: no[1] }, 403);
+    const other = q.get("other") || "";
+    if (request.method === "GET") return json({ links: linksOwn(this.links) });
+    if (request.method === "DELETE") {
+      if (!other) return json({ error: "unlink which character?" }, 400);
+      const [l, was] = unlinked(this.links, other);
+      if (!was) return json({ error: "not linked to " + other }, 404);
+      this.links = l;
+      this.saveLinks();
+      await this.tellLinked(other, { unlink: true }).catch(() => undefined);
+      return json({ links: linksOwn(this.links) });
+    }
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    // (the main shows a link on both pages, or keeps it to itself)
+    const alt = q.get("alt");
+    if (alt) {
+      const shown = q.get("shown") === "1";
+      if (this.links.main) return json({ error: "only the main chooses what's shown" }, 403);
+      const [l, was] = shownSet(this.links, alt, shown);
+      if (!was) return json({ error: "not linked to " + alt }, 404);
+      this.links = l;
+      this.saveLinks();
+      await this.tellLinked(alt, { shown }).catch(() => undefined);
+      return json({ links: linksOwn(this.links) });
+    }
+    const typed = q.get("code");
+    if (typed === null) {
+      // (a code for an alt: kept as its hash in the Directory, beside this channel, LINK_MINUTES)
+      const why = mayGiveCode(this.links);
+      if (why) return json({ error: why }, 409);
+      const code = newCode(), until = Date.now() + LINK_MINUTES * 60_000;
+      const r = await this.tellDirectory("/linkcode", JSON.stringify({ hash: await this.hash(code), main: this.name, until }));
+      if (!r.ok) return json({ error: "the relay couldn't keep the code: try again" }, 503);
+      return json({ code, until });
+    }
+    // (an alt claims a code)
+    const now = Date.now(), [tries, may] = triesLeft(this.linkTries, now);
+    this.linkTries = tries;
+    if (!may) return json({ error: "a few wrong codes: try again in a few minutes" }, 429);
+    const why = mayClaim(this.links);
+    if (why) return json({ error: why }, 409);
+    const code = codeOf(typed);
+    const r = code ? await this.dir().fetch("https://dir/linkcode/take", { method: "POST", body: JSON.stringify({ hash: await this.hash(code) }) }) : null;
+    const main = r && r.ok ? ((await r.json()) as { main?: string }).main : undefined;
+    if (!main) {
+      this.linkTries.push(now);
+      return json({ error: "that code isn't one, or it's run out: ask your main's side tab for a new one" }, 404);
+    }
+    if (main === this.name) return json({ error: "that code is this character's own: use it on another character" }, 409);
+    const told = await this.tellLinked(main, { alt: true });
+    const answer = (await told.json().catch(() => ({}))) as { name?: string; error?: string };
+    if (!told.ok) return json({ error: answer.error || "the main's page didn't answer: try again" }, told.status === 409 ? 409 : 502);
+    this.links = linked(this.links, "main", main, answer.name || main, now);
+    this.saveLinks();
+    return json({ links: linksOwn(this.links) });
+  }
+
+  /** POST /_linked from the other side's channel (tellLinked): an alt linking to this main ({alt}), or either side
+   *  unlinking ({unlink}), a link shown or not ({shown}). Answers with this page's name as the game shows it. */
+  async linkedBy(request: Request): Promise<Response> {
+    const b = (await request.json().catch(() => null)) as { from?: string; name?: string; alt?: boolean; unlink?: boolean; shown?: boolean } | null;
+    if (!b || typeof b.from !== "string" || !b.from) return json({ error: "from which channel?" }, 400);
+    const name = typeof b.name === "string" ? b.name.slice(0, 64) : b.from;
+    if (b.alt) {
+      const why = mayLink(this.links, this.name, b.from);
+      if (why) return json({ error: why }, 409);
+      this.links = linked(this.links, "alt", b.from, name, Date.now());
+    } else if (b.unlink) {
+      this.links = unlinked(this.links, b.from)[0];
+    } else if (typeof b.shown === "boolean") {
+      this.links = shownSet(this.links, b.from, b.shown)[0];
+    }
+    this.links = renamed(this.links, b.from, name);
+    this.saveLinks();
+    return json({ name: this.shownName() || this.name });
   }
 
   // messages
@@ -2583,37 +2682,58 @@ export class Channel extends DurableObject<Env> {
     return { ...DISCORD_NONE, ...((await this.ctx.storage.get<DiscordSet>("discord")) || {}) };
   }
 
+  /** A webhook's posted list (update 11: each its own, by its id; update 10's one list is the first's until it has its own). */
+  async hookPosted(url: string, first: boolean): Promise<string[]> {
+    const own = await this.ctx.storage.get<string[]>("discordPosted:" + hookId(url));
+    if (own || !first) return own || [];
+    return (await this.ctx.storage.get<string[]>("discordPosted")) || [];
+  }
+
   /** GET or POST /fights/<channel>?discord=1 (discord.ts): the owner's only. */
   async discordRoute(request: Request, q: URLSearchParams, owner: boolean): Promise<Response> {
     if (!owner) return json({ error: "only the page's own" }, 403);
     const had = await this.discordSet();
-    const posted = () => this.ctx.storage.get<string[]>("discordPosted").then((p) => (p || []).length);
-    if (request.method === "GET") return json({ discord: discordShown(had, await posted()) });
+    const posted = async (s: DiscordSet) => {
+      let n = 0;
+      for (const [i, h] of hooksOf(s).entries()) n += (await this.hookPosted(h.url, i === 0)).length;
+      return n;
+    };
+    const reveal = q.get("reveal") !== null ? Number(q.get("reveal")) : -1;
+    if (request.method === "GET") return json({ discord: discordShown(had, await posted(had), reveal) });
     if (request.method !== "POST") return new Response(null, { status: 405 });
     if (q.get("test") === "1") {
-      if (!had.url) return json({ error: "paste a webhook first" }, 400);
+      const hook = hooksOf(had)[Number(q.get("hook") || "0")];
+      if (!hook) return json({ error: "paste a webhook first" }, 400);
       // (12/05/2026, the protection audit: a test message is the only post an owner sends at will, so at most
       // DISCORD_TESTS in DISCORD_TEST_WINDOW; in memory, which a sleep forgets, which only loosens it)
       const t = Date.now();
       this.discordTests = this.discordTests.filter((x) => t - x < DISCORD_TEST_WINDOW);
       if (this.discordTests.length >= DISCORD_TESTS) return json({ error: "a few tests at a time: try again in a few minutes" }, 429);
       this.discordTests.push(t);
-      const sent = await this.discordSend(had, discordMessage(this.shownName() || "", this.name, { id: "", foe: "", label: "", at: 0, ticks: 0, died: false, taken: 0, dealt: 0, size: 0, public: true, up: 0 }, "test"));
+      const sent = await this.discordSend(hook, discordMessage(this.shownName() || "", this.name, { id: "", foe: "", label: "", at: 0, ticks: 0, died: false, taken: 0, dealt: 0, size: 0, public: true, up: 0 }, "test"));
       return sent === true ? json({ ok: true }) : json({ error: sent }, 502);
     }
     const body = await request.json().catch(() => null);
     const next = discordAsked(had, body);
     if (Array.isArray(next)) return json({ error: next[1] }, next[0]);
-    if (next.url) await this.ctx.storage.put("discord", next);
-    else {
-      await this.ctx.storage.put("discord", { ...next, url: "" });
+    await this.ctx.storage.put("discord", next);
+    // (a webhook taken away: its posted list with it; update 10's one list goes with the first it belonged to)
+    const kept = new Set(hooksOf(next).map((h) => hookId(h.url)));
+    const firstHad = hooksOf(had)[0];
+    for (const h of hooksOf(had)) if (!kept.has(hookId(h.url))) await this.ctx.storage.delete("discordPosted:" + hookId(h.url));
+    if (!firstHad || !kept.has(hookId(firstHad.url))) await this.ctx.storage.delete("discordPosted");
+    else if (hooksOf(next)[0]?.url !== firstHad.url && !(await this.ctx.storage.get("discordPosted:" + hookId(firstHad.url)))) {
+      // (the first moved down the list: update 10's list becomes its own)
+      const old = await this.ctx.storage.get<string[]>("discordPosted");
+      if (old) await this.ctx.storage.put("discordPosted:" + hookId(firstHad.url), old);
       await this.ctx.storage.delete("discordPosted");
     }
-    return json({ discord: discordShown(next, await posted()) });
+    return json({ discord: discordShown(next, await posted(next), reveal) });
   }
 
-  /** A message to the owner's webhook: true, or why not (a deleted webhook let go, its reason kept for Edit my page). */
-  async discordSend(s: DiscordSet, message: Record<string, unknown>): Promise<true | string> {
+  /** A message to one of the owner's webhooks: true, or why not (a deleted webhook let go, its reason kept for Edit my
+   *  page). */
+  async discordSend(s: DiscordHook, message: Record<string, unknown>): Promise<true | string> {
     let r: Response;
     try {
       r = await fetch(s.url + "?wait=false", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(message),
@@ -2626,24 +2746,31 @@ export class Channel extends DurableObject<Env> {
       const broken = "the webhook was deleted in Discord: paste a new one";
       const now = await this.discordSet();
       if (now.url === s.url) await this.ctx.storage.put("discord", { ...now, broken });
+      else if (now.more?.some((h) => h.url === s.url)) await this.ctx.storage.put("discord", { ...now, more: now.more.map((h) => h.url === s.url ? { ...h, broken } : h) });
       return broken;
     }
     return r.status === 429 ? "Discord asked to wait: try again in a minute" : "Discord refused it (" + r.status + ")";
   }
 
-  /** The fight to the owner's Discord if they ticked what just happened to it, once (discord.ts). In the background. */
+  /** The fight to each of the owner's webhooks whose ticks what just happened to it meets, once each (discord.ts). In
+   *  the background. */
   discordMaybe(f: Fight, why: DiscordWhy) {
     if (!this.name) return;
     this.ctx.waitUntil((async () => {
-      const s = await this.discordSet();
-      const reason = discordReason(s, f, why);
-      if (!reason) return;
-      const posted = (await this.ctx.storage.get<string[]>("discordPosted")) || [];
-      if (posted.includes(f.id)) return;
-      await this.ctx.storage.put("discordPosted", postedPut(posted, f.id)); // (before the send: never twice)
+      const go: { hook: DiscordHook; reason: CardWaiting["reason"] }[] = [];
+      for (const [i, hook] of hooksOf(await this.discordSet()).entries()) {
+        const reason = discordReason(hook, f, why);
+        if (!reason) continue;
+        const posted = await this.hookPosted(hook.url, i === 0);
+        if (posted.includes(f.id)) continue;
+        // (before the send: never twice)
+        await this.ctx.storage.put(i === 0 && !(await this.ctx.storage.get("discordPosted:" + hookId(hook.url))) ? "discordPosted" : "discordPosted:" + hookId(hook.url), postedPut(posted, f.id));
+        go.push({ hook, reason });
+      }
+      if (!go.length) return;
       // (its moment drawn first, when it has one and the workflow can be asked: discord.ts, "The picture")
-      if (f.moment && !f.card && this.env.CARD_DISPATCH && this.env.CLIPS && (await this.cardAsk(f, reason))) return;
-      await this.discordSend(s, discordMessage(this.shownName() || "", this.name, f, reason));
+      if (f.moment && !f.card && this.env.CARD_DISPATCH && this.env.CLIPS && (await this.cardAsk(f, go[0].reason, go.map((g) => [hookId(g.hook.url), g.reason])))) return;
+      for (const g of go) await this.discordSend(g.hook, discordMessage(this.shownName() || "", this.name, f, g.reason));
     })().catch(() => undefined));
   }
 
@@ -2653,7 +2780,7 @@ export class Channel extends DurableObject<Env> {
 
   /** The workflow asked to draw a fight's moment, its post kept waiting for it: true, or false if GitHub refused (the
    *  post then goes at once). discord.ts, "The picture". */
-  async cardAsk(f: Fight, reason: CardWaiting["reason"]): Promise<boolean> {
+  async cardAsk(f: Fight, reason: CardWaiting["reason"], hooks?: [string, CardWaiting["reason"]][]): Promise<boolean> {
     const words = cardWords(this.shownName() || "", this.name, f, reason);
     let r: Response;
     try {
@@ -2669,7 +2796,7 @@ export class Channel extends DurableObject<Env> {
     if (!r.ok) return false;
     const waiting = (await this.ctx.storage.get<Record<string, CardWaiting>>("cardWaiting")) || {};
     const due = Date.now() + this.cardWait();
-    waiting[f.id] = { reason, due };
+    waiting[f.id] = { reason, due, ...(hooks ? { hooks } : {}) };
     await this.ctx.storage.put("cardWaiting", waiting);
     this.cardDue = Math.min(...Object.values(waiting).map((w) => w.due));
     this.schedule();
@@ -2681,13 +2808,17 @@ export class Channel extends DurableObject<Env> {
     const waiting = (await this.ctx.storage.get<Record<string, CardWaiting>>("cardWaiting")) || {};
     const go = Object.keys(waiting).filter((k) => k === id || now >= waiting[k].due - 5);
     if (go.length) {
-      const s = await this.discordSet();
+      const hooks = hooksOf(await this.discordSet());
       for (const k of go) {
-        const reason = waiting[k].reason;
+        const w = waiting[k];
         delete waiting[k];
         const f = await this.ctx.storage.get<Fight>("fight:" + k);
-        // (one taken down or hidden while it waited isn't posted)
-        if (f && f.public === true && s.url && !s.broken) await this.discordSend(s, discordMessage(this.shownName() || "", this.name, f, reason));
+        // (one taken down or hidden while it waited isn't posted; each webhook it was waiting for, still set and whole)
+        if (!f || f.public !== true) continue;
+        const to: [DiscordHook, CardWaiting["reason"]][] = w.hooks
+          ? w.hooks.flatMap(([id, reason]) => hooks.filter((h) => hookId(h.url) === id).map((h): [DiscordHook, CardWaiting["reason"]] => [h, reason]))
+          : hooks.slice(0, 1).map((h): [DiscordHook, CardWaiting["reason"]] => [h, w.reason]);
+        for (const [h, reason] of to) if (!h.broken) await this.discordSend(h, discordMessage(this.shownName() || "", this.name, f, reason));
       }
       if (Object.keys(waiting).length) await this.ctx.storage.put("cardWaiting", waiting);
       else await this.ctx.storage.delete("cardWaiting");

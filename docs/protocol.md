@@ -1168,8 +1168,34 @@ owner's page's `?times=1`); the plugin doesn't read them itself yet. relay/src/d
     POST /fights/<channel>?discord=1            (the owner's) {"url"?, "all"?, "best"?, "slots"?, "kept"?}; "url": "" takes it away
     POST /fights/<channel>?discord=1&test=1     (the owner's) a test message now: {"ok": true}, or 502 with Discord's reason
 
-Only `https://discord.com/api/webhooks/<id>/<token>` (and ptb., canary., discordapp.com) is taken. The address is never
-sent back. A webhook Discord says is gone (401, 404) is let go, and `broken` says why until a new one is pasted.
+Only `https://discord.com/api/webhooks/<id>/<token>` (and ptb., canary., discordapp.com) is taken. A webhook Discord
+says is gone (401, 404) is let go, and `broken` says why until a new one is pasted.
+
+**Several webhooks** (update 11, 12/05/2026): up to 5, each with its own ticks and its own once-each list. The answer
+adds `"hooks": [{"short", "all", "best", "slots", "kept", "glimpses", "broken"?}]` in order (the first is the one the
+top-level fields describe, as update 10's plugin and page read them); an address is sent back only shortened
+(`discord.com/…5678/abcd…`), or whole as hook i's `"url"` with `&reveal=<i>` (the plugin's eye button).
+
+    POST /fights/<channel>?discord=1            {"hooks": [{"url" | "keep": <i>, "all"?, "best"?, ...}]}: the whole list,
+                                                 a webhook kept by its place without its address; without "hooks", the
+                                                 first's alone (update 10), "url": "" taking it away and the next moving up
+    POST /fights/<channel>?discord=1&test=1&hook=<i>   a test to webhook i (0 when left out)
+
+## Alts under one page (update 11, 12/05/2026)
+
+Each character keeps its own key and page. A main links its alts by a one-time code, never its key
+(relay/src/link.ts; docs/hub-submission.md, "Update 11").
+
+    POST   /link/<main>?key=<key>                      {"code", "until"}: 8 characters, 10 minutes, one use
+    POST   /link/<alt>?key=<key>&code=<code>           the alt claims it: {"links"}; 404 a code that isn't one or ran out
+    GET    /link/<channel>?key=<key>                   {"links": {"main"?: LinkTo, "alts": [LinkTo], "most": 10}}
+    POST   /link/<main>?key=<key>&alt=<alt>&shown=1|0  the main shows the link on both pages, or keeps it to the two
+    DELETE /link/<channel>/<other>?key=<key>           either side unlinks, at once
+
+A LinkTo is `{"channel", "name", "shown", "at"}`, the name as the game showed it. At most 10 alts a main; an alt has
+one main; a main can't be an alt, nor link itself. Links start private; GET /game adds `"alts": [{channel, name}]` (a
+main's shown ones) or `"main": {channel, name}` (an alt's, when shown). A code is kept as its SHA-256 in the Directory
+beside its main till it's taken or runs out; an alt's channel allows 5 wrong codes in 10 minutes.
 
 ## Your year (11/10/2026)
 

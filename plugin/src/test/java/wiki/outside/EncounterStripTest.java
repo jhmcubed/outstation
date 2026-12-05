@@ -124,6 +124,24 @@ public class EncounterStripTest
 		assertTrue(EncounterStrip.summary(fight.replace("LABEL", "Somewhere")).killed);
 	}
 
+	// hub:cut relabel
+	@Test
+	public void aRecordNowNamedForAPlaceTakesItsBosssName()
+	{
+		// (update 11, 12/05/2026: Phas3r_IM's "Record now" at Zul-Andra, renamed Zulrah at its end by Encounters.relabel)
+		String fight = "{\"t\":0,\"c\":1,\"e\":\"header\",\"format\":6,\"label\":\"Zul-Andra\",\"automatic\":false,\"recorder\":\"outside\"}\n"
+			+ "{\"t\":1,\"c\":2,\"e\":\"npcdef\",\"def\":{\"id\":2042,\"name\":\"Zulrah\"}}\n"
+			+ "{\"t\":2,\"c\":3,\"e\":\"hit\",\"who\":{\"k\":\"npc\",\"i\":1,\"id\":2042},\"type\":16,\"amount\":50}\n"
+			+ "{\"t\":3,\"c\":4,\"e\":\"death\",\"who\":{\"k\":\"npc\",\"i\":1,\"id\":2042}}\n";
+		assertEquals("Zul-Andra", EncounterStrip.summary(fight + "{\"t\":4,\"c\":5,\"e\":\"end\",\"reason\":\"killed\",\"ticks\":4}\n").label);
+		EncounterStrip.Summary s = EncounterStrip.summary(fight
+			+ "{\"t\":4,\"c\":5,\"e\":\"end\",\"reason\":\"killed\",\"ticks\":4,\"label\":\"Zulrah\"}\n");
+		assertEquals("Zulrah", s.label);
+		assertTrue(s.killed);
+		assertTrue(EncounterStrip.meta(s, null).contains("\"label\":\"Zulrah\""));
+	}
+	// hub:end relabel
+
 	@Test
 	public void struckIsThePlayersOwnHitOnTheBoss()
 	{

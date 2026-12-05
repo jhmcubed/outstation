@@ -1329,6 +1329,15 @@ A new send (the webhook to the relay) is reviewed by the Hub: its own switch, an
 
 ## Update 11 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026, to 11 on 12/04/2026): alts under one page
 
+**Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,
+with these particulars: the code is 8 characters (no 0/O/1/I/L), typed with any case, spaces or dashes; it lives as its
+hash in the Directory beside its main, so the alt's channel finds the main from the code alone. The side tab's Page tab
+has **Your characters** (one button until it's opened, read then): Add a character (the code shown and copied), Link to
+my main (only while nothing's linked), each alt a tick (shown or not) and a ✕; on an alt, "an alt of <main>" and its ✕.
+Names are the game's as each side last showed them. The page's switcher row: ghillie's outside.wiki, from GET /game's
+`alts` / `main`. **To try in the local world:** two characters (two clients), a code from one claimed by the other, a
+wrong code, the tick, the ✕ from each side, a third character's code refused on the main.
+
 ### Update 11 also: more glimpses (built 12/05/2026, hub part `kinds`, not in any cut yet)
 
 ghillie, 12/05/2026: "maybe we could also include the option to capture a drop over a certain value? kind of similar to
@@ -1354,6 +1363,32 @@ from there". Built in the whole plugin behind `kinds` (`// hub:cut kinds`, and `
   and a tile's marks in its facts and spoken label.
 - **To try in the local world:** each kind's line or event once outside a fight, a kill count line inside one (a mark,
   no glimpse), a clue line then its casket's loot (one recording, marked drop), a drop just after a boss kill (none).
+
+### Update 11 also: several Discord webhooks (built 12/05/2026, hub part `webhooks`, not in any cut yet)
+
+ghillie deferred both to update 11 on 12/05/2026: several webhooks, each with its own ticks, as Dink has; and a webhook
+shown shortened, the whole address behind an eye button.
+
+- **The side tab** (the Discord box, additive to update 10's, so the cut with `webhooks` out is update 10's byte for
+  byte): a list at the box's top, Webhook 1 … 5 and A new webhook (hidden while there's none); under it the picked one's
+  address shortened (`discord.com/…5678/abcd…`) and the eye, which reads the setting again with its whole address
+  (`&reveal=i`) in a field that can be selected and copied, never kept; the ticks, Save, Send a test and Remove are the
+  picked one's. Save on A new webhook adds the pasted one; on a webhook, a pasted address replaces it.
+- **The relay** (live once merged; an update 10 plugin and the older page see the first webhook as "the webhook"):
+  `hooks` on GET and POST, `keep: i` so the plugin sends back a webhook's ticks without its address, each webhook's
+  own posted list (`discordPosted:<webhook id>`; update 10's list is the first's), a deleted one marked broken alone, a
+  post waiting for its picture sent to each webhook it was for. docs/protocol.md, "Several webhooks".
+- **To try in the local world:** two webhooks (two stand-in Discords), different ticks, a fight that meets one and both;
+  the eye; Remove the first (the second moves up); an update 10 plugin's box against the new relay.
+
+### Update 11 also: a "Record now" named for its boss (built 12/05/2026, hub part `relabel`)
+
+Phas3r_IM's Zulrah kills went up as "Zul-Andra", Boulder Bros' as "Poison Waste", Don Danz's Phosani's as "Sisterhood
+Sanctuary": each a **Record now** pressed before going in, named after the place (the relay's FEED_AS has counted them
+under their boss since 12/05/2026). Now a hand recording named for a place no boss is of takes the name of the first
+boss's or raid's area of Discord's it reaches (Zulrah, Nightmare of Ashihama), or of a boss of a place of its own that
+fights them, once; the end line carries it as `label`, which EncounterStrip reads over the header's, so the upload's
+meta and the side tab's list name the boss. **To try:** Record now at Zul-Andra, then the boat to Zulrah.
 
 **The order since 11/23/2026** (Jace: "let's swap update 8 for update 9. i want trips to come after update 7 ships"): update 8 is **trips** (planned in "Update 7 (planned, 11/22/2026)" below, under **Trips**), update 9 was these alts (update 10 since 12/03/2026, when update 9 became the Encounters tab organized and `!outside`).
 

@@ -74,7 +74,12 @@ Outside records your fights at bosses and raids on your computer, tick by tick, 
 <!-- hub:end kinds -->
 <!-- hub:end glimpses -->
 <!-- hub:cut discord -->
+<!-- hub:cut webhooks -->
+**Posting them to your Discord.** Near the top of the Encounters tab, under Record now, **Post to Discord** opens the setting your page's **Edit my page** has too (they're one setting): paste a webhook from your Discord server (Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL), press **Save**, and tick what the Outside relay posts there: **Personal bests**, **Collection log slots**, **Kept for good**, **Every fight**, or **Glimpses**. Each post is the fight's Outside.wiki link, and only fights shown to anyone go. **Send a test** posts a test line; **Remove** stops it. The webhook goes to the Outside relay only, when you press Save: it's never kept in RuneLite's settings. Up to five webhooks, each with its own ticks: pick one from the list at the box's top to change it, or **A new webhook** to add one. Each shows shortened; the eye button shows its whole address. A personal best posts as the fight goes up, since its time goes with it (the game's own "Fight duration" line, already in the recording).
+<!-- hub:end webhooks -->
+<!-- hub:else webhooks
 **Posting them to your Discord.** Near the top of the Encounters tab, under Record now, **Post to Discord** opens the setting your page's **Edit my page** has too (they're one setting): paste a webhook from your Discord server (Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL), press **Save**, and tick what the Outside relay posts there: **Personal bests**, **Collection log slots**, **Kept for good**, **Every fight**, or **Glimpses**. Each post is the fight's Outside.wiki link, and only fights shown to anyone go. **Send a test** posts a test line; **Remove** stops it. The webhook goes to the Outside relay only, when you press Save: it's never kept in RuneLite's settings, and never shown again. A personal best posts as the fight goes up, since its time goes with it (the game's own "Fight duration" line, already in the recording).
+-->
 
 <!-- hub:end discord -->
 **Saving and sharing it.** On its own page, **save the file** downloads the recording itself (a `.jsonl.gz`: gzipped JSON lines, one event a line, in Encounter Recorder's format, so it opens in Encounter Replay too), and **save the tick log** every tick's lines as text, as "this tick" words them. That file is the copy on your page, with other players' names, their chat and your exact experience taken out: the one to share with anyone who wants the real fight, tick by tick (anyone who can open its page can save it too). The recordings on your computer (RuneLite's folder, plugin-data/outside/encounters: the Encounters tab's **Copy the folder's place**) are whole, other players' names and all.
@@ -112,6 +117,9 @@ plugin sends nothing from the game for it.
 - **Page:** when your page updates, and what goes with it; then, in this order:
   - **Your goals:** **Add a goal item**, and under it your goals, each with a ✕ that takes it off and a choice of the one your page shows as its 3D model, or No 3D model (the Goal items feature, below).
   - **Who sees it:** whether your page is open to anyone (and on Outside.wiki's globe while you play) or friends only. **Make it friends only** / **Open it to anyone**, and **Copy the friends' link**.
+<!-- hub:cut alts -->
+  - **Your characters:** link your other characters to this page. Press **Add a character** on your main for a one-time code (copied for you; it lasts 10 minutes and works once), then type it in your alt's own side tab under **Link to my main**. Each character keeps its own page. Links start private: tick an alt on your main to show it, and your main's page lists it with a link back from the alt's. The ✕ beside a character unlinks it, from either side, at once. Up to 10 alts; an alt can't have alts of its own.
+<!-- hub:end alts -->
   - **Copy my address for Dink:** if you use the [Dink](https://github.com/pajlads/DinkPlugin) plugin, this copies your page's address for it. Paste it on its own line in Dink's **Primary Webhook URLs**, and the notifications you switch on in Dink (levels, kills, drops, pets, clues, collection log slots…) show on your page and on Outside.wiki's globe as field reports as they happen. Outside itself sends nothing for this: Dink does, as it does to Discord. Nothing from the Wilderness or PvP is ever shown (a kill, death, drop or level there, a Wilderness boss, a player kill), nothing that names another player, and Dink's world, location and screenshot aren't kept. The address holds your page's key, so keep it to yourself; to stop, delete the line in Dink.
   - **Your page's register:** visitors sign your page's register (its guestbook). The side tab says how many notes are new, and once a login so does a line in your chat box. **Edit my page** (here too) opens your page in your browser as its owner, with **take back** and **ban** beside each visitor's note, and who you've banned (with **unban**); the notes there count as read. The link works for 12 hours, only in that browser. The plugin only reads the count (with the proof, when you log in or press Refresh); it sends nothing for it.
   - **Talk in the aether as me:** the aether is Outside.wiki's chat across every page, and a name that's a page's needs that page's key there. This opens your page in your browser with your key in the address's fragment (the part after `#`, which no server sees); the page takes it out of the address at once, keeps it in that browser, and opens the aether under your name. The same key, kept in that browser, signs your notes in any page's register as you: they carry the lime ✼ and link to your page. As in the aether, your name signs there only with your key: without it, a note under your name is turned away.
@@ -202,9 +210,15 @@ With each encounter that goes on your page, the collection log slots the game's 
 
 <!-- hub:cut discord -->
 **Your Discord webhook** (only when you press Save under **Post to Discord** in the Encounters tab): the webhook you pasted and the ticks, to the Outside relay, which keeps them for your page and posts the fights you ticked to it. Reading the setting (when you open that box) sends nothing but your page's key. The webhook is never kept in RuneLite's settings.
+<!-- hub:cut webhooks -->
+The eye button reads the setting again with that webhook's whole address in the relay's answer, shown in the box and kept nowhere.
+<!-- hub:end webhooks -->
 <!-- hub:end discord -->
 
 <!-- hub:end encounters -->
+<!-- hub:cut alts -->
+**Your characters** (only when you press **Your characters**, **Add a character**, **Link to my main**, a tick or a ✕ in the Page tab): your page's key and, to link, the code you typed or the character you ticked or unlinked, to the Outside relay. A link shown says on both pages that the two characters are one player's; one kept private, only you see.
+<!-- hub:end alts -->
 **What I'm doing** (sent as it changes, once a minute at most, and with each update): only what RuneLite's own Discord plugin puts in your Discord status: the skill you're training, and the area you're in by its name (a boss, a city, a dungeon, a minigame, a raid or a region), with one fixed point of that area so the globe can light you there. Never your exact tile or your world.
 
 **In the Wilderness, a PvP area, or on a PvP or Deadman world**, no update is taken (pressed there, it waits and goes once you leave) and what you're doing says nothing. Ferox Enclave, the Wilderness's safe town, counts as safe.

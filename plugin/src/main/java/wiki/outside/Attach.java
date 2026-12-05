@@ -285,6 +285,16 @@ public final class Attach
 		return keepUrl("x").replaceFirst("/keep/[^?]*\\?", "/fights/" + enc(channel) + "?");
 	}
 
+	// hub:cut alts
+	/** (update 11, 12/05/2026; relay/src/link.ts) the page's links to its alts or its main: http(s)://…/link/<channel>
+	 *  [/<other>]?key=…, and {@code extra} after it ("&code=…", "&alt=…&shown=1") */
+	public String linkUrl(String other, String extra)
+	{
+		return keepUrl("x").replaceFirst("/keep/[^?]*\\?", "/link/" + enc(channel) + (other != null ? "/" + enc(other) : "") + "?")
+			+ (extra != null ? extra : "");
+	}
+	// hub:end alts
+
 	// hub:cut discord
 	/** The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts): http(s)://…/fights/<channel>?key=…&discord=1,
 	 *  its owner's setting read (GET) or changed (POST), and with {@code test} a test message sent. */
@@ -292,6 +302,15 @@ public final class Attach
 	{
 		return fightsUrl() + "&discord=1" + (test ? "&test=1" : "");
 	}
+	// hub:cut webhooks
+
+	/** (update 11, 12/05/2026) the same, for one of several webhooks: {@code what} "test" (a test to webhook {@code i}),
+	 *  "reveal" (the setting read, webhook {@code i}'s whole address in it) or null (read or changed) */
+	public String discordUrl(String what, int i)
+	{
+		return fightsUrl() + "&discord=1" + ("test".equals(what) ? "&test=1&hook=" + i : "reveal".equals(what) ? "&reveal=" + i : "");
+	}
+	// hub:end webhooks
 	// hub:end discord
 
 	/** One of them shown to anyone or kept to themselves (POST): http(s)://…/fights/<channel>/<id>?key=…&public=1|0. */

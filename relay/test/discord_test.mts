@@ -3,7 +3,7 @@
 //
 //   node test/discord_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { DISCORD_NONE, POSTED_MOST, WEBHOOK, cardWords, discordAsked, discordMessage, discordReason, discordShown, fightLength, postedPut } from "../src/discord.ts";
+import { DISCORD_NONE, HOOKS_MOST, POSTED_MOST, WEBHOOK, cardWords, hookId, hookShort, hooksOf, discordAsked, discordMessage, discordReason, discordShown, fightLength, postedPut } from "../src/discord.ts";
 import { type Fight, cardType, isCard } from "../src/fights.ts";
 
 let passed = 0;
@@ -41,10 +41,68 @@ test("asked: a webhook and ticks; what's left out stays; a bad one refused; a ne
   ok(!Array.isArray(d) && d.url === "");
 });
 
-test("shown: never the webhook", () => {
+test("shown: never the webhook, but shortened, and whole only when revealed", () => {
   const s = discordShown(on, 3);
-  deepStrictEqual(s, { set: true, all: false, best: true, slots: true, kept: true, glimpses: true, posted: 3 });
-  ok(!JSON.stringify(s).includes("discord.com"));
+  deepStrictEqual(s, { set: true, all: false, best: true, slots: true, kept: true, glimpses: true, posted: 3,
+    hooks: [{ short: "discord.com/…5678/abcd…", all: false, best: true, slots: true, kept: true, glimpses: true }] });
+  ok(!JSON.stringify(s).includes("abcdefgh"));
+  strictEqual((discordShown(on, 3, 0).hooks as { url?: string }[])[0].url, HOOK);
+  strictEqual((discordShown(on, 3, 1).hooks as { url?: string }[])[0].url, undefined);
+  deepStrictEqual(discordShown(DISCORD_NONE, 0).hooks, []);
+});
+
+const HOOK2 = "https://discord.com/api/webhooks/223456789012345678/ZYXWVUTSRQPONMLKJIHGFEDCBAzyxwvutsrqponmlk_-9876543210";
+const HOOK3 = "https://canary.discord.com/api/webhooks/323456789012345678/QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ";
+
+test("update 11: several webhooks, each its own ticks, in order", () => {
+  const a = discordAsked(on, { hooks: [{ url: HOOK, best: false }, { url: HOOK2, all: true, glimpses: false }] });
+  ok(!Array.isArray(a));
+  deepStrictEqual(hooksOf(a).map((h) => [h.url, h.all, h.best, h.glimpses]), [[HOOK, false, false, true], [HOOK2, true, true, false]]);
+  // (the first is update 10's one: its plugin and page see it as the webhook)
+  strictEqual(a.url, HOOK);
+  strictEqual(discordShown(a, 0).set, true);
+  // (a webhook kept by its place, without its address; its ticks changed)
+  const b = discordAsked(a, { hooks: [{ keep: 1, kept: false }, { keep: 0 }] });
+  ok(!Array.isArray(b));
+  deepStrictEqual(hooksOf(b).map((h) => [h.url, h.kept, h.all]), [[HOOK2, false, true], [HOOK, true, false]]);
+  ok(Array.isArray(discordAsked(a, { hooks: [{ keep: 5 }] })));
+  ok(Array.isArray(discordAsked(a, { hooks: [{ url: HOOK }, { url: HOOK }] })));
+  ok(Array.isArray(discordAsked(a, { hooks: [{ url: "https://example.com/x" }] })));
+  ok(Array.isArray(discordAsked(a, { hooks: "x" })));
+  ok(Array.isArray(discordAsked(a, { hooks: Array.from({ length: HOOKS_MOST + 1 }, (_, i) => ({ url: HOOK.replace("12345678/", String(10000000 + i) + "/") })) })));
+  // (an address already in the list keeps its broken until a new one)
+  const broken = { ...a, more: [{ ...a.more![0], broken: "gone" }] };
+  const c = discordAsked(broken, { hooks: [{ url: HOOK2 }, { url: HOOK3 }] });
+  ok(!Array.isArray(c));
+  strictEqual(hooksOf(c)[0].broken, "gone");
+  strictEqual(hooksOf(c)[0].all, true);
+  // (none left: no webhook, the ticks kept)
+  const d = discordAsked(a, { hooks: [] });
+  ok(!Array.isArray(d));
+  deepStrictEqual(hooksOf(d), []);
+  strictEqual(d.url, "");
+  strictEqual(d.more, undefined);
+});
+
+test("update 11: update 10's plugin changes the first alone; its taking away moves the next up", () => {
+  const a = discordAsked(on, { hooks: [{ url: HOOK }, { url: HOOK2, all: true }] });
+  ok(!Array.isArray(a));
+  const b = discordAsked(a, { slots: false });
+  ok(!Array.isArray(b));
+  deepStrictEqual(hooksOf(b).map((h) => [h.url, h.slots]), [[HOOK, false], [HOOK2, true]]);
+  const c = discordAsked(a, { url: "" });
+  ok(!Array.isArray(c));
+  deepStrictEqual(hooksOf(c).map((h) => [h.url, h.all]), [[HOOK2, true]]);
+  const d = discordAsked(a, { url: HOOK2 });
+  ok(!Array.isArray(d));
+  deepStrictEqual(hooksOf(d).map((h) => h.url), [HOOK2]);
+});
+
+test("update 11: a webhook's id and its shortened address", () => {
+  strictEqual(hookId(HOOK), "123456789012345678");
+  strictEqual(hookId("nope"), "");
+  strictEqual(hookShort(HOOK3), "canary.discord.com/…5678/QQQQ…");
+  strictEqual(hookShort("nope"), "");
 });
 
 test("reason: by what's ticked and what happened", () => {
