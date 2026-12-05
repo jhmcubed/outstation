@@ -1148,7 +1148,7 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin e5c13ff, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 047dae9, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1246,6 +1246,19 @@ da4769f (86ce497): moving it to e5c13ff was refused by auto mode from the cloud,
 Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on e5c13ff (it adds a Nex trip); before that, on da4769f (the Discord post and its test, a real
 Mole or KBD twice, a real level, slot or task). What he'd already checked on db0c9c9 still counts: the move changes
 only where the Discord box sits.
+
+**The side tab's words and moment pictures folded in** (12/05/2026, Jace: "succinct and to the point while still
+including all pertinent info", and the Discord post's moment as a turning picture): outstation main 8a60da3 cut as
+outside-plugin **047dae9** (047dae95cd39e43cf321f9f38dc7f9efabf7b8c8, outside-plugin#37), on e5c13ff. It adds the side
+tab's clarity pass (#95: each section's line short, its whole old text on hover; "best time · kept on page until beaten"
+and "keep once beaten"; no keep box on a collection log fight; glimpses named; "Post to Discord"; every string in the
+project files' update-10/side-tab-text.md) and the moment pictures for Discord (#96 to #99: `MomentCard` draws the
+moment turning once as a GIF, 7.7 s a turn, closer on the player, sent with the upload as `card`; the relay keeps it
+and the Discord post carries it). `hub_cut.py --check` matches; `gradle test` (the cut's 210), `hub_check.py` and
+`start_check.py` pass on it; the local world on 047dae9: every stage passes (16), the client log clean
+(update-10/local-world-results/stagecheck-047dae9.txt). The fork's `outside-update-10` needs moving to 047dae9, with
+Jace's OK in the thread, before the pull request is opened. Jace's in-game list (update-10/hub-pull-request.md) is now
+on 047dae9: it adds the Discord post's turning moment and the side tab's words.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
