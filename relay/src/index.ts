@@ -13,6 +13,7 @@
 //   /fights/<channel>...                                                recorded fights on the player's page, their scene moments (fights.ts)
 //   /keep/<channel>/<bank|model|clog>                                   their bank, their model and their collection log, for the page (keep.ts)
 //   /keep/<channel>/layout                                              the page's arrangement and theme song (keep.ts; 11/21/2026)
+//   /link/<channel>[/<other>]?key=<key>                                alts under one page: a code, claimed, shown, unlinked (link.ts; update 11)
 //   GET <relay>/log/<channel>?page=<words>                              one page of their collection log and its kill counts, for the chat's !outside (log.ts; 12/03/2026),
 //                                                                       with the recorded kill each slot came from; ?replay=<words>, their newest fight shown to anyone
 //   POST|GET /edit/<channel>                                            a token to edit the page from the page (channel.ts)
@@ -548,6 +549,23 @@ export class Directory extends DurableObject<Env> {
         out.push({ no: i + 1, channel: list[i], since: row?.since ? new Date(row.since).toISOString().slice(0, 10) : null });
       }
       return Response.json({ founders: out, most: FOUNDERS_MOST });
+    }
+    // alts' codes (update 11, link.ts): a code's SHA-256 beside the main it's for, till it's taken or runs out
+    if (url.pathname === "/linkcode" && request.method === "PUT") {
+      const { hash, main, until } = (await request.json()) as { hash: string; main: string; until: number };
+      const now = Date.now(), old = await this.ctx.storage.list<{ until: number }>({ prefix: "linkcode:" });
+      const gone = [...old].filter(([, v]) => !v || v.until < now).map(([k]) => k);
+      if (gone.length) await this.ctx.storage.delete(gone.slice(0, 128));
+      await this.ctx.storage.put("linkcode:" + hash, { main, until });
+      return Response.json({ ok: true });
+    }
+    if (url.pathname === "/linkcode/take" && request.method === "POST") {
+      const { hash } = (await request.json()) as { hash: string };
+      const k = "linkcode:" + hash, c = await this.ctx.storage.get<{ main: string; until: number }>(k);
+      if (!c) return Response.json({ error: "no such code" }, { status: 404 });
+      await this.ctx.storage.delete(k);
+      if (c.until < Date.now()) return Response.json({ error: "no such code" }, { status: 404 });
+      return Response.json({ main: c.main });
     }
     if (url.pathname === "/notice") {
       if (request.method === "PUT") {
@@ -1563,6 +1581,16 @@ export default {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_KEEP });
       if (request.method !== "POST" && request.method !== "GET") return new Response(null, { status: 405 });
       return channelStub(env, name).fetch(toChannel(request, name, "/_edit"));
+    }
+    // alts under one page (update 11, link.ts): /link/<channel>[/<other>]?key=, the owner's, in its channel
+    if (parts[0] === "link" && (parts.length === 2 || parts.length === 3)) {
+      const name = parts[1];
+      if (!NAME.test(name) || (parts.length === 3 && !NAME.test(parts[2]))) return Response.json({ error: "which outstation?" }, { status: 400 });
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS_KEEP });
+      if (parts.length === 3 ? request.method !== "DELETE" : request.method !== "GET" && request.method !== "POST") return new Response(null, { status: 405 });
+      const u = new URL(request.url);
+      if (parts.length === 3) u.searchParams.set("other", parts[2]);
+      return channelStub(env, name).fetch(toChannel(new Request(u.toString(), { method: request.method, headers: request.headers }), name, "/_link"));
     }
     if (parts[0] === "code" && parts.length === 2) {
       const name = parts[1];

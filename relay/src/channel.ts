@@ -47,6 +47,7 @@ import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOT
 import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
 import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
+import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, renamed, shownSet, triesLeft, unlinked } from "./link";
 
 export interface Env {
   CHANNEL: DurableObjectNamespace<Channel>;
@@ -381,7 +382,8 @@ export class Channel extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "sessions", "guess", "game", "witness", "cwit", "presence"]);
+      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "sessions", "guess", "game", "witness", "cwit", "presence", "links"]);
+      this.links = (got.get("links") as Links) || LINKS_NONE;
       const pr = got.get("presence") as { presence: Presence | null; at: number; seen: number } | undefined;
       if (pr) { this.presence = pr.presence; this.presenceAt = pr.at || 0; this.seenAt = pr.seen || 0; }
       this.wit = (got.get("witness") as Wit) || {};
@@ -414,6 +416,10 @@ export class Channel extends DurableObject<Env> {
   // storage
 
   saveMeta() { this.ctx.storage.put("meta", this.meta); }
+  /** (update 11, link.ts) the alts linked to this page, or its main */
+  links: Links = LINKS_NONE;
+  linkTries: number[] = []; // (wrong codes lately: in memory, as discordTests)
+  saveLinks() { this.links.main || this.links.alts.length ? this.ctx.storage.put("links", this.links) : this.ctx.storage.delete("links"); }
   saveChat() { this.ctx.storage.put("chat", this.chat); }
   saveNotes() { this.ctx.storage.put("notes", this.notes); }
   notesPage(): number { const n = parseInt(this.env.NOTES_PAGE || "", 10); return n > 0 ? n : NOTES_PAGE; }
@@ -785,6 +791,8 @@ export class Channel extends DurableObject<Env> {
     if (role === "_dm") return this.takeDm(request);
     if (role === "_invites") return this.invites(request, q, ip);
     if (role === "_game") return this.readGame(q);
+    if (role === "_link") return this.linkRoute(request, q, ip);
+    if (role === "_linked") return this.linkedBy(request);
     if (role === "_chat") return this.readChat(q);
     if (role === "_register") return this.readRegister(q);
     if (role === "_log") return this.readLog(q);
@@ -1449,9 +1457,100 @@ export class Channel extends DurableObject<Env> {
     if (this.game.empty) return json({ error: "no game state for that outstation" }, 404);
     const heard = this.heard();
     return json({ game: this.game.kept, at: this.game.at, connected: this.sockets("game").length > 0,
+                  ...linksPublic(this.links),
                   ...(this.game.snap ? { snap: this.game.snap } : {}),
                   ...(this.seenAt ? { seen: this.seenAt } : {}),
                   ...(heard && this.presence ? { presence: this.presence } : {}) });
+  }
+
+  // ---- alts under one page (update 11, 12/05/2026; link.ts)
+
+  /** The other side of a link told what changed (link.ts): an internal request, never routed from outside. */
+  async tellLinked(other: string, body: Record<string, unknown>): Promise<Response> {
+    const stub = this.env.CHANNEL.get(this.env.CHANNEL.idFromName(other));
+    return stub.fetch("https://ch/_linked", { method: "POST", headers: { "x-channel": other, "content-type": "application/json" },
+                                             body: JSON.stringify({ ...body, from: this.name, name: this.shownName() || this.name }) });
+  }
+
+  /** GET, POST or DELETE /link/<channel>[/<other>] (link.ts): the owner's only, by the key. */
+  async linkRoute(request: Request, q: URLSearchParams, ip: string): Promise<Response> {
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    const no = await this.checkKey(q.get("key") || "", ip);
+    if (no) return json({ error: no[1] }, 403);
+    const other = q.get("other") || "";
+    if (request.method === "GET") return json({ links: linksOwn(this.links) });
+    if (request.method === "DELETE") {
+      if (!other) return json({ error: "unlink which character?" }, 400);
+      const [l, was] = unlinked(this.links, other);
+      if (!was) return json({ error: "not linked to " + other }, 404);
+      this.links = l;
+      this.saveLinks();
+      await this.tellLinked(other, { unlink: true }).catch(() => undefined);
+      return json({ links: linksOwn(this.links) });
+    }
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    // (the main shows a link on both pages, or keeps it to itself)
+    const alt = q.get("alt");
+    if (alt) {
+      const shown = q.get("shown") === "1";
+      if (this.links.main) return json({ error: "only the main chooses what's shown" }, 403);
+      const [l, was] = shownSet(this.links, alt, shown);
+      if (!was) return json({ error: "not linked to " + alt }, 404);
+      this.links = l;
+      this.saveLinks();
+      await this.tellLinked(alt, { shown }).catch(() => undefined);
+      return json({ links: linksOwn(this.links) });
+    }
+    const typed = q.get("code");
+    if (typed === null) {
+      // (a code for an alt: kept as its hash in the Directory, beside this channel, LINK_MINUTES)
+      const why = mayGiveCode(this.links);
+      if (why) return json({ error: why }, 409);
+      const code = newCode(), until = Date.now() + LINK_MINUTES * 60_000;
+      const r = await this.tellDirectory("/linkcode", JSON.stringify({ hash: await this.hash(code), main: this.name, until }));
+      if (!r.ok) return json({ error: "the relay couldn't keep the code: try again" }, 503);
+      return json({ code, until });
+    }
+    // (an alt claims a code)
+    const now = Date.now(), [tries, may] = triesLeft(this.linkTries, now);
+    this.linkTries = tries;
+    if (!may) return json({ error: "a few wrong codes: try again in a few minutes" }, 429);
+    const why = mayClaim(this.links);
+    if (why) return json({ error: why }, 409);
+    const code = codeOf(typed);
+    const r = code ? await this.dir().fetch("https://dir/linkcode/take", { method: "POST", body: JSON.stringify({ hash: await this.hash(code) }) }) : null;
+    const main = r && r.ok ? ((await r.json()) as { main?: string }).main : undefined;
+    if (!main) {
+      this.linkTries.push(now);
+      return json({ error: "that code isn't one, or it's run out: ask your main's side tab for a new one" }, 404);
+    }
+    if (main === this.name) return json({ error: "that code is this character's own: use it on another character" }, 409);
+    const told = await this.tellLinked(main, { alt: true });
+    const answer = (await told.json().catch(() => ({}))) as { name?: string; error?: string };
+    if (!told.ok) return json({ error: answer.error || "the main's page didn't answer: try again" }, told.status === 409 ? 409 : 502);
+    this.links = linked(this.links, "main", main, answer.name || main, now);
+    this.saveLinks();
+    return json({ links: linksOwn(this.links) });
+  }
+
+  /** POST /_linked from the other side's channel (tellLinked): an alt linking to this main ({alt}), or either side
+   *  unlinking ({unlink}), a link shown or not ({shown}). Answers with this page's name as the game shows it. */
+  async linkedBy(request: Request): Promise<Response> {
+    const b = (await request.json().catch(() => null)) as { from?: string; name?: string; alt?: boolean; unlink?: boolean; shown?: boolean } | null;
+    if (!b || typeof b.from !== "string" || !b.from) return json({ error: "from which channel?" }, 400);
+    const name = typeof b.name === "string" ? b.name.slice(0, 64) : b.from;
+    if (b.alt) {
+      const why = mayLink(this.links, this.name, b.from);
+      if (why) return json({ error: why }, 409);
+      this.links = linked(this.links, "alt", b.from, name, Date.now());
+    } else if (b.unlink) {
+      this.links = unlinked(this.links, b.from)[0];
+    } else if (typeof b.shown === "boolean") {
+      this.links = shownSet(this.links, b.from, b.shown)[0];
+    }
+    this.links = renamed(this.links, b.from, name);
+    this.saveLinks();
+    return json({ name: this.shownName() || this.name });
   }
 
   // messages

@@ -1181,6 +1181,22 @@ top-level fields describe, as update 10's plugin and page read them); an address
                                                  first's alone (update 10), "url": "" taking it away and the next moving up
     POST /fights/<channel>?discord=1&test=1&hook=<i>   a test to webhook i (0 when left out)
 
+## Alts under one page (update 11, 12/05/2026)
+
+Each character keeps its own key and page. A main links its alts by a one-time code, never its key
+(relay/src/link.ts; docs/hub-submission.md, "Update 11").
+
+    POST   /link/<main>?key=<key>                      {"code", "until"}: 8 characters, 10 minutes, one use
+    POST   /link/<alt>?key=<key>&code=<code>           the alt claims it: {"links"}; 404 a code that isn't one or ran out
+    GET    /link/<channel>?key=<key>                   {"links": {"main"?: LinkTo, "alts": [LinkTo], "most": 10}}
+    POST   /link/<main>?key=<key>&alt=<alt>&shown=1|0  the main shows the link on both pages, or keeps it to the two
+    DELETE /link/<channel>/<other>?key=<key>           either side unlinks, at once
+
+A LinkTo is `{"channel", "name", "shown", "at"}`, the name as the game showed it. At most 10 alts a main; an alt has
+one main; a main can't be an alt, nor link itself. Links start private; GET /game adds `"alts": [{channel, name}]` (a
+main's shown ones) or `"main": {channel, name}` (an alt's, when shown). A code is kept as its SHA-256 in the Directory
+beside its main till it's taken or runs out; an alt's channel allows 5 wrong codes in 10 minutes.
+
 ## Your year (11/10/2026)
 
 A year of the player's own travels and activity, recorded by the Outside plugin (by the outstation's app till v0.2.0), kept on the relay **encrypted with a key only
