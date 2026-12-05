@@ -1148,7 +1148,7 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 7b757e3, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 79183ad, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1301,8 +1301,16 @@ kill 1, kill 2, the way out, and the way out has no keep, shown, feature or take
 ghillie #165 / outside-wiki #248, its page plays the whole trip from it and its tile mark reads `out`) cut as
 outside-plugin **7b757e3** (7b757e3351359714b7ae39d011fe1abcabfb14df, outside-plugin#42), on 35f6c3f. `hub_cut.py
 --check` matches; `gradle test`, `hub_check.py` and `start_check.py` pass; the local world on 7b757e3:
-update-10/local-world-results/stagecheck-7b757e3.txt. The fork's `outside-update-10` needs moving to 7b757e3, with
-Jace's OK in the thread.
+update-10/local-world-results/stagecheck-7b757e3.txt.
+
+**Only the boss's death, and your own hits** (12/05/2026, Jace testing 7b757e3: his trip's way out read "Nex, Blood Reaver
+· kill 3": Nex respawned and others hit it as he left, hitsplat 17, and a Blood Reaver died in the corridor to someone
+else): outstation main 2466ffe (#117: a recording's kill is its label's foe dying, any foe's when the label names none;
+`struck` is the player's own hitsplat on that boss, a miss too; a trip's end without it is the way out, with it "left
+mid-fight"; trip recordings summarized before are read again once, `bossRead`) cut as outside-plugin **79183ad**
+(79183adc572c05338fc0469314c093db1dfb52ba, outside-plugin#43), on 7b757e3. `hub_cut.py --check` matches; `gradle test`,
+`hub_check.py` and `start_check.py` pass; the local world on 79183ad: update-10/local-world-results/stagecheck-79183ad.txt.
+The fork's `outside-update-10` needs moving to 79183ad, with Jace's OK in the thread.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
