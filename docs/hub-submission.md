@@ -1166,6 +1166,38 @@ capture. Deaths outside fights wait for it.
 
 The manifest's `warning=` stays as the reviewer wrote it; only `commit=` changes.
 
+**The local world (12/05/2026): passed**, on bd92449 itself in ghillie's `tools/local-world` (RuneLite 1.13.7, `-ea`,
+`--offline`); the whole report and its screenshots are in the project's files, update-10/local-world-results.md.
+
+- Every stage passes (14, as for update 9).
+- Kill times, each recording's meta built as EncounterShelf builds it: Vorkath's `{"time":"1:48","pb":"1:12"}`; the
+  Giant Mole's kills and the King Black Dragon's one time each, `by: "outside"`; the raid, the Inferno and the Colosseum
+  only the game's own times.
+- Glimpses (`glimpseLevel` 1): a level, a log slot, a combat task and the pet line each made a recording marked
+  `glimpse` (level, slot, task, pet) in its header, meta and the index; the pet line with no pet still made "a pet", 9
+  ticks. At 99 a level-50 line made nothing, and with `glimpses` off nothing at all.
+- The tab: Recent (18, a trip one card), the dropdown's Glimpses (4) holding only them, each marked in blue; the Discord
+  box's Save with a made-up webhook, offline, cleared the field and said "the relay's out of reach: try again in a bit";
+  the webhook in none of RuneLite's files.
+- A fresh profile: Bank and Deathbank off. The client log: nothing of `wiki.outside`'s failing.
+- Found, none holding the update: "glimpse: a combat task" doesn't fit the card's row in the tab's width, so a task's
+  card shows no mark (the border is there); the Discord box's buttons read "Send…" and "Remo…"; a kill not credited
+  (the Mole's b) and Corp's last visit still get an Outside time, which could make a false "best (timed by Outside)";
+  and RuneLite saves every default when a plugin loads (`ConfigManager.setDefaultConfiguration`), so every install
+  that ran update 9 keeps Bank and Deathbank on, page or not, and `keepBankForPages` never sets anything (new installs
+  start off, as wanted).
+
+**Fixed the same night** (12/05/2026, Jace: yes to the first three; Bank's left as it is): a glimpse's mark on a line
+of its own, the Discord box's Save on its own row with Send a test and Remove in full, and no Outside time for an
+uncredited kill or a visits' run (outstation#90, a2ffa38). Cut as outside-plugin **db0c9c9**
+(db0c9c9850d9167f8fe05249f3fd09a15da4eed1, outside-plugin#34): `gradle test` (262; the cut 206), `hub_cut.py --check`,
+`hub_check.py`, `start_check.py` and the local world again (the three seen, the stage recordings' metas rebuilt, the
+client log clean). The fork's `outside-update-10` now points at db0c9c9 (jhmcubed/plugin-hub 1b58f02); the pull
+request's compare is eb6b59c...db0c9c9.
+
+Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on db0c9c9 (the Discord post and its test, a real
+Mole or KBD twice, a real level, slot or task).
+
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
 Fights to the owner's Discord are set on the profile for now (the relay's `?discord=1`, relay/src/discord.ts; outside-wiki's
