@@ -693,7 +693,15 @@ test("every boss's encounters still up: a page's row, what it has of each boss, 
   deepStrictEqual(upPut(row, "sburb", shownF("a", now - 40 * D, { public: false }))!.map((e) => e.id), ["b"]);
   deepStrictEqual(upGone(row, ["b"])!.map((e) => e.id), ["a"]);
   strictEqual(upGone(row, ["zz"]), null);
-  deepStrictEqual(upSumFrom(undefined), { seeded: false, ch: {} });
+  deepStrictEqual(upSumFrom(undefined), { seeded: false, v: 1, ch: {} });
+  // (a place or a part counted under its boss or raid; the Nightmare's two apart, by the foe)
+  strictEqual(feedBoss({ label: "Archive Guardian", foe: "Archive Guardian, Ezekiel and 5 more" }), "The Fractured Archive");
+  strictEqual(feedBoss({ label: "Zul-Andra", foe: "Zulrah" }), "Zulrah");
+  strictEqual(feedBoss({ label: "Nightmare of Ashihama", foe: "The Nightmare, Totem" }), "The Nightmare");
+  strictEqual(feedBoss({ label: "Nightmare of Ashihama", foe: "Phosani's Nightmare, Totem" }), "Phosani's Nightmare");
+  strictEqual(feedBoss({ label: "Sisterhood Sanctuary", foe: "Phosani's Nightmare, Totem" }), "Phosani's Nightmare");
+  strictEqual(bossKey(feedBoss({ label: "Sisterhood Sanctuary", foe: "The Nightmare" })), "nightmare");
+  strictEqual(feedBoss({ label: "Poison Waste", foe: "Zulrah" }), "Zulrah");
 });
 
 for (const [name, f] of tests) {

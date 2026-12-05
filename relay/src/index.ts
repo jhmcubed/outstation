@@ -137,7 +137,7 @@ import { Held, type HeldAnswer, type Route, answerOf, holdMs, isOk, keptOf } fro
 import { PRESENCE_FRESH_MS, type StarReport, WHERE_FRESH_MS } from "./game";
 import { StarList } from "./stars";
 import { fileKey, serveFile, ID } from "./clips";
-import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight, type FeedFight, type UpSum, UP_SEED_MOST, everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "./fights";
+import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight, type FeedFight, type UpSum, UP_SEED_MOST, UP_SUM_V, everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "./fights";
 import { emoteKey } from "./emotes";
 const CORS_KEEP = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD, POST, DELETE",
                     // (authorization: the page's own editing or tending token, for its layout; 11/21/2026)
@@ -753,7 +753,20 @@ export class Directory extends DurableObject<Env> {
 
   /** What each page has of each boss (fights.ts, "every boss's encounters still up"), read once a wake. */
   upSumRead(): Promise<UpSum> {
-    this.up ??= this.ctx.storage.get("upSum").then((saved) => upSumFrom(saved), (e) => { this.up = null; throw e; });
+    this.up ??= this.ctx.storage.get("upSum").then(async (saved) => {
+      const sum = upSumFrom(saved);
+      if (sum.seeded && sum.v !== UP_SUM_V) {
+        // (named another way when it was stored: each page's summary made again from its row, one list of them)
+        sum.ch = {};
+        for (const [k, row] of await this.ctx.storage.list<FeedFight[]>({ prefix: "up:" })) {
+          const s = upSummary(row);
+          if (Object.keys(s).length) sum.ch[k.slice(3)] = s;
+        }
+        sum.v = UP_SUM_V;
+        await this.ctx.storage.put("upSum", sum);
+      }
+      return sum;
+    }, (e) => { this.up = null; throw e; });
     return this.up;
   }
 
@@ -789,6 +802,7 @@ export class Directory extends DurableObject<Env> {
         }));
       }
       sum.seeded = true;
+      sum.v = UP_SUM_V;
       await this.ctx.storage.put("upSum", sum);
     })().finally(() => { this.upSeeding = null; });
     await this.upSeeding;

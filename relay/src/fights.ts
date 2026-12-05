@@ -823,8 +823,21 @@ export function feedOf(channel: string, f: Fight): FeedFight {
 
 /** The boss a feed entry counts for (its label, else its foe), as shown. */
 export function feedBoss(e: { label?: string; foe?: string }): string {
-  return (e.label || "").trim() || (e.foe || "").trim() || "a fight";
+  const b = (e.label || "").trim() || (e.foe || "").trim() || "a fight", k = bossKey(b);
+  // (the Nightmare's arena, by whichever name: the Nightmare or Phosani's, as the foe says; two entries on the hiscores.
+  // 12/05/2026, Jace: "make sure there is a distincition between normal nightmare and phosanis nightmare")
+  if (NIGHTMARE.has(k)) return /^phosani/i.test((e.foe || "").trim()) || k.startsWith("phosani") ? "Phosani's Nightmare" : "The Nightmare";
+  return FEED_AS[k] || b;
 }
+const NIGHTMARE = new Set(["nightmare", "nightmare of ashihama", "sisterhood sanctuary", "phosani s nightmare"]);
+
+/** A place or a part the plugin names an encounter by, counted under the boss or raid it belongs to (12/05/2026,
+ *  Jace: "shouldn't archive guardian be part of the TFA entry given its a boss from that raid?"): by bossKey. */
+export const FEED_AS: Record<string, string> = {
+  "archive guardian": "The Fractured Archive",
+  "zul andra": "Zulrah",
+  "poison waste": "Zulrah",
+};
 
 export interface FeedBoss { boss: string; key: string; day: number; week: number }
 
@@ -957,12 +970,15 @@ export class FightFeed {
 
 export const UP_BOSS_MOST = 1000, UP_SEED_MOST = 400;
 
-export type UpSum = { seeded: boolean; ch: Record<string, Record<string, [string, number, number]>> };
+// (UP_SUM_V: how feedBoss names bosses; a stored upSum of another is made again from the rows: 2, FEED_AS and the
+// Nightmare's two, 12/05/2026)
+export const UP_SUM_V = 2;
+export type UpSum = { seeded: boolean; v?: number; ch: Record<string, Record<string, [string, number, number]>> };
 
 export function upSumFrom(saved: unknown): UpSum {
   const s = (saved && typeof saved === "object" ? saved : {}) as { seeded?: unknown; ch?: unknown };
   const ch = s.ch && typeof s.ch === "object" ? (s.ch as UpSum["ch"]) : {};
-  return { seeded: s.seeded === true, ch };
+  return { seeded: s.seeded === true, v: typeof (s as { v?: unknown }).v === "number" ? (s as { v: number }).v : 1, ch };
 }
 
 /** The key a feed entry counts under (the busiest list's). */
