@@ -1118,7 +1118,37 @@ Leviathan the plateau's rocks stand at the player's height, the floor this branc
 them. The whole plugin 216 tests, the cut 160, hub_check, hub_cut --check matches. Update 8's build 9d712d2. The 50 fps
 GIFs on outside-plugin's main too (14721a5), linked from outstation 4d3b3d7; and in update 7 (Jace: "the whole point is so the hub and github page have the new higher fps gifs asap"): a25c70d2dcb44c1705d54abcbeef533ad16ac545, 12deb7a with main's README (the two GIF links), hub_check and start_check on it passed, the fork's 467bd7f names it; update 8's build 4c5740a.
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin da4769f, not sent)
+## A fix: a trip's walk out at Nex (12/05/2026; folded into update 10, outside-plugin e5c13ff)
+
+Found in Jace's own recordings (79 at Nex, 12/02-12/04): every trip's last recording, the time after its last kill,
+stayed on the computer (Nex_15, 23, 35, 44, 57 and 6). Nex's teleport to safety, as its instance ends, lands in the
+Ancient Prison's lobby, which Discord's areas name Nex too, so the plugin never saw them leave; out of the instance, the
+open area's quiet ended each 150 ticks after the last hitsplat as "the fight stopped", and only "left" sends a trip's
+walk out (`tripTail`). Nex_6 went on to a log out at 103 ticks, after leaving the same way. Nothing was lost: every kill
+went up; only the walk outs that close a trip didn't.
+
+- `Encounters.leftTripInstance`: on a trip begun in the boss's instance (not a raid), out of the instance is out of the
+  area whatever its name, after the row's few ticks of grace (a map load never reads as leaving). It ends "left", or
+  as the kill or death already due. A walk out after two kills or more then goes up as the trip's end, as at every
+  other boss.
+- No new data, no new switch; the relay's unchanged. `TripsTest.outOfTheBosssInstanceIsOutOfTheTrip`.
+- Not in it: the tails' foe. A walk out's foe is whatever took hitsplats in it (strip.js's foes(), everyone's hits),
+  so Nex_23's reads "Blood Reaver": other players finishing Nex's blood-phase reavers before the teleport. That's the
+  NPC's real name; the trip's tile shows its kills, not the tail's foe.
+
+**To try** (local world, the exact cut, `-ea`): a trip of two kills or more in a boss's instance, then out of the
+instance into a place of the same area's name: the walk out ends "left" within a few ticks and goes up (index.json's
+`send`); a trip of one kill, the same, stays on the computer. Jace, in the game: a Nex trip of two kills or more, then
+the teleport out to the lobby: the trip's last card says how it ended.
+
+Checks (cloud, 12/05/2026): `gradle test` 263 passing, `hub_check.py` on the plugin and the cut passes; `start_check.py`
+can't reach repo.runelite.net from the cloud: GitHub's tests workflow ran it on #94 (passed).
+
+Jace on whether it was a bug (12/05/2026): "nex should not be an exception to the no upload rule, it should follow the same
+rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
+and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
+
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin e5c13ff, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1205,7 +1235,15 @@ the list's bottom only Copy the folder's place; the client log clean; update-10/
 The fork's `outside-update-10` now points at da4769f (jhmcubed/plugin-hub 86ce497); the compare is eb6b59c...da4769f. Main's
 wording pass (#92) isn't in it: it waits for update 11.
 
-Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on da4769f (the Discord post and its test, a real
+**The Nex walk out folded in** (12/05/2026, Jace, above): outstation f5b48d4 (#94) cut as outside-plugin **e5c13ff**
+(e5c13ff3fa48b94d699229318bf70fa3dea4b05b, outside-plugin#36). The cut carries main's wording pass (#92) too (the
+page-access line's "its field reports"), since Jace's in-game test starts fresh on it. `gradle test` (263), `hub_check.py`,
+`start_check.py` (#94's CI) and the local world on e5c13ff: every stage passes (16, the 14 and ghillie's new `nextrip` a
+and b: the walk out into Nex's lobby "left" within a few ticks, sent after two kills, kept after one); the client log
+clean; project files update-10/local-world-results/stagecheck-e5c13ff.txt. The fork's `outside-update-10` still points at
+da4769f (86ce497): moving it to e5c13ff was refused by auto mode from the cloud, to do before the pull request is opened.
+
+Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on e5c13ff (it adds a Nex trip); before that, on da4769f (the Discord post and its test, a real
 Mole or KBD twice, a real level, slot or task). What he'd already checked on db0c9c9 still counts: the move changes
 only where the Discord box sits.
 
