@@ -27,7 +27,7 @@
 // "Record my exact path for my year" on, "here", the exact tile, passed on at once and never kept (takeHere). The record
 // itself is kept by record.ts's Records, never here.
 
-import { type Summary, archive, fold, heard as sessionHeard, shown, streamOff, streamOn } from "./summary";
+import { type Summary, archive, fold, foughtIn, heard as sessionHeard, shown, streamOff, streamOn } from "./summary";
 import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
@@ -1669,7 +1669,7 @@ export class Channel extends DurableObject<Env> {
   /** A game message taken (its state kept already), or the plugin's socket gone (off): the session it logs in to,
    *  carries on or logs out of, and the kills and levels it says since the login (summary.ts's heard). */
   sessionGame(off: boolean, now = Date.now()) {
-    const got = sessionHeard(this.meta.summary, now, this.game.kept as any, off);
+    const got = sessionHeard(this.meta.summary, now, this.game.kept as any, off, this.sessions);
     this.meta.summary = got.summary;
     this.keepSession(got.archived);
     if (got.save) this.saveMeta();
@@ -2870,6 +2870,8 @@ export class Channel extends DurableObject<Env> {
     // (update 10: a time timed by Outside is a best only against the page's own Outside times for that boss)
     if (fight.times?.some((k) => k.by === "outside")) fight.times = outsideBests(await this.fightTimes(), fight);
     await this.ctx.storage.put("fight:" + fight.id, fight);
+    // (its kill count into the session it was fought in, exact where Dink and the game's kept counts aren't: summary.ts)
+    if (!fight.died && !fight.glimpse && foughtIn(this.meta.summary, String(fight.label || fight.foe || ""), fight.kc, fight.at || now)) { this.saveMeta(); this.tellSummary(); }
     // (badges.ts: a fight recorded, ever; one died in; one with a personal best)
     await this.badgesBump("record", ...(fight.died ? ["fell" as BadgeId] : []), ...(fight.times?.some((t) => t.best) ? ["best" as BadgeId] : []));
     // (its kill times, if its meta carried them, into the times' history)
