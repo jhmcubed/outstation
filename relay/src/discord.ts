@@ -116,7 +116,7 @@ export function fightLength(f: Fight): string {
 /** The message: one line in Discord's markdown, and the fight's link on its own (Discord unfurls it as the fight). */
 /** The posts' own picture: the game's ✼ (RuneScape Large's, as outside.wiki's mark draws it) in lime on black, crisp
  *  at Discord's sizes (12/05/2026, Jace: "use the osrs star for the discord webhook icon/profile picture"). */
-export const AVATAR = "https://outside.wiki/discord-avatar.png";
+export const AVATAR = "https://outside.wiki/discord-avatar.png?v=2"; // (?v= when the picture changes: Discord keeps a picture by its address)
 
 export function discordMessage(name: string, channel: string, f: Fight, reason: "fight" | "best" | "slots" | "kept" | "glimpse" | "test"): Record<string, unknown> {
   const clean = (s: string) => s.replace(/[\\*_~`|>#@<[\]()]/g, "").slice(0, 60);
