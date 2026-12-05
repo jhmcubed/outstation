@@ -2240,6 +2240,63 @@ class UnlistedFights(Base):
         self.assertEqual(mine(), [])
 
 
+class SqlHiscores(Base):
+    """The hiscores and kill history in SQL (12/05/2026; relay/src/sql.ts): D1 (under wrangler dev, a local SQLite),
+    fed by the Directory from the same tellings as the Array's fights, read straight from it. Each test names its boss
+    after its own channel."""
+
+    send, up = Fights.send, Fights.up
+
+    def show(self, fid, on):
+        return self.send("POST", "/fights/%s/%s?key=%s&public=%d" % (self.ch, fid, urllib.parse.quote(self.key), on))[0]
+
+    def read(self, path):
+        st, h, out = self.send("GET", path)
+        self.assertEqual(h.get("access-control-allow-origin"), "*")
+        return st, json.loads(out)
+
+    async def until(self, path, check, seconds=6.0):
+        end = time.monotonic() + seconds
+        while True:
+            self.send("GET", "/array/fights?limit=1")   # (the open list's first read asks a channel with no row yet)
+            st, got = await asyncio.to_thread(self.read, path)
+            if (st == 200 and check(got)) or time.monotonic() > end:
+                return st, got
+            await asyncio.sleep(0.15)
+
+    async def test_the_board_the_history_and_what_leaves_them(self):
+        t = lambda s, best=False: {"times": [dict({"boss": self.ch, "time": s, "t": 100}, **({"best": True} if best else {}))]}
+        slow = self.up(meta=dict({"foe": "Nex", "label": self.ch, "ticks": 300, "public": True}, **t("2:10")))[1]["fight"]["id"]
+        fast = self.up(meta=dict({"foe": "Nex", "label": self.ch, "ticks": 250, "public": True, "slots": ["Nihil horn"]}, **t("1:58.20", True)))[1]["fight"]["id"]
+        kept = self.up(meta=dict({"foe": "Nex", "label": self.ch, "ticks": 200}, **t("1:30")))[1]["fight"]["id"]   # (kept to themselves)
+        st, got = await self.until("/hiscores/" + self.ch, lambda g: g["rows"] and g["rows"][0]["kills"] == 2)
+        self.assertEqual(st, 200)
+        self.assertEqual([(r["rank"], r["channel"], r["time"], r["fight"], r["kills"]) for r in got["rows"]], [(1, self.ch, "1:58.20", fast, 2)])
+        st, got = self.read("/kills/" + self.ch)
+        self.assertEqual(st, 200)
+        self.assertEqual([k["id"] for k in got["kills"]], [fast, slow])
+        self.assertNotIn(kept, [k["id"] for k in got["kills"]])
+        st, got = self.read("/hiscores")
+        mine = next(b for b in got["bosses"] if b["key"] == self.ch)
+        self.assertEqual((mine["fights"], mine["kills"], mine["players"]), (2, 2, 1))
+        # (the fast one kept to themselves again: off the board and out of the history; the slow one's time stands)
+        self.assertEqual(self.show(fast, 0), 200)
+        st, got = await self.until("/hiscores/" + self.ch, lambda g: g["rows"] and g["rows"][0]["time"] == "2:10")
+        self.assertEqual([(r["time"], r["kills"]) for r in got["rows"]], [("2:10", 1)])
+        # (the keeper's seed: every open page's shown fights put in again, nothing doubled)
+        st, out = admin("POST", "/admin/sql/seed")
+        self.assertEqual(st, 200)
+        self.assertGreaterEqual(out["pages"], 1)
+        self.assertEqual([(r["time"], r["kills"]) for r in self.read("/hiscores/" + self.ch)[1]["rows"]], [("2:10", 1)])
+
+    def test_bad_asks(self):
+        self.assertEqual(self.read("/hiscores/x?limit=0")[0], 400)
+        self.assertEqual(self.read("/kills/" + self.ch + "?before=soon")[0], 400)
+        self.assertEqual(self.read("/kills/nobody-here-" + self.ch[:6])[0], 404)
+        self.assertEqual(self.send("POST", "/hiscores")[0], 405)
+        self.assertEqual(self.send("POST", "/admin/sql/seed")[0], 403)
+
+
 class ArrayFights(Base):
     """The Array's fights (11/26/2026; relay/src/fights.ts, "The Array's fights"): the newest fights shown to anyone across
     the open pages, for outside.wiki's front page, with the busiest bosses; never one kept to themselves nor a
