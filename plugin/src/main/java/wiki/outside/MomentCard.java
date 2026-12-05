@@ -28,8 +28,8 @@ import javax.imageio.ImageIO;
  * A fight's scene moment drawn as its link's picture (12/05/2026, update 10; Jace: "being able to see the glimpse or
  * encounter moment in discord directly would be cooler than having to go to the profile/link to see it"; and "an
  * animated rotating gif of the moment, just as the moments are on someones outside.wiki profile"): the moment turning
- * once round what it looks at, a looping GIF of 480 by 252 at 12.5 frames a second (turning; at half the frames if it
- * came out past 2 MB, and the still picture, 1200 by 630, if even that did: draw), from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
+ * once round what it looks at, a looping GIF of 400 by 210 at 12.5 frames a second, a turn in 7.7 s (turning; at half the
+ * frames if it came out past 3 MB, and the still picture, 1200 by 630, if even that did: draw), from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
  * splatted over the nearest surface and resolved through the site's 2 px ordered dither, on the black), the ground
  * items' names, the loot's window and the pet's line as the player's client drew them, and what happened written over
  * it ("new personal best", "new collection log slot", a pet, a level...). Sent with the upload as its "card" part; the
@@ -44,7 +44,7 @@ final class MomentCard
 {
 	static final int W = 1200, H = 630;
 	/** a picture at most, as the relay takes it (its CARD_MOST) */
-	static final int MOST = 2 * 1024 * 1024;
+	static final int MOST = 3 * 1024 * 1024;
 	/** the view's own height and how far it's lifted, as the relay's sketch frames it (the caption's room below) */
 	private static final int VH = 700, LIFT = 40;
 	private static final int CELL = 2;
@@ -396,13 +396,14 @@ final class MomentCard
 		return out.toByteArray();
 	}
 
-	/** How many frames a turn, each frame's hundredths of a second (a turn in 4.8 s, 12.5 frames a second: Jace, 12/05,
-	 *  "would it be possible to make the gif smoother/higher framerate?"), and each of its pixels in the full picture's
-	 *  (2.5: 480 by 252; Discord shows an embed's picture at most 400 wide, and every pixel fewer is room for frames). The
+	/** How many frames a turn, each frame's hundredths of a second (a turn in 7.7 s at 12.5 frames a second, 3.75 degrees
+	 *  a frame: Jace, 12/05, "would it be possible to make the gif smoother/higher framerate?", then "make the loop a
+	 *  little slower while keeping the smoothness"), and each of its pixels in the full picture's (3: 400 by 210, as wide
+	 *  as Discord shows an embed's picture, so every pixel fewer is room for frames). The
 	 *  dotted moment is all fine detail, so the bytes go by frames times pixels: neither fewer colours, nor writing only
 	 *  what changed, nor WebP (lossless or lossy, measured on a real Nex moment) came out much lighter. */
-	static final int TURN_FRAMES = 60, TURN_DELAY = 8;
-	static final float TURN_CELL = 2.5f;
+	static final int TURN_FRAMES = 96, TURN_DELAY = 8;
+	static final float TURN_CELL = 3f;
 
 	/**
 	 * The moment turning once round what it looks at, as a profile's tile turns (12/05/2026, Jace: "an animated rotating

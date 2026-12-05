@@ -78,16 +78,16 @@ public class MomentCardTest
 			BufferedImage img = ImageIO.read(new ByteArrayInputStream(png));
 			assertEquals(MomentCard.W, img.getWidth());
 			assertEquals(MomentCard.H, img.getHeight());
-			// (and turning: a looping GIF of 480 by 252, every frame, its screen as wide as the relay reads it)
+			// (and turning: a looping GIF of 400 by 210, every frame, its screen as wide as the relay reads it)
 			byte[] gif = MomentCard.turning(raw, new String[]{"a pet", "me \u273c Heron"}, "outside.wiki/me");
 			assertEquals("GIF89a", new String(gif, 0, 6, java.nio.charset.StandardCharsets.US_ASCII));
 			javax.imageio.ImageReader r = ImageIO.getImageReadersByFormatName("gif").next();
 			r.setInput(ImageIO.createImageInputStream(new ByteArrayInputStream(gif)));
 			assertEquals(MomentCard.TURN_FRAMES, r.getNumImages(true));
-			assertEquals(480, r.getWidth(0));
-			assertEquals(252, r.getHeight(0));
-			assertEquals(480, (gif[6] & 0xff) | (gif[7] & 0xff) << 8);
-			assertEquals(252, (gif[8] & 0xff) | (gif[9] & 0xff) << 8);
+			assertEquals(400, r.getWidth(0));
+			assertEquals(210, r.getHeight(0));
+			assertEquals(400, (gif[6] & 0xff) | (gif[7] & 0xff) << 8);
+			assertEquals(210, (gif[8] & 0xff) | (gif[9] & 0xff) << 8);
 		}
 	}
 
