@@ -1148,7 +1148,7 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 79183ad, fork moved, not opened yet)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 79183ad, runelite/plugin-hub#21911, in review)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1311,7 +1311,7 @@ mid-fight"; trip recordings summarized before are read again once, `bossRead`) c
 (79183adc572c05338fc0469314c093db1dfb52ba, outside-plugin#43), on 7b757e3. `hub_cut.py --check` matches; `gradle test`,
 `hub_check.py` and `start_check.py` pass; the local world on 79183ad: update-10/local-world-results/stagecheck-79183ad.txt.
 The fork's `outside-update-10` moved to 79183ad (jhmcubed/plugin-hub b4506fb) 12/05/2026 with Jace's OK in the
-thread ("let's just start with what we have now": the expanded glimpses wait for update 11); his to open on the Hub.
+thread ("let's just start with what we have now": the expanded glimpses wait for update 11); opened by Jace as runelite/plugin-hub#21911 (12/05/2026 17:43 UTC).
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
