@@ -110,8 +110,15 @@ public class MomentCardTest
 			Files.write(new File(out).toPath(), png);
 		}
 		t0 = System.nanoTime();
-		byte[] gif = MomentCard.turning(Files.readAllBytes(new File(file).toPath()),
-			new String[]{"new personal best", "sburb \u273c Nex \u273c 0:46.20"}, "outside.wiki/sburb");
+		// (MOMENT_CARD_WORDS "what|line" and MOMENT_CARD_MARKS "a|b" for another moment's words and log slots)
+		String[] words = System.getenv("MOMENT_CARD_WORDS") != null ? System.getenv("MOMENT_CARD_WORDS").split("\\|")
+			: new String[]{"new personal best", "sburb \u273c Nex \u273c 0:46.20"};
+		java.util.Set<String> marks = new java.util.HashSet<>();
+		if (System.getenv("MOMENT_CARD_MARKS") != null)
+		{
+			marks.addAll(java.util.Arrays.asList(System.getenv("MOMENT_CARD_MARKS").split("\\|")));
+		}
+		byte[] gif = MomentCard.turning(Files.readAllBytes(new File(file).toPath()), words, "outside.wiki/sburb", marks);
 		System.out.println("turned in " + (System.nanoTime() - t0) / 1_000_000 + " ms, " + gif.length + " bytes");
 		if (out != null)
 		{
