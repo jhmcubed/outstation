@@ -7,8 +7,9 @@
 // posts the fight's outside.wiki link there, which Discord unfurls as the fight (outside.wiki's fightPreview). Nothing
 // new from the plugin: the relay already has every fight, its slots (update 9) and, once a page has read them, its times.
 //
-//   GET  /fights/<channel>?discord=1               the owner's: {"discord": {set, all, best, slots, kept, broken?, posted}}
-//                                                  (the webhook itself is never sent back: only whether one is set)
+//   GET  /fights/<channel>?discord=1               the owner's: {"discord": {set, all, best, slots, kept, broken?, posted,
+//                                                  hooks}} (a webhook itself is sent back only shortened, or whole when
+//                                                  asked for by ?reveal=; update 11's several webhooks, below)
 //   POST /fights/<channel>?discord=1               the owner's: {"url"?: a webhook, or "" to take it away, "all"?, "best"?,
 //                                                  "slots"?, "kept"?: booleans}; anything left out stays as it was
 //   POST /fights/<channel>?discord=1&test=1        the owner's: a test message to the webhook now
@@ -50,7 +51,7 @@ import type { Fight, Glimpse } from "./fights";
 export const WEBHOOK = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/(\d{15,22})\/([A-Za-z0-9_-]{30,100})$/;
 export const POSTED_MOST = 200;
 
-export interface DiscordSet {
+export interface DiscordHook {
   url: string;
   all: boolean;
   best: boolean;
@@ -60,13 +61,99 @@ export interface DiscordSet {
   broken?: string; // why it stopped (the webhook deleted in Discord), until a new one's pasted
 }
 
+/** What's stored: the first webhook as update 10 kept its one, and (update 11) the others, each with its own ticks. */
+export interface DiscordSet extends DiscordHook {
+  more?: DiscordHook[];
+}
+
 export const DISCORD_NONE: DiscordSet = { url: "", all: false, best: true, slots: true, kept: true, glimpses: true };
 
-/** What the owner sent, put over what was set: [status, reason] when it won't do. */
+// ---- several webhooks (update 11, 12/05/2026; ghillie deferred it from update 10: "multiple webhooks each with their
+// own ticks, like Dink", and "a shortened webhook URL with the full one behind an eye button") ----
+//
+//   GET  ?discord=1            adds "hooks": [{short, all, best, slots, kept, glimpses, broken?}], every webhook in order
+//                              (the first is the one update 10's plugin and the older page show as "the webhook")
+//   GET  ?discord=1&reveal=<i> the same, with webhook i's whole address as its "url" (the plugin's eye button), the
+//                              owner's only, as every ?discord=1 is
+//   POST ?discord=1            {"hooks": [{url, all, best, slots, kept, glimpses}]}: the whole list, in order, at most
+//                              HOOKS_MOST (a hook's "url" may be left out as {"keep": i}: webhook i as it is stored, its
+//                              ticks given beside it), so the plugin needn't hold a webhook to change its ticks;
+//                              without "hooks", the first's, as update 10 sends
+//   POST ?discord=1&test=1&hook=<i>  the test message to webhook i (0 when left out)
+// Each webhook has its own "posted" list (storage "discordPosted:<webhook id>", update 10's "discordPosted" read as the
+// first's), so a fight goes once to each webhook whose ticks it meets.
+
+export const HOOKS_MOST = 5;
+
+/** Every webhook set, in order. */
+export function hooksOf(s: DiscordSet): DiscordHook[] {
+  const { more, ...first } = s;
+  return [first, ...(more || [])].filter((h) => h.url);
+}
+
+/** The list stored as the first and the rest; none: `ticks` kept with no webhook (update 10's way). */
+export function hooksSet(hooks: DiscordHook[], ticks: DiscordHook): DiscordSet {
+  const list = hooks.filter((h) => h.url).slice(0, HOOKS_MOST);
+  if (!list.length) {
+    const { more: _, broken: __, ...first } = ticks as DiscordSet;
+    return { ...first, url: "" };
+  }
+  const [first, ...more] = list;
+  return more.length ? { ...first, more } : { ...first };
+}
+
+/** A webhook's id, Discord's number in its address (the key its posted list is kept by), or "" */
+export function hookId(url: string): string {
+  return WEBHOOK.exec(url)?.[1] || "";
+}
+
+/** A webhook's address shortened to show: its host, the id's last 4 and the token's first 4 ("discord.com/…5678/abcd…",
+ *  narrow enough for the plugin's side tab). */
+export function hookShort(url: string): string {
+  const m = WEBHOOK.exec(url);
+  if (!m) return "";
+  const host = url.replace(/^https:\/\//, "").replace(/\/.*$/, "");
+  return host + "/…" + m[1].slice(-4) + "/" + m[2].slice(0, 4) + "…";
+}
+
+/** What the owner sent, put over what was set: [status, reason] when it won't do. With "hooks", the whole list (update
+ *  11); else the first webhook's alone, the rest kept (update 10's plugin and page). */
 export function discordAsked(had: DiscordSet, body: unknown): DiscordSet | [number, string] {
   if (!body || typeof body !== "object" || Array.isArray(body)) return [400, "send {url, all, best, slots, kept, glimpses}"];
   const b = body as Record<string, unknown>;
-  const next: DiscordSet = { ...had };
+  if (b.hooks !== undefined) {
+    if (!Array.isArray(b.hooks)) return [400, "hooks is a list"];
+    if (b.hooks.length > HOOKS_MOST) return [400, "at most " + HOOKS_MOST + " webhooks"];
+    const stored = hooksOf(had), list: DiscordHook[] = [], seen = new Set<string>();
+    for (const h of b.hooks as unknown[]) {
+      if (!h || typeof h !== "object" || Array.isArray(h)) return [400, "each webhook is {url, all, best, slots, kept, glimpses}"];
+      const o = h as Record<string, unknown>;
+      let base: DiscordHook = { ...DISCORD_NONE, url: "" };
+      if (o.keep !== undefined) {
+        if (typeof o.keep !== "number" || !stored[o.keep]) return [400, "no webhook " + String(o.keep) + " to keep"];
+        base = { ...stored[o.keep] };
+      } else {
+        const same = typeof o.url === "string" ? stored.find((x) => x.url === (o.url as string).trim()) : undefined;
+        if (same) base = { ...same };
+      }
+      const one = hookAsked(base, o);
+      if (Array.isArray(one)) return one;
+      if (!one.url) continue;
+      if (seen.has(one.url)) return [400, "that webhook is in the list twice"];
+      seen.add(one.url);
+      list.push(one);
+    }
+    return hooksSet(list, had);
+  }
+  const first = hookAsked(had, b);
+  if (Array.isArray(first)) return first;
+  const { more, ...one } = first as DiscordSet;
+  return hooksSet([one, ...(more || []).filter((h) => h.url !== one.url)], one);
+}
+
+/** One webhook's address and ticks, put over what it had. */
+function hookAsked(had: DiscordHook, b: Record<string, unknown>): DiscordHook | [number, string] {
+  const next: DiscordHook = { ...had };
   if (b.url !== undefined) {
     if (typeof b.url !== "string") return [400, "the webhook is a Discord webhook's address"];
     const u = b.url.trim();
@@ -82,15 +169,17 @@ export function discordAsked(had: DiscordSet, body: unknown): DiscordSet | [numb
   return next;
 }
 
-/** What the owner's page is told: never the webhook itself. */
-export function discordShown(s: DiscordSet, posted: number): Record<string, unknown> {
-  return { set: !!s.url, all: s.all, best: s.best, slots: s.slots, kept: s.kept, glimpses: s.glimpses !== false, ...(s.broken ? { broken: s.broken } : {}), posted };
+/** What the owner's page is told: never a webhook itself, but each shortened, and the one asked for (`reveal`) whole. */
+export function discordShown(s: DiscordSet, posted: number, reveal = -1): Record<string, unknown> {
+  const hooks = hooksOf(s).map((h, i) => ({ short: hookShort(h.url), ...(i === reveal ? { url: h.url } : {}), all: h.all, best: h.best, slots: h.slots,
+    kept: h.kept, glimpses: h.glimpses !== false, ...(h.broken ? { broken: h.broken } : {}) }));
+  return { set: !!s.url, all: s.all, best: s.best, slots: s.slots, kept: s.kept, glimpses: s.glimpses !== false, ...(s.broken ? { broken: s.broken } : {}), posted, hooks };
 }
 
 export type DiscordWhy = "put" | "times" | "kept" | "shown";
 
 /** Why this fight goes to Discord now, or null: what the owner ticked, and what just happened to it. */
-export function discordReason(s: DiscordSet, f: Fight, why: DiscordWhy): "fight" | "best" | "slots" | "kept" | "glimpse" | null {
+export function discordReason(s: DiscordHook, f: Fight, why: DiscordWhy): "fight" | "best" | "slots" | "kept" | "glimpse" | null {
   if (!s.url || s.broken || f.public !== true) return null;
   // (a glimpse, update 10: with its own tick as it's put up or shown, else as a slot or kept as any fight)
   if (f.glimpse && (why === "put" || why === "shown") && s.glimpses !== false) return "glimpse";
@@ -194,6 +283,7 @@ export const CARD_WAIT = 5 * 60_000;
 export interface CardWaiting {
   reason: "fight" | "best" | "slots" | "kept" | "glimpse";
   due: number;
+  hooks?: [string, CardWaiting["reason"]][]; // (update 11) each webhook it goes to, by id, and why; none: the first, for reason
 }
 
 /** The words written over the moment's picture: what happened, large, and the line under it (who, against what, the

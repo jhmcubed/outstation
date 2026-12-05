@@ -3781,6 +3781,47 @@ public class OutsidePlugin extends Plugin
 			{
 				discordCall(true, new JsonObject());
 			}
+			// hub:cut webhooks
+
+			@Override
+			public void discordHooks(List<OutsidePanel.Hook> list, int reveal)
+			{
+				JsonArray hooks = new JsonArray();
+				for (OutsidePanel.Hook h : list)
+				{
+					JsonObject o = new JsonObject();
+					if (h.keep >= 0)
+					{
+						o.addProperty("keep", h.keep);
+					}
+					else
+					{
+						o.addProperty("url", h.url);
+					}
+					o.addProperty("all", h.all);
+					o.addProperty("best", h.best);
+					o.addProperty("slots", h.slots);
+					o.addProperty("kept", h.kept);
+					o.addProperty("glimpses", h.glimpses);
+					hooks.add(o);
+				}
+				JsonObject body = new JsonObject();
+				body.add("hooks", hooks);
+				discordOne(reveal >= 0 ? "reveal" : null, reveal, body);
+			}
+
+			@Override
+			public void discordTest(int i)
+			{
+				discordOne("test", i, new JsonObject());
+			}
+
+			@Override
+			public void discordReveal(int i)
+			{
+				discordOne("reveal", i, null);
+			}
+			// hub:end webhooks
 			// hub:end discord
 			// hub:end encounters
 		};
@@ -6695,6 +6736,47 @@ public class OutsidePlugin extends Plugin
 	}
 
 	// hub:cut discord
+	// hub:cut webhooks
+	/** (update 11) the next discordCall's address: "test" or "reveal" of webhook {@link #discordAt}, else null */
+	private String discordWhat;
+	private int discordAt;
+
+	/** (update 11, several webhooks) a discordCall about webhook {@code i}: "test" sends it a test, "reveal" reads the
+	 *  setting with its whole address; null reads or changes the list. On the Swing thread, as every press is. */
+	private void discordOne(String what, int i, JsonObject body)
+	{
+		discordWhat = what == null ? "list" : what;
+		discordAt = i;
+		discordCall("test".equals(what), body);
+	}
+
+	/** The relay's "hooks" (relay/src/discord.ts) as the side tab shows them. */
+	static List<OutsidePanel.Hook> hooksOf(JsonArray a)
+	{
+		List<OutsidePanel.Hook> list = new ArrayList<>();
+		for (JsonElement e : a)
+		{
+			if (!e.isJsonObject())
+			{
+				continue;
+			}
+			JsonObject o = e.getAsJsonObject();
+			java.util.function.Predicate<String> on = k -> o.has(k) && o.get(k).isJsonPrimitive() && o.get(k).getAsBoolean();
+			OutsidePanel.Hook h = new OutsidePanel.Hook();
+			h.shortUrl = o.has("short") && o.get("short").isJsonPrimitive() ? o.get("short").getAsString() : "";
+			h.url = o.has("url") && o.get("url").isJsonPrimitive() ? o.get("url").getAsString() : null;
+			h.all = on.test("all");
+			h.best = on.test("best");
+			h.slots = on.test("slots");
+			h.kept = on.test("kept");
+			h.glimpses = !o.has("glimpses") || on.test("glimpses");
+			h.broken = o.has("broken") && o.get("broken").isJsonPrimitive() ? o.get("broken").getAsString() : null;
+			list.add(h);
+		}
+		return list;
+	}
+	// hub:end webhooks
+
 	/**
 	 * The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts; docs/hub-submission.md, "A later update:
 	 * Discord posting from the plugin"): its owner's setting on the relay, the same one Edit my page shows, read (body
@@ -6714,6 +6796,14 @@ public class OutsidePlugin extends Plugin
 			return;
 		}
 		Request.Builder rb = new Request.Builder().url(a.discordUrl(test)).header("User-Agent", "outside-plugin/" + VERSION);
+		// hub:cut webhooks
+		String what = discordWhat;
+		discordWhat = null;
+		if (what != null)
+		{
+			rb.url(a.discordUrl(what, discordAt));
+		}
+		// hub:end webhooks
 		if (body != null)
 		{
 			rb.post(RequestBody.create(JSON, body.toString()));
@@ -6753,6 +6843,14 @@ public class OutsidePlugin extends Plugin
 						java.util.function.Predicate<String> on = k -> d.has(k) && d.get(k).isJsonPrimitive() && d.get(k).getAsBoolean();
 						String broken = d.has("broken") && d.get("broken").isJsonPrimitive() ? d.get("broken").getAsString() : null;
 						int posted = d.has("posted") && d.get("posted").isJsonPrimitive() ? d.get("posted").getAsInt() : 0;
+						// hub:cut webhooks
+						if (d.has("hooks") && d.get("hooks").isJsonArray())
+						{
+							panel.discordHooks(hooksOf(d.getAsJsonArray("hooks")), posted, body == null || body.has("hooks") && "reveal".equals(what) ? null
+								: body.has("hooks") ? "saved: send a test to see it" : null);
+							return;
+						}
+						// hub:end webhooks
 						panel.discordState(on.test("set"), on.test("all"), on.test("best"), on.test("slots"), on.test("kept"), !d.has("glimpses") || on.test("glimpses"), broken, posted,
 							body == null ? null : body.has("url") && "".equals(body.get("url").getAsString()) ? "taken off: nothing's posted"
 								: body.has("url") ? "saved: send a test to see it" : null);

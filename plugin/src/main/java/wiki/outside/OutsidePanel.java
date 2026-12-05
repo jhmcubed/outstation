@@ -198,6 +198,19 @@ public class OutsidePanel extends PluginPanel
 
 		/** "Send a test": a test message to the webhook now (POST ?discord=1&test=1). */
 		void discordTest();
+		// hub:cut webhooks
+
+		/** (update 11, 12/05/2026; ghillie: several webhooks, each with its own ticks, as Dink has) the whole list, in
+		 *  order (POST ?discord=1 {hooks}): each a webhook kept as it is ({@link Hook#keep}) or one pasted
+		 *  ({@link Hook#url}), with its ticks; {@code reveal}, the webhook to show whole in the answer, or -1. */
+		void discordHooks(List<Hook> list, int reveal);
+
+		/** "Send a test" to webhook {@code i} (POST ?discord=1&test=1&hook=i). */
+		void discordTest(int i);
+
+		/** The eye: the setting read again with webhook {@code i}'s whole address (GET ?discord=1&reveal=i). */
+		void discordReveal(int i);
+		// hub:end webhooks
 		// hub:end discord
 		// hub:end encounters
 	}
@@ -330,6 +343,29 @@ public class OutsidePanel extends PluginPanel
 	private final JButton discordForget = new JButton("Remove");
 	private final JLabel discordLine = small(" ");
 	private boolean discordSet;
+	// hub:cut webhooks
+	/** (update 11, 12/05/2026) one of the page's webhooks as the relay tells it: shortened, whole only when the eye asked
+	 *  for it; or, sent back, kept by its place ({@code keep}) or pasted ({@code url}); and its ticks */
+	public static final class Hook
+	{
+		String shortUrl;
+		String url;
+		int keep = -1;
+		boolean all, best = true, slots = true, kept = true, glimpses = true;
+		String broken;
+	}
+
+	/** the webhooks as the relay last said (null: not read yet, or a relay before update 11), and which one the ticks
+	 *  below are of (its place, or the list's size for "a new webhook") */
+	private List<Hook> hookList;
+	private int hookOn;
+	private boolean hookShowing;
+	private boolean hookQuiet;
+	private final javax.swing.JComboBox<String> discordPick = new javax.swing.JComboBox<>();
+	private final JButton discordEye = new JButton(eye(false));
+	private final javax.swing.JTextField discordAddress = new javax.swing.JTextField();
+	static final int HOOKS_MOST = 5;
+	// hub:end webhooks
 	// hub:end discord
 	// hub:end encounters
 
@@ -713,12 +749,70 @@ public class OutsidePanel extends PluginPanel
 		fightTab.add(wide(discordOpen));
 		discordBox.setLayout(new BoxLayout(discordBox, BoxLayout.Y_AXIS));
 		discordBox.setVisible(false);
+		// hub:cut webhooks
 		discordBox.add(left(note("Posts what's ticked below to your channel, if it's shown to anyone. Paste a webhook (Server Settings,"
-			+ " Integrations, Webhooks): the relay keeps it, and it's never shown again.",
+			+ " Integrations, Webhooks): only the relay keeps it.",
 			"The relay posts each fight's Outside link to your"
 			+ " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
 			+ " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
-			+ " never in RuneLite's settings, and never shown again.")));
+			+ " never in RuneLite's settings. Up to " + HOOKS_MOST + " webhooks, each with its own ticks: its address"
+			+ " shows shortened, the eye shows it whole.")));
+		// hub:end webhooks
+		// hub:else webhooks discordBox.add(left(note("Posts what's ticked below to your channel, if it's shown to anyone. Paste a webhook (Server Settings,"
+			// hub:else webhooks + " Integrations, Webhooks): the relay keeps it, and it's never shown again.",
+			// hub:else webhooks "The relay posts each fight's Outside link to your"
+			// hub:else webhooks + " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
+			// hub:else webhooks + " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
+			// hub:else webhooks + " never in RuneLite's settings, and never shown again.")));
+		// hub:cut webhooks
+		// (update 11: which webhook the box is of, its address shortened, the eye showing it whole; a new one added from
+		// the list's last line)
+		discordPick.setToolTipText(tip("up to " + HOOKS_MOST + " webhooks, each with its own ticks below: pick one to"
+			+ " change it, or \"a new webhook\" to add one"));
+		discordPick.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		discordPick.setVisible(false);
+		discordPick.addActionListener(e ->
+		{
+			if (!hookQuiet && discordPick.getSelectedIndex() >= 0)
+			{
+				hookOn = discordPick.getSelectedIndex();
+				hookShowing = false;
+				showHook();
+			}
+		});
+		discordBox.add(discordPick);
+		JPanel addressRow = new JPanel(new BorderLayout(4, 0));
+		addressRow.add(discordAddress, BorderLayout.CENTER);
+		// (a field no one types in: the whole address can be selected and copied once the eye shows it)
+		discordAddress.setEditable(false);
+		discordAddress.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 2, 0, 2));
+		discordAddress.setFont(FontManager.getRunescapeSmallFont());
+		discordAddress.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
+		discordAddress.setOpaque(false);
+		discordEye.setMargin(new java.awt.Insets(0, 4, 0, 4));
+		discordEye.setToolTipText(tip("show the whole address, or shorten it again"));
+		discordEye.addActionListener(e ->
+		{
+			if (hookList == null || hookOn >= hookList.size())
+			{
+				return;
+			}
+			if (hookShowing || hookList.get(hookOn).url != null)
+			{
+				hookShowing = !hookShowing;
+				showHook();
+				return;
+			}
+			hookShowing = true;
+			discordLine.setText("reading the address…");
+			hooks.discordReveal(hookOn);
+		});
+		addressRow.add(discordEye, BorderLayout.EAST);
+		addressRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+		addressRow.setVisible(false);
+		discordAddress.putClientProperty("row", addressRow);
+		discordBox.add(addressRow);
+		// hub:end webhooks
 		discordHook.setToolTipText(tip("a Discord webhook: https://discord.com/api/webhooks/…"));
 		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		discordBox.add(discordHook);
@@ -754,6 +848,13 @@ public class OutsidePanel extends PluginPanel
 		discordTest.addActionListener(e ->
 		{
 			discordLine.setText("sending a test…");
+			// hub:cut webhooks
+			if (hookList != null)
+			{
+				hooks.discordTest(hookOn);
+				return;
+			}
+			// hub:end webhooks
 			hooks.discordTest();
 		});
 		discordRow.add(discordTest);
@@ -762,6 +863,19 @@ public class OutsidePanel extends PluginPanel
 		discordForget.addActionListener(e ->
 		{
 			discordLine.setText("taking it off…");
+			// hub:cut webhooks
+			if (hookList != null)
+			{
+				List<Hook> list = sendBack();
+				if (hookOn < list.size())
+				{
+					list.remove(hookOn);
+				}
+				hookOn = Math.max(0, Math.min(hookOn, list.size() - 1));
+				hooks.discordHooks(list, -1);
+				return;
+			}
+			// hub:end webhooks
 			hooks.discordSave("", discordAll.isSelected(), discordBest.isSelected(), discordSlots.isSelected(), discordKept.isSelected(), discordGlimpses.isSelected());
 		});
 		discordRow.add(discordForget);
@@ -1443,6 +1557,13 @@ public class OutsidePanel extends PluginPanel
 	{
 		String hook = withHook ? new String(discordHook.getPassword()).trim() : null;
 		discordHook.setText("");
+		// hub:cut webhooks
+		if (hookList != null)
+		{
+			saveHooks(hook);
+			return;
+		}
+		// hub:end webhooks
 		if (withHook && hook.isEmpty())
 		{
 			hook = null;
@@ -1486,6 +1607,157 @@ public class OutsidePanel extends PluginPanel
 			revalidate();
 		});
 	}
+	// hub:cut webhooks
+
+	/** (update 11) the webhooks as the relay has them (each shortened; the one asked for whole), and how many fights went;
+	 *  {@code words} the line under them, or null for what the webhook picked says. */
+	public void discordHooks(List<Hook> list, int posted, String words)
+	{
+		SwingUtilities.invokeLater(() ->
+		{
+			hookList = list;
+			hookOn = Math.max(0, Math.min(hookOn, list.size()));
+			hookShowing &= hookOn < list.size() && list.get(hookOn).url != null;
+			discordSet = !list.isEmpty();
+			hookQuiet = true;
+			discordPick.removeAllItems();
+			for (int i = 0; i < list.size(); i++)
+			{
+				discordPick.addItem("Webhook " + (i + 1) + (list.get(i).broken != null ? " (stopped)" : ""));
+			}
+			if (list.size() < HOOKS_MOST)
+			{
+				discordPick.addItem(list.isEmpty() ? "A webhook" : "A new webhook");
+			}
+			discordPick.setSelectedIndex(Math.min(hookOn, discordPick.getItemCount() - 1));
+			hookQuiet = false;
+			// (no webhook yet: the list stays out of the way, as update 10's box looked)
+			discordPick.setVisible(!list.isEmpty());
+			for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
+			{
+				c.setEnabled(true);
+			}
+			showHook();
+			if (words != null)
+			{
+				discordLine.setText("<html><div style='width:155px'>" + esc(words) + "</div></html>");
+			}
+			else if (hookOn < list.size())
+			{
+				Hook h = list.get(hookOn);
+				discordLine.setText("<html><div style='width:155px'>" + esc(h.broken != null ? "stopped: " + h.broken + ". Paste a new webhook to start again."
+					: "webhook set \u2713" + (posted > 0 ? " \u00b7 " + posted + " posted so far" : "")) + "</div></html>");
+			}
+			else
+			{
+				discordLine.setText("<html><div style='width:155px'>" + esc(list.isEmpty() ? "no webhook set: nothing's posted"
+					: "paste another webhook, tick what goes to it and Save") + "</div></html>");
+			}
+			revalidate();
+		});
+	}
+
+	/** The webhook picked: its address (shortened, or whole with the eye), its ticks, and what its buttons do. */
+	private void showHook()
+	{
+		boolean set = hookOn < hookList.size();
+		Hook h = set ? hookList.get(hookOn) : new Hook();
+		((java.awt.Component) discordAddress.getClientProperty("row")).setVisible(set);
+		discordAddress.setText(set ? hookShowing && h.url != null ? h.url : h.shortUrl : "");
+		discordAddress.setCaretPosition(0);
+		discordAddress.setToolTipText(set ? tip("the webhook's address: the eye shows it whole") : null);
+		discordEye.setIcon(eye(hookShowing));
+		discordAll.setSelected(h.all);
+		discordBest.setSelected(h.best);
+		discordSlots.setSelected(h.slots);
+		discordKept.setSelected(h.kept);
+		discordGlimpses.setSelected(h.glimpses);
+		discordTest.setEnabled(set);
+		discordForget.setEnabled(set);
+		// (the paste box changes the webhook picked, or adds the new one)
+		discordHook.setToolTipText(tip(set ? "paste a new address for this webhook (a Discord webhook: https://discord.com/api/webhooks/…)"
+			: "a Discord webhook: https://discord.com/api/webhooks/…"));
+		revalidate();
+	}
+
+	/** The eye button's picture, drawn (no font in RuneLite has one): open, or struck through once the address shows. */
+	private static javax.swing.Icon eye(boolean struck)
+	{
+		java.awt.image.BufferedImage im = new java.awt.image.BufferedImage(16, 12, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+		java.awt.Graphics2D g = im.createGraphics();
+		g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+		g.setColor(ColorScheme.LIGHT_GRAY_COLOR);
+		g.setStroke(new java.awt.BasicStroke(1.3f));
+		java.awt.geom.Path2D lid = new java.awt.geom.Path2D.Double();
+		lid.moveTo(1, 6);
+		lid.quadTo(8, -2, 15, 6);
+		lid.quadTo(8, 14, 1, 6);
+		g.draw(lid);
+		g.fillOval(5, 3, 6, 6);
+		if (struck)
+		{
+			g.drawLine(2, 11, 14, 1);
+		}
+		g.dispose();
+		return new javax.swing.ImageIcon(im);
+	}
+
+	/** The list as it stands, each webhook kept by its place, for sending back changed. */
+	private List<Hook> sendBack()
+	{
+		List<Hook> list = new java.util.ArrayList<>();
+		for (int i = 0; i < hookList.size(); i++)
+		{
+			Hook was = hookList.get(i), h = new Hook();
+			h.keep = i;
+			h.all = was.all;
+			h.best = was.best;
+			h.slots = was.slots;
+			h.kept = was.kept;
+			h.glimpses = was.glimpses;
+			list.add(h);
+		}
+		return list;
+	}
+
+	/** "Save", or a tick: the webhook picked changed (a new address when one's pasted), or the new one added. */
+	private void saveHooks(String pasted)
+	{
+		boolean adding = hookOn >= hookList.size();
+		if (adding && (pasted == null || pasted.isEmpty()))
+		{
+			// (a tick on "a new webhook" waits for its address and Save)
+			if (pasted != null)
+			{
+				discordLine.setText("<html><div style='width:155px'>paste a Discord webhook first</div></html>");
+			}
+			return;
+		}
+		List<Hook> list = sendBack();
+		Hook h;
+		if (adding)
+		{
+			h = new Hook();
+			list.add(h);
+		}
+		else
+		{
+			h = list.get(hookOn);
+		}
+		if (pasted != null && !pasted.isEmpty())
+		{
+			h.keep = -1;
+			h.url = pasted;
+		}
+		h.all = discordAll.isSelected();
+		h.best = discordBest.isSelected();
+		h.slots = discordSlots.isSelected();
+		h.kept = discordKept.isSelected();
+		h.glimpses = discordGlimpses.isSelected();
+		discordLine.setText("saving…");
+		hooks.discordHooks(list, -1);
+	}
+	// hub:end webhooks
 	// hub:end discord
 
 	/** A put under way (its button waits), or done. */

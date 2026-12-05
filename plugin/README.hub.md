@@ -74,7 +74,12 @@ Outside records your fights at bosses and raids on your computer, tick by tick, 
 <!-- hub:end kinds -->
 <!-- hub:end glimpses -->
 <!-- hub:cut discord -->
+<!-- hub:cut webhooks -->
+**Posting them to your Discord.** Near the top of the Encounters tab, under Record now, **Post to Discord** opens the setting your page's **Edit my page** has too (they're one setting): paste a webhook from your Discord server (Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL), press **Save**, and tick what the Outside relay posts there: **Personal bests**, **Collection log slots**, **Kept for good**, **Every fight**, or **Glimpses**. Each post is the fight's Outside.wiki link, and only fights shown to anyone go. **Send a test** posts a test line; **Remove** stops it. The webhook goes to the Outside relay only, when you press Save: it's never kept in RuneLite's settings. Up to five webhooks, each with its own ticks: pick one from the list at the box's top to change it, or **A new webhook** to add one. Each shows shortened; the eye button shows its whole address. A personal best posts as the fight goes up, since its time goes with it (the game's own "Fight duration" line, already in the recording).
+<!-- hub:end webhooks -->
+<!-- hub:else webhooks
 **Posting them to your Discord.** Near the top of the Encounters tab, under Record now, **Post to Discord** opens the setting your page's **Edit my page** has too (they're one setting): paste a webhook from your Discord server (Server Settings, Integrations, Webhooks, New Webhook, Copy Webhook URL), press **Save**, and tick what the Outside relay posts there: **Personal bests**, **Collection log slots**, **Kept for good**, **Every fight**, or **Glimpses**. Each post is the fight's Outside.wiki link, and only fights shown to anyone go. **Send a test** posts a test line; **Remove** stops it. The webhook goes to the Outside relay only, when you press Save: it's never kept in RuneLite's settings, and never shown again. A personal best posts as the fight goes up, since its time goes with it (the game's own "Fight duration" line, already in the recording).
+-->
 
 <!-- hub:end discord -->
 **Saving and sharing it.** On its own page, **save the file** downloads the recording itself (a `.jsonl.gz`: gzipped JSON lines, one event a line, in Encounter Recorder's format, so it opens in Encounter Replay too), and **save the tick log** every tick's lines as text, as "this tick" words them. That file is the copy on your page, with other players' names, their chat and your exact experience taken out: the one to share with anyone who wants the real fight, tick by tick (anyone who can open its page can save it too). The recordings on your computer (RuneLite's folder, plugin-data/outside/encounters: the Encounters tab's **Copy the folder's place**) are whole, other players' names and all.
@@ -202,6 +207,9 @@ With each encounter that goes on your page, the collection log slots the game's 
 
 <!-- hub:cut discord -->
 **Your Discord webhook** (only when you press Save under **Post to Discord** in the Encounters tab): the webhook you pasted and the ticks, to the Outside relay, which keeps them for your page and posts the fights you ticked to it. Reading the setting (when you open that box) sends nothing but your page's key. The webhook is never kept in RuneLite's settings.
+<!-- hub:cut webhooks -->
+The eye button reads the setting again with that webhook's whole address in the relay's answer, shown in the box and kept nowhere.
+<!-- hub:end webhooks -->
 <!-- hub:end discord -->
 
 <!-- hub:end encounters -->

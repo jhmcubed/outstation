@@ -292,6 +292,15 @@ public final class Attach
 	{
 		return fightsUrl() + "&discord=1" + (test ? "&test=1" : "");
 	}
+	// hub:cut webhooks
+
+	/** (update 11, 12/05/2026) the same, for one of several webhooks: {@code what} "test" (a test to webhook {@code i}),
+	 *  "reveal" (the setting read, webhook {@code i}'s whole address in it) or null (read or changed) */
+	public String discordUrl(String what, int i)
+	{
+		return fightsUrl() + "&discord=1" + ("test".equals(what) ? "&test=1&hook=" + i : "reveal".equals(what) ? "&reveal=" + i : "");
+	}
+	// hub:end webhooks
 	// hub:end discord
 
 	/** One of them shown to anyone or kept to themselves (POST): http(s)://…/fights/<channel>/<id>?key=…&public=1|0. */

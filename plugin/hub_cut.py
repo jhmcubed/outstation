@@ -69,9 +69,16 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
   glimpses (12/04/2026, update 10) moments outside a fight (a pet, a level from a setting's level up, a collection log
           slot, a combat task), each its own switch: recorded from the game's own line for a few ticks with their scene
           moment, and sent as an encounter is, marked a glimpse (Jace named them)
-  drops   (12/05/2026, for update 11) a glimpse of a big drop outside a fight: one item (a stack as one) worth at least
-          "Drops worth at least" at the Grand Exchange's prices, from a monster, a clue, a chest or a pocket (Dink's Min
-          Loot value); a kind of glimpse, so it needs glimpses in too
+  kinds   (12/05/2026, for update 11) the glimpses' new kinds, each its own setting: a big drop (one item, a stack as
+          one, worth at least the setting at the Grand Exchange's prices: Dink's Min Loot value), raid purples, kill
+          counts, clues, quests, diaries, past 99, experience, deaths; one moment one recording, the rest marks on it;
+          needs glimpses in too
+  relabel (12/05/2026, for update 11) a "Record now" pressed at a place no boss is of (Zul-Andra, the Sisterhood
+          Sanctuary) renamed for the boss's area it reaches or the boss of a place of its own that fights them, in its
+          end line's "label"
+  webhooks (12/05/2026, for update 11) several Discord webhooks (at most 5), each with its own ticks, picked from a
+          list in the Discord box; each shown shortened, whole behind the eye button (the relay's ?reveal=); needs
+          discord in too
 
     python3 plugin/hub_cut.py ../outside-plugin           write the cut there (its .git and build left alone)
     python3 plugin/hub_cut.py --check ../outside-plugin   say whether it matches; write nothing
@@ -86,7 +93,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds"]
+PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks"]
 SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses"]   # (12/04/2026, update 10: "discord" and "glimpses", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
