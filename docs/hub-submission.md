@@ -1202,7 +1202,7 @@ says so (outstation 131a485 on a2ffa38, merged into main as #93). Cut as outside
 (da4769f2125540ffc7e4bbf0b1fd4fe53072ba7b, outside-plugin#35): `gradle test`, `hub_cut.py --check`, `hub_check.py`,
 `start_check.py` on the cut, and the local world (the tab with the box closed and open, Save offline failing cleanly,
 the list's bottom only Copy the folder's place; the client log clean; update-10/local-world-results/discord-near-top-*.png).
-The fork's `outside-update-10` is to point at da4769f; the pull request's compare becomes eb6b59c...da4769f. Main's
+The fork's `outside-update-10` now points at da4769f (jhmcubed/plugin-hub 86ce497); the compare is eb6b59c...da4769f. Main's
 wording pass (#92) isn't in it: it waits for update 11.
 
 Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on da4769f (the Discord post and its test, a real
