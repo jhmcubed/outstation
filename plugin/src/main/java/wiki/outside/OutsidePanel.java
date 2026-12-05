@@ -218,6 +218,8 @@ public class OutsidePanel extends PluginPanel
 	// hub:end model
 
 	private static final Color LIME = new Color(0xb9, 0xff, 0x00);
+	/** outside.wiki's teal (its pages' --p-teal, #0494aa): a trip's bar in Recent */
+	private static final Color TEAL = new Color(0x04, 0x94, 0xaa);
 	/** (12/03/2026) a best time's mark, and a collection log slot's (the game's own log's orange) */
 	private static final Color GOLD = new Color(0xff, 0xd7, 0x00), LOG_ORANGE = new Color(0xff, 0x98, 0x1f);
 	private final Hooks hooks;
@@ -1742,7 +1744,8 @@ public class OutsidePanel extends PluginPanel
 		JPanel box = new JPanel();
 		box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
 		box.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, LIME),
+		// (a trip's bar in outside.wiki's teal, 12/05/2026, ghillie: lime here means good, as "on your page ✓" and "left")
+		box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, TEAL),
 			BorderFactory.createEmptyBorder(4, 6, 6, 6)));
 		JLabel who = new JLabel("<html><div style='width:150px'>" + esc(first.who == null ? "a trip" : first.who) + "</div></html>");
 		who.setFont(FontManager.getRunescapeBoldFont());
