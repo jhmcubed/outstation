@@ -1148,7 +1148,7 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin fb34677, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 35f6c3f, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1286,6 +1286,15 @@ outside-plugin#40), on 846fd59. `hub_cut.py --check` matches; `gradle test` (210
 pass; the local world on fb34677: every stage passes (16),
 the client log clean (update-10/local-world-results/stagecheck-fb34677.txt). The fork's `outside-update-10`
 needs moving to fb34677, with Jace's OK in the thread.
+
+**The Nex trip fixes** (12/05/2026, Jace testing fb34677: a two-kill Nex trip with Every fight ticked; the card said 1
+kill, the second kill's GIF had no drop, the teleport out posted): outstation main 2424107 (#114: a recording that ends
+killed is a kill though the game sent no death for Nex; `EncounterScene.trim` lets the lead-in before the newest anchor go
+when the buffer is full, so the drop still gets a frame; the relay never posts a trip's walk out as an every-fight post)
+cut as outside-plugin **35f6c3f** (35f6c3ff7ec30d010d5b7677ba70f6c89b65cd68, outside-plugin#41), on fb34677. `hub_cut.py
+--check` matches; `gradle test`, `hub_check.py` and `start_check.py` pass; the local world on 35f6c3f:
+update-10/local-world-results/stagecheck-35f6c3f.txt. The fork's `outside-update-10` needs moving to 35f6c3f, with
+Jace's OK in the thread.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
