@@ -1130,7 +1130,7 @@ Jace's in-game test list are in the project's files, update-10/hub-pull-request.
 to send. The compare: eb6b59c...bd92449.
 
 Jace (12/04/2026, on a lone bug fix: "i dont want the plugin hub reviewers to feel like they waste their time approving
-bugs"): update 10 carries a real update. Alts under one page (planned as update 10 below) move to update 11.
+bugs"): update 10 carries a real update. Alts under one page (below) move to update 11.
 
 - **The Recent list counts trips** (outstation#84): Recent is the newest 30 cards, a trip's kills one card.
 - **Kill times with each upload** (`EncounterTimes`, the kills half of ghillie's replay/times.js): the game's own time
@@ -1212,7 +1212,7 @@ encounters box). Jace, 12/04/2026: "can we have both eventually but start with p
 
 A new send (the webhook to the relay) is reviewed by the Hub: its own switch, and the README's "What it sends" says so.
 
-## Update 10 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026): alts under one page
+## Update 11 (planned 11/22/2026 as update 8; moved to 9 on 11/23/2026, to 10 on 12/03/2026, to 11 on 12/04/2026): alts under one page
 
 **The order since 11/23/2026** (Jace: "let's swap update 8 for update 9. i want trips to come after update 7 ships"): update 8 is **trips** (planned in "Update 7 (planned, 11/22/2026)" below, under **Trips**), update 9 was these alts (update 10 since 12/03/2026, when update 9 became the Encounters tab organized and `!outside`).
 
