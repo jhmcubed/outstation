@@ -741,8 +741,18 @@ public class OutsidePanel extends PluginPanel
 		discordKept.setToolTipText("a fight you keep for good on your page");
 		discordAll.setToolTipText("every fight that goes up, shown to anyone");
 		discordGlimpses.setToolTipText("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone");
-		JPanel discordRow = new JPanel(new GridLayout(1, 3, 4, 0));
-		discordRow.add(button("Save", () -> saveDiscord(true)));
+		// (Save a row of its own, then Send a test and Remove side by side: three in a row were cut to "Send..." and
+		// "Remo..." in the tab's width; 12/05/2026, the local world's test of update 10)
+		JPanel saveRow = new JPanel(new GridLayout(1, 1));
+		saveRow.add(button("Save", () -> saveDiscord(true)));
+		saveRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
+		discordBox.add(saveRow);
+		discordBox.add(Box.createVerticalStrut(4));
+		JPanel discordRow = new JPanel(new GridLayout(1, 2, 4, 0));
+		for (JButton b : new JButton[]{discordTest, discordForget})
+		{
+			b.setMargin(new java.awt.Insets(2, 2, 2, 2));
+		}
 		discordTest.setEnabled(false);
 		discordTest.addActionListener(e ->
 		{
@@ -1855,12 +1865,14 @@ public class OutsidePanel extends PluginPanel
 		factRow.setOpaque(false);
 		factRow.add(facts);
 		// hub:cut glimpses
+		JLabel glimpseMark = null;
 		if (r.glimpse != null)
 		{
-			// (a glimpse, marked apart from the encounters it's listed among: what it caught)
-			JLabel how = small(" · glimpse: " + glimpseWord(r.glimpse));
-			how.setForeground(GLIMPSE);
-			factRow.add(how);
+			// (a glimpse, marked apart from the encounters it's listed among: what it caught; on a line of its own, as
+			// beside the date "glimpse: a combat task" didn't fit the tab's width and wasn't shown; 12/05/2026, the local
+			// world's test of update 10)
+			glimpseMark = small("glimpse: " + glimpseWord(r.glimpse));
+			glimpseMark.setForeground(GLIMPSE);
 			box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, GLIMPSE),
 				BorderFactory.createEmptyBorder(4, 4, 6, 6)));
 		}
@@ -1874,6 +1886,12 @@ public class OutsidePanel extends PluginPanel
 		}
 		factRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, factRow.getPreferredSize().height));
 		box.add(factRow);
+		// hub:cut glimpses
+		if (glimpseMark != null)
+		{
+			box.add(clear(left(glimpseMark)));
+		}
+		// hub:end glimpses
 		// (12/03/2026: why the page keeps it by itself, as its tile there says)
 		if (r.best)
 		{
