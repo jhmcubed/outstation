@@ -22,6 +22,14 @@
   "r2_buckets": [
     { "binding": "CLIPS", "bucket_name": "outside-clips" }
   ],
+  // the hiscores and kill history in SQL (12/05/2026; src/sql.ts): a D1 database (SQLite), free on the Workers Free plan
+  // (5 million rows read, 100,000 written and 5 GB a day/in all). Its schema is ./migrations, applied by the Worker
+  // itself on first use and recorded in d1_migrations, as `npx wrangler d1 migrations apply outside --remote` would.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "outside", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "migrations" }
+  ],
+  // (the migrations' .sql files imported as text: src/migrations.ts)
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Channel", "Directory"] },
     { "tag": "v2", "new_sqlite_classes": ["Aether"] },

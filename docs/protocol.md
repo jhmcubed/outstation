@@ -1511,6 +1511,33 @@ The keeper's trips (12/03/2026): `PUT <relay>/admin/trips/<channel>` `{"trips": 
 puts fights sent before update 8 (which have no trip) into trips: each group, 2 to 999 of the page's fights of one foe and
 in no trip yet, gets a new trip numbered by when each was fought, with no `end` (how it ended isn't known). It answers
 `{"trips": [{id, fights}]}`; a fight named twice or of another foe 400, one not on the page 404, one in a trip already 409.
+## The hiscores and kill history (12/05/2026)
+
+Read from D1 (SQLite; `relay/src/sql.ts`, schema `relay/migrations/`), never from a Durable Object. Only encounters shown
+to anyone on open pages (no watch code, not friends-only); never a glimpse, one kept to themselves or unlisted. Each
+answer is cacheable for 60 s; off with the fights (404); no database, or D1 failing (its Free plan's day used), a 503.
+
+    GET <relay>/hiscores
+    {"bosses": [{"boss", "key", "fights", "kills", "players", "last"}, ...]}   every boss with an encounter, busiest first;
+                                                                              kills: the fights not died in; last: unix ms
+
+    GET <relay>/hiscores/<boss>[?team=<as the game said it>&limit=<1-100>]    (25 a team to begin with)
+    {"boss", "rows": [{"rank", "channel", "name", "team", "seconds", "time", "fight", "at", "kills"}, ...]}
+      each open page's fastest kill time the game gave for that boss (by bossKey; feedBoss's naming), fastest first,
+      ranked within each team size ("solo", "3 players"; "" for a boss with none), ties sharing a rank. "fight" is the
+      encounter it was in (GET /fights/<channel>/<fight>...), "kills" how many timed kills the page has of it. Times
+      Outside measured itself (no game line) are never on it.
+
+    GET <relay>/kills/<channel>[?limit=<1-100>&before=<unix ms>]              (50 to begin with)
+    {"channel", "name", "kills": [{"id", "boss", "foe", "at", "ticks", "died", "kc", "time", "seconds", "pb", "slots",
+                                   "trimmed"}, ...], "next"}
+      a page's encounters, newest first by when they began: its best game time (null: none), whether that was a
+      personal best, the collection log slots it added. A trimmed one (gone from the page for room) stays, "trimmed":
+      true, and its link no longer opens. "next": pass as before= for the page after (null: the last). 404: no open page.
+
+    POST <relay>/admin/sql/seed            (the keeper's token) every open page's shown encounters put in again:
+    {"pages", "fights"}                    after the first deploy, or to mend it after D1 failed for a while
+
 ## Shooting stars (11/08/2026)
 
 The crashed shooting stars the Outside plugins have found, for outside.wiki's globe, with the outstation that found each

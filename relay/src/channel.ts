@@ -75,6 +75,7 @@ export interface Env {
   REPORTS_AN_HOUR?: string; // (tests) anomaly reports from one address in an hour (index.ts's REPORTS_AN_HOUR)
   POLL_MIN_SECONDS?: string; // (tests: a poll that ends quickly)
   POLL_KEPT_SECONDS?: string;
+  DB?: D1Database; // the hiscores and kill history in SQL (sql.ts, 12/05/2026): Cloudflare D1; unbound, none kept and its reads 503
   CLIPS?: R2Bucket; // the clips on players' Outside pages (clips.ts); unbound, the relay takes none
   CLIPS_MOST?: string; // a channel's clips at most (20)
   CLIPS_DAYS?: string; // and for how long (30 days)
