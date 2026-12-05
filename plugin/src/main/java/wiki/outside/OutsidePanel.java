@@ -188,7 +188,7 @@ public class OutsidePanel extends PluginPanel
 		void copyEncountersFolder();
 
 		// hub:cut discord
-		/** "Post my fights to Discord" opened (update 10, 12/04/2026): the page's own Discord setting read (GET
+		/** "Post to Discord" opened (update 10, 12/04/2026): the page's own Discord setting read (GET
 		 *  /fights/<channel>?discord=1), the same one Edit my page shows. Only on that press. */
 		void discordOpened();
 
@@ -316,7 +316,7 @@ public class OutsidePanel extends PluginPanel
 	private final java.util.Set<String> putting = new java.util.HashSet<>();
 	// hub:cut discord
 	// (update 10, 12/04/2026: the page's Discord posts, set here as on Edit my page, one setting on the relay)
-	private final JButton discordOpen = new JButton("Post my fights to Discord");
+	private final JButton discordOpen = new JButton("Post to Discord");
 	private final JPanel discordBox = new JPanel();
 	private final javax.swing.JPasswordField discordHook = new javax.swing.JPasswordField();
 	private final javax.swing.JCheckBox discordBest = new javax.swing.JCheckBox("Personal bests");
