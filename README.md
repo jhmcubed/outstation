@@ -15,7 +15,7 @@ A trail camera on your PC, rolling your RuneLite to your outstation, your page o
 <p>
   <img src="docs/pictures/first.png" width="32%" alt="the first screen: paste a station key, request one, or report an anomaly">
   <img src="docs/pictures/ready.png" width="32%" alt="attached and dark, the station check ticking RuneLite, the relay and Dink">
-  <img src="docs/pictures/live.png" width="32%" alt="transmitting to two observers, one of them chatting, and the monitor showing what went out">
+  <img src="docs/pictures/live.png" width="32%" alt="rolling to two observers, one of them chatting, and the monitor showing what went out">
 </p>
 <p>
   <img src="docs/pictures/viewer.png" width="60%" alt="the viewer on the player's Outside page: the picture, the kill count, a field report and the chat">
