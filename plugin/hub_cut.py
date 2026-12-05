@@ -60,7 +60,7 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
           chamber), the Hueycoatl and the Nightmare (the player's own hitsplats on their NPCs over everyone's), Nex's MVP
           line and the Nightmare's team, kept with the kill counts as counts.shares, so the page counts their drops by
           the player's share of each kill's chance (BossShare)
-  discord (12/04/2026, update 10) "Post my fights to Discord" in the Encounters tab: the page's Discord webhook and its
+  discord (12/04/2026, update 10) "Post to Discord" in the Encounters tab: the page's Discord webhook and its
           four ticks (personal bests, collection log slots, kept for good, every fight) read and saved on the relay
           (?discord=1, the same setting as Edit my page), on the player's press only; the webhook never kept in RuneLite
   glimpses (12/04/2026, update 10) moments outside a fight (a pet, a level from a setting's level up, a collection log
