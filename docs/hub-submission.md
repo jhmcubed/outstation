@@ -1148,7 +1148,7 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 35f6c3f, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 7b757e3, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1293,7 +1293,15 @@ killed is a kill though the game sent no death for Nex; `EncounterScene.trim` le
 when the buffer is full, so the drop still gets a frame; the relay never posts a trip's walk out as an every-fight post)
 cut as outside-plugin **35f6c3f** (35f6c3ff7ec30d010d5b7677ba70f6c89b65cd68, outside-plugin#41), on fb34677. `hub_cut.py
 --check` matches; `gradle test`, `hub_check.py` and `start_check.py` pass; the local world on 35f6c3f:
-update-10/local-world-results/stagecheck-35f6c3f.txt. The fork's `outside-update-10` needs moving to 35f6c3f, with
+update-10/local-world-results/stagecheck-35f6c3f.txt.
+
+**The way out** (12/05/2026, Jace retesting 35f6c3f: the fixes held, but the trip's walk out still showed as its own
+encounter card and page, reading like a third fight): outstation main 9eaa38c (#116: an opened trip's cards are named
+kill 1, kill 2, the way out, and the way out has no keep, shown, feature or take down of its own; on outside.wiki,
+ghillie #165 / outside-wiki #248, its page plays the whole trip from it and its tile mark reads `out`) cut as
+outside-plugin **7b757e3** (7b757e3351359714b7ae39d011fe1abcabfb14df, outside-plugin#42), on 35f6c3f. `hub_cut.py
+--check` matches; `gradle test`, `hub_check.py` and `start_check.py` pass; the local world on 7b757e3:
+update-10/local-world-results/stagecheck-7b757e3.txt. The fork's `outside-update-10` needs moving to 7b757e3, with
 Jace's OK in the thread.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
