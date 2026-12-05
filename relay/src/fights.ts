@@ -939,3 +939,99 @@ export class FightFeed {
     return { fights, bosses: top, day: inDay, week: shown.length, days: FEED_DAYS, since: Math.max(week, this.cut), at: now };
   }
 }
+
+// ---- every boss's encounters still up (12/05/2026; Jace: "expand the encounters directory so people can choose from
+// any boss and see all of the available recorded encounters on the website/relay for said boss") ----
+//
+// The feed above keeps a week (and FEED_KEPT at most), so a boss pressed under "busiest" listed only that week's. This
+// keeps every fight still on its page and shown to anyone, however old (a page's own keeping decides: FIGHTS_MOST,
+// FIGHTS_DAYS, the kept ones), told by the same tellings as the feed (Channel.tellFeed), in the Directory's storage:
+//   "up:<channel>"  that page's (FeedFight[], newest first; FIGHTS_MOST + FIGHTS_KEPT at most, so a small row)
+//   "upSum"         {seeded, ch: {<channel>: {<boss key>: [boss as shown, how many, newest up]}}}: what each page has
+//                   of each boss, so the every-boss list is one row's read and a boss's list reads only its pages' rows
+// A trimmed or taken-down fight goes (it's no longer anywhere to open). Read with the open list as the feed is, so a
+// page with a watch code or taken back drops out at once:
+//   GET /array/fights's "every": [{"boss", "key", "n", "last"}] every boss with one up, by name (no extra request)
+//   GET /array/fights?boss=<key>: that boss's every one still up, newest first (UP_BOSS_MOST at most)
+// The first read with no "upSum" stored gathers every open page's shown fights once (UP_SEED_MOST pages at most).
+
+export const UP_BOSS_MOST = 1000, UP_SEED_MOST = 400;
+
+export type UpSum = { seeded: boolean; ch: Record<string, Record<string, [string, number, number]>> };
+
+export function upSumFrom(saved: unknown): UpSum {
+  const s = (saved && typeof saved === "object" ? saved : {}) as { seeded?: unknown; ch?: unknown };
+  const ch = s.ch && typeof s.ch === "object" ? (s.ch as UpSum["ch"]) : {};
+  return { seeded: s.seeded === true, ch };
+}
+
+/** The key a feed entry counts under (the busiest list's). */
+export function feedKey(e: { label?: string; foe?: string }): string {
+  const b = feedBoss(e);
+  return bossKey(b) || b.toLowerCase();
+}
+
+/** A page's row with a fight as it now stands (in if shown to anyone and not a glimpse, else out): the new row, or null
+ *  if it's unchanged. */
+export function upPut(row: FeedFight[], channel: string, f: Fight): FeedFight[] | null {
+  const i = row.findIndex((e) => e.id === f.id);
+  if (!f.public || f.glimpse) {
+    if (i < 0) return null;
+    return row.filter((_, j) => j !== i);
+  }
+  const e = feedOf(channel, f), out = row.slice();
+  if (i >= 0) {
+    if (JSON.stringify(row[i]) === JSON.stringify(e)) return null;
+    out[i] = e;
+  } else out.push(e);
+  return out.sort((a, b) => b.up - a.up);
+}
+
+/** A page's row without the fights gone (trimmed or taken down): the new row, or null if it's unchanged. */
+export function upGone(row: FeedFight[], ids: Iterable<string>): FeedFight[] | null {
+  const set = new Set(ids), out = row.filter((e) => !e.id || !set.has(e.id));
+  return out.length === row.length ? null : out;
+}
+
+/** What a page's row has of each boss: {key: [boss as its newest names it, how many, newest up]}. */
+export function upSummary(row: FeedFight[]): Record<string, [string, number, number]> {
+  const out: Record<string, [string, number, number]> = {};
+  for (const e of row) {
+    if (!e.id) continue;
+    const k = feedKey(e), had = out[k];
+    if (!had) out[k] = [feedBoss(e), 1, e.up];
+    else { had[1]++; if (e.up > had[2]) { had[2] = e.up; had[0] = feedBoss(e); } }
+  }
+  return out;
+}
+
+export interface EveryBoss { boss: string; key: string; n: number; last: number }
+
+/** Every boss with an encounter up on an open page, by name (a leading "the" aside, as the key goes). */
+export function everyBoss(sum: UpSum, open: Map<string, string | null>): EveryBoss[] {
+  const all = new Map<string, EveryBoss>();
+  for (const [ch, bosses] of Object.entries(sum.ch)) {
+    if (!open.has(ch)) continue;
+    for (const [key, [boss, n, last]] of Object.entries(bosses)) {
+      const b = all.get(key);
+      if (!b) all.set(key, { boss, key, n, last });
+      else { b.n += n; if (last > b.last) { b.last = last; b.boss = boss; } }
+    }
+  }
+  return [...all.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** The open pages whose rows have a boss's (to read only those). */
+export function upPagesWith(sum: UpSum, open: Map<string, string | null>, key: string): string[] {
+  return Object.keys(sum.ch).filter((ch) => open.has(ch) && sum.ch[ch][key]);
+}
+
+/** A boss's every encounter up, from its pages' rows, newest first, with each page's name. */
+export function upBoss(rows: Map<string, FeedFight[]>, open: Map<string, string | null>, key: string, most = UP_BOSS_MOST): (FeedFight & { name: string })[] {
+  const out: (FeedFight & { name: string })[] = [];
+  for (const [ch, row] of rows) {
+    if (!open.has(ch)) continue;
+    for (const e of row) if (e.id && feedKey(e) === key) out.push({ ...e, name: open.get(ch) || ch });
+  }
+  return out.sort((a, b) => b.up - a.up).slice(0, most);
+}

@@ -1467,7 +1467,12 @@ is the keeping). `tests/protocol_test.py`'s `Kept`, against either.
                  "trip"?: {"id", "no", "end"?}}, ...]   newest first by "up" (when it went up)
      "bosses": [{"boss", "key", "day", "week"}, ...]   the 12 busiest over the week (by label, else foe; bossKey)
      "day", "week"                                      every boss's, in all
-     "days": 7, "since": <unix ms the counts are whole from>, "at": <now>}
+     "days": 7, "since": <unix ms the counts are whole from>, "at": <now>,
+     "every": [{"boss", "key", "n", "last"}, ...]}     (12/05/2026; not with ?boss=) every boss with an encounter still up on
+                                                        an open page, however old, by key: "n" how many, "last" the newest's "up"
+
+With ?boss= (12/05/2026) "fights" is that boss's every encounter still up on an open page, newest first (1,000 at most),
+not only the week's; "limit" doesn't apply. A trimmed or taken-down one is gone from both.
 
 Only fights shown to anyone (public), on the open list's pages (GET /channels: handed out, no watch code, not an invite waiting). "name" is the name as the game shows it, else the channel. "time"/"pb": the last kill time its page read, and whether the game called it a personal best. A fight's moment: GET /fights/<channel>/<id>/moment.bin; its page: outside.wiki/<channel>/fight/<id> (?trip=1 for the whole trip). 404 while the relay's FIGHTS switch is off; cache-control: public, max-age=60. The relay keeps it as each channel's fights change; nothing is gathered at a read, except the first read ever.
 

@@ -2316,14 +2316,56 @@ class ArrayFights(Base):
         self.assertEqual(self.send("DELETE", "/test/fight-feed")[0], 204)
         got = self.feed()
         self.assertEqual((len(self.mine(got)), self.boss(got)["week"]), (1, 1))
+        self.assertEqual(self.every(got)["n"], 1)                  # (every boss's gathered the same way)
+
+    def every(self, got=None):
+        return next((b for b in (got or self.feed()).get("every", []) if b["key"] == self.ch), None)
+
+    def one_boss(self):
+        st, _, out = self.send("GET", "/array/fights?boss=%s" % self.ch)
+        self.assertEqual(st, 200)
+        return [f["id"] for f in json.loads(out)["fights"]]
+
+    async def test_every_boss_and_each_one_s_every_encounter_up(self):
+        # (12/05/2026: every boss with one on an open page, by name, and a boss's every one still up, not the week's alone)
+        a = self.up(meta={"foe": "Nex", "label": self.ch, "public": True})[1]["fight"]["id"]
+        await asyncio.sleep(0.02)
+        b = self.up(meta={"foe": "Nex", "label": self.ch, "public": True})[1]["fight"]["id"]
+        self.up(meta={"foe": "Nex", "label": self.ch})          # (kept to themselves: never)
+        got = await self.until(lambda g: (self.every(g) or {}).get("n") == 2)
+        e = self.every(got)
+        self.assertEqual((e["boss"], e["n"], isinstance(e["last"], int)), (self.ch, 2, True))
+        keys = [x["key"] for x in got["every"]]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(self.one_boss(), [b, a])
+        self.assertEqual(self.send("DELETE", "/fights/%s/%s?key=%s" % (self.ch, a, urllib.parse.quote(self.key)))[0], 204)
+        got = await self.until(lambda g: (self.every(g) or {}).get("n") == 1)
+        self.assertEqual((self.every(got)["n"], self.one_boss()), (1, [b]))
+        # (a friends-only page: out of both until its code comes off)
+        code = lambda body: raw("PUT", "/code/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)), json.dumps(body).encode(), {"Content-Type": "application/json"})[0]
+        self.assertEqual(code({"code": "friends1"}), 200)
+        got = await self.until(lambda g: self.every(g) is None)
+        self.assertEqual((self.every(got), self.one_boss()), (None, []))
+        self.assertEqual(code({"code": ""}), 200)
+        got = await self.until(lambda g: self.every(g) is not None)
+        self.assertEqual(self.one_boss(), [b])
+
+    async def test_trimmed_leaves_every_boss_s_list(self):
+        ids = []
+        for i in range(FIGHTS_MOST + 2):
+            ids.append(self.up(meta={"foe": "Zulrah", "label": self.ch, "public": True})[1]["fight"]["id"])
+            await asyncio.sleep(0.02)
+        got = await self.until(lambda g: (self.every(g) or {}).get("n") == FIGHTS_MOST)
+        self.assertEqual(self.every(got)["n"], FIGHTS_MOST)
+        self.assertEqual(sorted(self.one_boss()), sorted(ids[2:]))
 
     async def test_a_page_taken_down_goes(self):
         self.up(meta={"foe": "Vorkath", "label": self.ch, "public": True})
         await self.until(lambda g: len(self.mine(g)) == 1)
         st, _, _ = raw("DELETE", "/channels/%s?key=%s" % (self.ch, urllib.parse.quote(self.key)))
         self.assertEqual(st, 204)
-        got = await self.until(lambda g: not self.mine(g))
-        self.assertEqual((self.mine(got), self.boss(got)), ([], None))
+        got = await self.until(lambda g: not self.mine(g) and self.every(g) is None)
+        self.assertEqual((self.mine(got), self.boss(got), self.every(got)), ([], None, None))
 
 
 class Clips(Base):
