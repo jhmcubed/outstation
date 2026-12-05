@@ -116,7 +116,7 @@ export function fightLength(f: Fight): string {
 /** The message: one line in Discord's markdown, and the fight's link on its own (Discord unfurls it as the fight). */
 /** The posts' own picture: the game's ✼ (RuneScape Large's, as outside.wiki's mark draws it) in lime on black, crisp
  *  at Discord's sizes (12/05/2026, Jace: "use the osrs star for the discord webhook icon/profile picture"). */
-export const AVATAR = "https://outside.wiki/discord-avatar.png?v=2"; // (?v= when the picture changes: Discord keeps a picture by its address)
+export const AVATAR = "https://outside.wiki/discord-avatar.png?v=3"; // (?v= when the picture changes: Discord keeps a picture by its address)
 
 export function discordMessage(name: string, channel: string, f: Fight, reason: "fight" | "best" | "slots" | "kept" | "glimpse" | "test"): Record<string, unknown> {
   const clean = (s: string) => s.replace(/[\\*_~`|>#@<[\]()]/g, "").slice(0, 60);
@@ -127,13 +127,16 @@ export function discordMessage(name: string, channel: string, f: Fight, reason: 
   else if (reason === "best") line = `✼ **${who}** · ${foe} · new personal best, ${fightLength(f)}${f.times?.find((x) => x.best)?.by === "outside" ? " (timed by Outside)" : ""}`;
   else if (reason === "slots") line = `✼ **${who}** · ${foe} · new collection log slot${f.slots!.length > 1 ? "s" : ""}: ${f.slots!.map(clean).join(", ")}`;
   else if (reason === "glimpse") line = `✼ **${who}** · ${glimpseWords(f, foe)}`;
-  else if (reason === "kept") line = `✼ **${who}** kept ${foe} (${fightLength(f)}) for good`;
-  else line = `✼ **${who}** · ${foe} · ${f.died ? "fell after " : ""}${fightLength(f)}`;
+  else if (reason === "kept") line = `✼ **${who}** · ${foe} · kept for good · ${fightLength(f)}`;
+  else line = `✼ **${who}** · ${foe} · ${f.died ? "fell after " + fightLength(f) : (kcWords(f) ? kcWords(f) + " · " : "") + fightLength(f)}`;
   // (with the moment's picture, update 10: the post carries it as its own embed, so a turning GIF plays in Discord, and
   // the link in <> so Discord doesn't unfurl it a second time)
   if (reason !== "test" && f.card) {
     const picture = "https://relay.ghillie.workers.dev/fights/" + encodeURIComponent(channel) + "/" + f.id + "/card." + (f.card.type || "png");
-    const title = f.glimpse ? `${glimpseWords(f, foe)} · ${who}'s glimpse` : `${foe} · ${who}'s fight`;
+    // (12/05/2026, ghillie: each post says what kind it is, in its line, its title and its picture's caption alike)
+    const kind = reason === "best" ? "new personal best" : reason === "slots" ? "new collection log slot" + (f.slots!.length > 1 ? "s" : "")
+      : reason === "kept" ? "kept for good" : f.died ? "fell" : kcWords(f);
+    const title = f.glimpse ? `${glimpseWords(f, foe)} · ${who}'s glimpse` : `${foe}${kind ? " · " + kind : ""} · ${who}'s fight`;
     return {
       content: line + "\n<" + link + ">",
       username: "Outside", avatar_url: AVATAR,
@@ -146,6 +149,12 @@ export function discordMessage(name: string, channel: string, f: Fight, reason: 
     username: "Outside", avatar_url: AVATAR,
     allowed_mentions: { parse: [] },
   };
+}
+
+/** A kill's count as the game gave it in the fight ("kc 1,198"), or "" when it gave none (12/05/2026, ghillie: an every
+ *  kill post names its kill count, where the picture said "recovered footage" again). */
+export function kcWords(f: Fight): string {
+  return f.kc && f.kc > 0 ? "kc " + f.kc.toLocaleString("en-US") : "";
 }
 
 /** A glimpse in words, for its post: "a pet: Heron", "Fishing level 99", "a new collection log slot: Heron". */
@@ -181,7 +190,7 @@ export function cardWords(name: string, channel: string, f: Fight, reason: CardW
   if (reason === "best") return { what: "new personal best", line: line(who, foe, fightLength(f)) };
   if (reason === "slots") return { what: "new collection log slot" + (f.slots!.length > 1 ? "s" : ""), line: line(who, foe, f.slots!.map(clean).join(", ")) };
   if (reason === "kept") return { what: "kept for good", line: line(who, foe, fightLength(f)) };
-  return { what: f.died ? "the subject fell" : "recovered footage", line: line(who, foe, fightLength(f)) };
+  return { what: f.died ? "the subject fell" : kcWords(f) || "recovered footage", line: line(who, foe, fightLength(f)) };
 }
 
 /** The ids already posted, the newest last, at most POSTED_MOST. */
