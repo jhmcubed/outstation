@@ -8,6 +8,10 @@ import net.runelite.client.config.ConfigSection;
 @ConfigGroup(OutsideConfig.GROUP)
 public interface OutsideConfig extends Config
 {
+	/** a long hover wrapped at a readable width (RuneLite puts each description in its own <html>; 12/05/2026, ghillie:
+	 *  "there are quite a few that are very long like that across the screen") */
+	String WRAP = "<div style='width:260px'>";
+
 	String GROUP = "outside";
 
 	// (11/17/2026, Jace: "organize our plugin settings menu so it's less confusing. use runeprofile as your example":
@@ -45,7 +49,7 @@ public interface OutsideConfig extends Config
 	// (12/05/2026, Jace in his test of update 10: "i don't like how this is organized with the new glimpses entries":
 	// glimpses under their own heading, after Encounters, each switch without "Glimpse:"; the keys kept, so settings
 	// carry over)
-	@ConfigSection(name = "Glimpses", description = "Moments outside a fight (a pet, a level, a log slot, a combat task), recorded and"
+	@ConfigSection(name = "Glimpses", description = WRAP + "Moments outside a fight (a pet, a level, a log slot, a combat task), recorded and"
 		+ " put on your page as an encounter is.", position = 7)
 	String glimpsesSection = "glimpses";
 	// hub:end glimpses
@@ -57,11 +61,11 @@ public interface OutsideConfig extends Config
 		keyName = "stationKey",
 		name = "Station key",
 		// hub:cut live
-		description = "Your station key (it starts outstation1:). \"Make my Outside page\" in the Outside side tab makes one, or it"
+		description = WRAP + "Your station key (it starts outstation1:). \"Make my Outside page\" in the Outside side tab makes one, or it"
 			+ " comes from the trail camera or a friend's invite. With it, what you wear and carry and your stats show on your"
 			+ " Outside page. To copy it, use Copy my station key in the side tab: this box won't let it be copied.",
 		// hub:end live
-		// hub:only description = "Your station key (it starts outstation1:). \"Make my Outside page\" in the Outside side tab"
+		// hub:only description = WRAP + "Your station key (it starts outstation1:). \"Make my Outside page\" in the Outside side tab"
 		// hub:only 	+ " makes one and keeps it with your account, so this stays blank. Paste one here only if you were given one."
 		// hub:only 	+ " To copy it, use Copy my station key in the side tab: this box won't let it be copied.",
 		// (secret: RuneLite draws it as a password box, which Java won't copy out of; 12/04/2026, Jace, his key lost to that:
@@ -79,12 +83,12 @@ public interface OutsideConfig extends Config
 		keyName = "send",
 		name = "Send to my Outside page",
 		// hub:cut live
-		description = "Sends what's switched on below to the Outside relay (on Cloudflare, unless your key names another), and"
+		description = WRAP + "Sends what's switched on below to the Outside relay (on Cloudflare, unless your key names another), and"
 			+ " your Outside page shows it to anyone. While you play, you also show on Outside.wiki's globe and in its field"
 			+ " reports, unless your page is friends only (set in the Outside side tab). Off: nothing more is sent, and your"
 			+ " gear, stats and progress come off your page.",
 		// hub:end live
-		// hub:only description = "Sends what's switched on below to the Outside relay (on Cloudflare) when you press Update my page in"
+		// hub:only description = WRAP + "Sends what's switched on below to the Outside relay (on Cloudflare) when you press Update my page in"
 		// hub:only 	+ " the Outside side tab, a minute after you log in, and hourly while you play; what you're doing goes as it changes."
 		// hub:only 	+ " Your Outside page shows it to anyone, and while you play you show on outside.wiki's globe, unless your page is"
 		// hub:only 	+ " friends only (set in the side tab). Off: nothing more is sent, and your gear, stats and progress come off your page.",
@@ -107,7 +111,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "items",
 		name = "Gear and inventory",
-		description = "Your equipment and inventory, and your looting bag (once you've looked in it), seed box, chugging"
+		description = WRAP + "Your equipment and inventory, and your looting bag (once you've looked in it), seed box, chugging"
 			+ " barrel, rune pouch, bolt pouch and quiver.",
 		position = 0,
 		section = shownSection
@@ -132,7 +136,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "progress",
 		name = "Quests, diaries and progress",
-		description = "Your quests and quest points, each Achievement Diary's tiers and tasks, your combat achievements'"
+		description = WRAP + "Your quests and quest points, each Achievement Diary's tiers and tasks, your combat achievements'"
 			+ " points and tasks, your collection log's count (with the slots the game's chat named since the last update), and"
 			+ " your kill and clue counts as the game's chat last gave them.",
 		position = 2,
@@ -146,7 +150,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "slayer",
 		name = "Slayer task",
-		description = "Your slayer task (the monster, how many are left of how many, and where, if your master named it),"
+		description = WRAP + "Your slayer task (the monster, how many are left of how many, and where, if your master named it),"
 			+ " your slayer points and your task streak.",
 		position = 3,
 		section = shownSection
@@ -161,7 +165,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "music",
 		name = "Music tracks",
-		description = "How many music tracks you've unlocked, out of the ones the music cape needs (every track but the"
+		description = WRAP + "How many music tracks you've unlocked, out of the ones the music cape needs (every track but the"
 			+ " holiday ones), as the game's music tab counts them.",
 		position = 3,
 		section = shownSection
@@ -177,7 +181,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "contribution",
 		name = "Group boss contribution",
-		description = "Your share of each kill's damage at Nex, the Hueycoatl and the Nightmare (with Nex's MVP and the"
+		description = WRAP + "Your share of each kill's damage at Nex, the Hueycoatl and the Nightmare (with Nex's MVP and the"
 			+ " Nightmare's team size), so your page counts how dry you are for their drops by your share of each kill's chance, as"
 			+ " the game splits it, not as if you'd killed them alone.",
 		position = 3,
@@ -192,7 +196,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "presence",
 		name = "What I'm doing",
-		description = "The skill you're training and the area you're in by name (a city, dungeon, boss, raid, minigame or"
+		description = WRAP + "The skill you're training and the area you're in by name (a city, dungeon, boss, raid, minigame or"
 			+ " region), as RuneLite's own Discord plugin shows them. Sent as it changes (once a minute at most) and with each"
 			+ " update. Your page shows it, and Outside.wiki's globe lights you in that area. Never your tile or your world, and"
 			+ " nothing from the Wilderness or a PvP world.",
@@ -208,7 +212,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "chat",
 		name = "The page's chat in my game",
-		description = "Shows what visitors say in your Outside page's chat in your game's chat box. Answer them with ::o"
+		description = WRAP + "Shows what visitors say in your Outside page's chat in your game's chat box. Answer them with ::o"
 			+ " <words> or /o <words>; ::ochat off stops their lines. While this is on, your page offers a chat, even when you're"
 			+ " not transmitting.",
 		warning = "Lines anyone types in your Outside page's chat will show in your game's chat box, under their own chosen"
@@ -226,7 +230,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "wilderness",
 		name = "In the Wilderness too",
-		description = "Off to begin with: in the Wilderness, a PvP area or on a PvP or Deadman world, nothing more is sent"
+		description = WRAP + "Off to begin with: in the Wilderness, a PvP area or on a PvP or Deadman world, nothing more is sent"
 			+ " till you leave, so nobody watching your page can see what you risk. Ferox Enclave and the PvP minigames (Last Man"
 			+ " Standing, Castle Wars, Clan Wars, Soul Wars, the Fight Pits, Emir's Arena) are safe, so sending carries on there."
 			+ " On, your page keeps showing what you carry there, your looting bag too; and with \"What I'm doing, on the globe\" on,"
@@ -262,7 +266,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "follow",
 		name = "Follow me on the globe",
-		description = "Off to begin with. On, your light on Outside.wiki's globe moves to the rough area you were in two"
+		description = WRAP + "Off to begin with. On, your light on Outside.wiki's globe moves to the rough area you were in two"
 			+ " minutes ago (a square of the map about 128 tiles a side), at most once a minute, while you're logged in with this"
 			+ " plugin (or your trail camera's rolling). In an instance (a raid, a boss room), it shows the area you entered from."
 			+ " Never in the Wilderness (whatever \"In the Wilderness too\" says), a PvP area, or on a PvP or Deadman world: there,"
@@ -284,7 +288,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "followWorld",
 		name = "And my world",
-		description = "Off to begin with. On, and only with \"Follow me on the globe\" on too, the world you were on two"
+		description = WRAP + "Off to begin with. On, and only with \"Follow me on the globe\" on too, the world you were on two"
 			+ " minutes ago goes with the area, so the globe can show which world your light's on. Never a PvP, Deadman or other"
 			+ " dangerous world.",
 		warning = "On, the world you were on two minutes ago goes with the rough area (a square of the map about 128"
@@ -303,7 +307,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "activity",
 		name = "What I'm doing, on the globe",
-		description = "Off to begin with. On, your light on Outside.wiki's globe shows what you were doing two minutes ago,"
+		description = WRAP + "Off to begin with. On, your light on Outside.wiki's globe shows what you were doing two minutes ago,"
 			+ " as one word: skilling (and which skill), a boss, a raid or a minigame (and which), fighting, or idle. At most once"
 			+ " a minute, while you're logged in with this plugin; it doesn't need following on. Never in a PvP area or on a PvP or"
 			+ " Deadman world (Ferox Enclave and the PvP minigames are safe), nor in the Wilderness unless \"In the Wilderness too\""
@@ -325,7 +329,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "stars",
 		name = "Shooting stars I find",
-		description = "Off to begin with. On, each crashed shooting star you see goes on Outside.wiki's list of stars, two"
+		description = WRAP + "Off to begin with. On, each crashed shooting star you see goes on Outside.wiki's list of stars, two"
 			+ " minutes late: its size, world, landing site and rough area (a square about 128 tiles a side). Your name goes with"
 			+ " it only with \"Name me as a star's finder\" on. Never a star in the Wilderness or seen from it, in a PvP area, or on"
 			+ " a PvP or Deadman world (Ferox Enclave and the PvP minigames are safe).",
@@ -346,7 +350,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "starsCredit",
 		name = "Name me as a star's finder",
-		description = "Off to begin with, and only works with \"Shooting stars I find\" on. On, Outside.wiki's list of stars"
+		description = WRAP + "Off to begin with, and only works with \"Shooting stars I find\" on. On, Outside.wiki's list of stars"
 			+ " shows your name beside each star you reported first. Off, your stars still go on the list, with no finder named.",
 		warning = "On, Outside.wiki's list of stars shows your name beside each shooting star you told of"
 			+ " first (its world, landing site and rough area, two minutes after you saw it), to anyone who opens it.",
@@ -363,7 +367,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "year",
 		name = "Record my year",
-		description = "On to begin with. Keeps your year on this PC: the rough area you're in (a square of the map about 128"
+		description = WRAP + "On to begin with. Keeps your year on this PC: the rough area you're in (a square of the map about 128"
 			+ " tiles a side, two minutes behind), what you're doing, and your levels, kills, pets, log slots, clues and big drops;"
 			+ " with \"Record my exact path\" on, the tiles you walk too. Nothing of it leaves this PC unless the switch below is on."
 			+ " Never in the Wilderness, a PvP area, or on a PvP or Deadman world. Kept in RuneLite's folder, under outside/record.",
@@ -380,7 +384,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "yearCopy",
 		name = "Keep an encrypted copy on the relay",
-		description = "Off to begin with. On, your year's record goes to your relay sealed with a key only this PC holds (and"
+		description = WRAP + "Off to begin with. On, your year's record goes to your relay sealed with a key only this PC holds (and"
 			+ " any computer you give it to), so \"Open my year\" in the Outside side tab can show it on Outside.wiki. Nobody without"
 			+ " the key can read it, the relay included.",
 		warning = "On, your year's record (where you've been, what you did, and with the exact path on, the tiles you"
@@ -399,7 +403,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "recordPath",
 		name = "Record my exact path for my year",
-		description = "Off to begin with. On, the exact tile you're on goes into your year's record on this PC (and its"
+		description = WRAP + "Off to begin with. On, the exact tile you're on goes into your year's record on this PC (and its"
 			+ " encrypted copy, if you keep one); on a boat, where it is at sea. If you also run the trail camera, the tile goes to"
 			+ " it through your relay, only while the app is open: the relay passes it on, never keeps it and never shows it to"
 			+ " anyone. Never in the Wilderness, a PvP area, or on a PvP or Deadman world (Ferox Enclave and the PvP minigames are"
@@ -419,7 +423,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "charges",
 		name = "Item charges",
-		description = "Each worn or carried item's charges, as the game's chat tells you them (when you check one, or as it's"
+		description = WRAP + "Each worn or carried item's charges, as the game's chat tells you them (when you check one, or as it's"
 			+ " used). Only the number goes, with the item.",
 		position = 4,
 		section = shownSection
@@ -433,7 +437,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "reports",
 		name = "Levels, kills, drops and log slots",
-		description = "Your levels, kill counts, collection log slots, pets, clue counts, quests, diary tiers, combat tasks,"
+		description = WRAP + "Your levels, kill counts, collection log slots, pets, clue counts, quests, diary tiers, combat tasks,"
 			+ " slayer tasks and drops worth at least the amount below, as the game tells you them. They go to your page's event"
 			+ " log and Outside.wiki's field reports, as Dink would send them (while your trail camera's rolling, Dink's go through"
 			+ " it instead).",
@@ -448,7 +452,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "reportLoot",
 		name = "Drops worth at least",
-		description = "The least a drop must be worth (in coins, at Grand Exchange prices) to go on your page.",
+		description = WRAP + "The least a drop must be worth (in coins, at Grand Exchange prices) to go on your page.",
 		position = 1,
 		section = reportsSection
 	)
@@ -462,7 +466,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "delve",
 		name = "Doom of Mokhaiotl delves",
-		description = "When you read the board beside the Doom of Mokhaiotl, how many delves you've finished at each level"
+		description = WRAP + "When you read the board beside the Doom of Mokhaiotl, how many delves you've finished at each level"
 			+ " (as the Delve Calculator plugin reads it), and from then on how many a death lost, go to your Outside page.",
 		position = 5,
 		section = shownSection
@@ -477,7 +481,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "bank",
 		name = "Bank",
-		description = "Off to begin with. On, your whole bank (every item, how many, and its tabs) goes to your Outside"
+		description = WRAP + "Off to begin with. On, your whole bank (every item, how many, and its tabs) goes to your Outside"
 			// hub:cut live
 			+ " page each time you use it, where anyone can see it.",
 			// hub:end live
@@ -501,7 +505,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "deathbank",
 		name = "Deathbank",
-		description = "Off to begin with. On, when a death makes a deathbank (the Item Retrieval Service's, as at"
+		description = WRAP + "Off to begin with. On, when a death makes a deathbank (the Item Retrieval Service's, as at"
 			+ " Hespori, Zulrah or Vorkath), what it took and which one it is go to your Outside page, where anyone"
 			// hub:cut live
 			+ " can see them, and again as its window shows it when you look in it. Emptied, it comes off your page.",
@@ -526,7 +530,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "model",
 		name = "Character model",
-		description = "On to begin with: your character's 3D model as you look now goes to your Outside page (as"
+		description = WRAP + "On to begin with: your character's 3D model as you look now goes to your Outside page (as"
 			+ " RuneProfile's does). Type ::outsidemodel to send it again after you change. Off takes it down.",
 		warning = "On, your character's model as you look now (its shape and colours, nothing else) goes to the"
 			+ " Outside relay, a server not controlled or verified by the RuneLite developers, and your Outside page"
@@ -544,7 +548,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "ground",
 		name = "Ground under my model",
-		description = "On to begin with: when you capture your character (::outsidemodel, ::outsidemotion or the side tab),"
+		description = WRAP + "On to begin with: when you capture your character (::outsidemodel, ::outsidemotion or the side tab),"
 			+ " the ground around you (about five tiles each way: its paint and shape, no objects or people) goes with it, and your"
 			+ " page draws you standing on it. Never with the live view's own captures.",
 		warning = "On, each time you capture your character, the ground round you then (about five tiles each way) goes"
@@ -566,7 +570,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "goal",
 		name = "Goal items",
-		description = "On to begin with: the items you're after (\"Add a goal item\" in the side tab, or ::outsidegoal) go to"
+		description = WRAP + "On to begin with: the items you're after (\"Add a goal item\" in the side tab, or ::outsidegoal) go to"
 			+ " your Outside page, each with your kill count and how dry you are for it, and the one you pick in the side tab as"
 			+ " its 3D model (or none). When your collection log or loot says you got one, the page says so. ::outsidegoal clear"
 			+ " takes them all off.",
@@ -587,7 +591,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "clog",
 		name = "Send my collection log",
-		description = "On to begin with: open your collection log and press Outside in its top row, and every slot you have"
+		description = WRAP + "On to begin with: open your collection log and press Outside in its top row, and every slot you have"
 			+ " (and how many of each) goes to your Outside page at once; each new slot the game's chat names goes within three"
 			+ " minutes. Your page uses it where RuneProfile has nothing or is older. Never from the Wilderness, a PvP area or a"
 			+ " PvP world (it goes once you've left). Off takes it off your page.",
@@ -613,7 +617,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "pbs",
 		name = "Send my personal bests",
-		description = "On to begin with: the personal best times RuneLite's Chat Commands plugin already keeps (from the"
+		description = WRAP + "On to begin with: the personal best times RuneLite's Chat Commands plugin already keeps (from the"
 			+ " game's kill and personal best lines and your house's Adventure Log) go to your Outside page with your updates when"
 			+ " they change, each by its boss (a raid's by team size). Never a Wilderness boss's. Nothing while the Chat Commands"
 			+ " plugin is off. Off takes them off your page.",
@@ -631,7 +635,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "logCommand",
 		name = "Answer !outside in the chat",
-		description = "On to begin with: when anyone types !outside and a collection log page in the chat (!outside nex,"
+		description = WRAP + "On to begin with: when anyone types !outside and a collection log page in the chat (!outside nex,"
 			+ " !outside cox; !outside missing nex for what they haven't had; !outside alone for their log's count), your chat"
 			+ " shows that page from their Outside page in place of the line: how many of its slots they have, their kill count and"
 			+ " each item they've had. Only pages open to anyone and proven theirs answer.",
@@ -653,12 +657,10 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "encounters",
 		name = "Record my encounters",
-		description = "On to begin with: your boss and raid fights are recorded on this computer by themselves, tick by tick"
-			+ " (RuneLite's folder, plugin-data/outside/encounters). Each ends with the kill (or the loot from a chest or a"
-			+ " corpse), your death or your leaving; a raid is recorded whole, from entering to leaving its treasure room. The side"
-			+ " tab's Encounters tab lists them, records one by hand, and puts one on your Outside page (by itself with \"Put each"
-			+ " encounter on my page\" on). Glimpses need this on too. Never in the Wilderness, a PvP area or on a PvP world. Needs"
-			+ " an Outside page.",
+		description = WRAP + "On to begin with: your boss and raid fights are recorded on this computer by themselves, from the"
+			+ " start to the kill, your death or your leaving (a raid whole, to its treasure room). The side tab's"
+			+ " Encounters tab lists them and puts them on your page. Glimpses need this on. Kept in RuneLite's"
+			+ " folder, plugin-data/outside/encounters. Never in the Wilderness or PvP. Needs an Outside page.",
 		position = 0,
 		section = encountersSection
 	)
@@ -672,14 +674,12 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "encounterSend",
 		name = "Put each encounter on my page",
-		description = "On to begin with: each fight with a result (a kill, a completion, a chest, your death, a failed run,"
-			+ " or leaving mid-fight), each recording you started with Record now, and each glimpse goes to your Outside page by"
-			+ " itself as it ends. The rest (a fight given up in the open, an instance left before any fight, logging out or"
-			+ " hopping) stay on this computer for Put on my page. Each goes with its scene moment (the scene around the kill as"
-			+ " coloured dots; for a chest, its reward window), with other players' names, their chat and your exact experience"
-			+ " taken out first, to the Outside relay, a server not controlled or verified by the RuneLite developers. Each is"
-			+ " shown to anyone or kept to yourself as your page starts new ones, unless you change it in the Encounters tab. Off,"
-			+ " nothing goes till you press Put on my page. Never from the Wilderness, a PvP area or a PvP world.",
+		description = WRAP + "On to begin with: each fight with a result (a kill, a chest, a death, a failed run, leaving"
+			+ " mid-fight), each Record now and each glimpse goes to your Outside page as it ends; the rest stay"
+			+ " here for Put on my page. Each goes with its scene moment, other players' names and chat taken out,"
+			+ " to the Outside relay, a server not controlled or verified by the RuneLite developers. Shown to"
+			+ " anyone or not as your page starts new ones. Off: only what you put up yourself. Never from the"
+			+ " Wilderness or PvP.",
 		position = 1,
 		section = encountersSection
 	)
@@ -691,7 +691,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "encounterPlayers",
 		name = "Players around you",
-		description = "Also records what other players near you do (where they stand, their gear, animations and hitsplats),"
+		description = WRAP + "Also records what other players near you do (where they stand, their gear, animations and hitsplats),"
 			+ " such as a raid's team. It stays on this computer: putting an encounter on your page takes every other player's name"
 			+ " out first. Starts with the next recording.",
 		position = 2,
@@ -705,7 +705,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "encounterNpcs",
 		name = "Also for these NPCs",
-		description = "NPC ids, separated by commas, for a fight Outside doesn't know as a boss. A recording starts when one"
+		description = WRAP + "NPC ids, separated by commas, for a fight Outside doesn't know as a boss. A recording starts when one"
 			+ " appears (or another NPC turns into one) and stops with the kill, or once none has been seen for 50 ticks.",
 		position = 3,
 		section = encountersSection
@@ -718,7 +718,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "encounterKeepMb",
 		name = "Keep up to (MB)",
-		description = "How many megabytes of encounters this computer keeps. Past it, the oldest go first, never one your"
+		description = WRAP + "How many megabytes of encounters this computer keeps. Past it, the oldest go first, never one your"
 			+ " page keeps (kept for good, featured, a best time, or a fight that filled a log slot). One deleted here stays on"
 			+ " your page.",
 		position = 4,
@@ -736,7 +736,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "glimpses",
 		name = "Record glimpses",
-		description = "On to begin with: each moment you tick below (a pet, a level, a collection log slot, a combat task) is"
+		description = WRAP + "On to begin with: each moment you tick below (a pet, a level, a collection log slot, a combat task) is"
 			+ " recorded as a glimpse, from the game's message for about 4 seconds, with its scene moment, and kept and put on your"
 			+ " page as an encounter is (\"Put each encounter on my page\"). Nothing before the game's message is recorded. Never"
 			+ " during an encounter (the encounter already has it), nor in the Wilderness, a PvP area or on a PvP world. Needs"
@@ -752,7 +752,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "glimpsePets",
 		name = "Pets",
-		description = "Records the moment you get a pet, skilling pets included, from the game's message until it appears"
+		description = WRAP + "Records the moment you get a pet, skilling pets included, from the game's message until it appears"
 			+ " beside you.",
 		position = 1,
 		section = glimpsesSection
@@ -778,7 +778,7 @@ public interface OutsideConfig extends Config
 	@ConfigItem(
 		keyName = "glimpseSlots",
 		name = "Collection log slots",
-		description = "Records a new collection log slot filled outside a fight. Needs the game's collection log New addition"
+		description = WRAP + "Records a new collection log slot filled outside a fight. Needs the game's collection log New addition"
 			+ " notification on (the chat message).",
 		position = 3,
 		section = glimpsesSection

@@ -406,7 +406,7 @@ public class OutsidePanel extends PluginPanel
 		openRow.add(button("Open my page", hooks::openPage));
 		// hub:cut arrange
 		JButton editButton = button("Edit my page", hooks::editPage);
-		editButton.setToolTipText("Open your page as its owner: arrange it, set its theme song, keep your encounters' moments, tend its register (the link works for 12 hours)");
+		editButton.setToolTipText(tip("Open your page as its owner: arrange it, set its theme song, keep your encounters' moments, tend its register (the link works for 12 hours)"));
 		openRow.add(editButton);
 		// hub:end arrange
 		openRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
@@ -530,7 +530,7 @@ public class OutsidePanel extends PluginPanel
 		pageTab.add(Box.createVerticalStrut(6));
 		JPanel en = new JPanel(new BorderLayout(6, 0));
 		en.add(small("Name"), BorderLayout.WEST);
-		emoteName.setToolTipText("2 to 24 letters, numbers or _");
+		emoteName.setToolTipText(tip("2 to 24 letters, numbers or _"));
 		en.add(emoteName, BorderLayout.CENTER);
 		en.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		pageTab.add(en);
@@ -594,7 +594,7 @@ public class OutsidePanel extends PluginPanel
 		JPanel named = new JPanel(new BorderLayout(6, 0));
 		JLabel nl = small("Name");
 		named.add(nl, BorderLayout.WEST);
-		name.setToolTipText("a name for it on your page (blank: \"idle\" if you stand, \"motion\" if you do something)");
+		name.setToolTipText(tip("a name for it on your page (blank: \"idle\" if you stand, \"motion\" if you do something)"));
 		named.add(name, BorderLayout.CENTER);
 		named.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		charTab.add(named);
@@ -637,7 +637,7 @@ public class OutsidePanel extends PluginPanel
 		JPanel head = new JPanel(new BorderLayout());
 		head.add(heading("On your page"), BorderLayout.WEST);
 		JButton again = new JButton("Refresh");
-		again.setToolTipText("read the list again (nothing's sent)");
+		again.setToolTipText(tip("read the list again (nothing's sent)"));
 		again.addActionListener(e -> hooks.refresh());
 		head.add(again, BorderLayout.EAST);
 		head.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
@@ -715,7 +715,7 @@ public class OutsidePanel extends PluginPanel
 			+ " channel, for the ones ticked, if it's shown to anyone on your page. In Discord: Server Settings,"
 			+ " Integrations, Webhooks, New Webhook, Copy Webhook URL, and paste it here. It's kept by the relay only,"
 			+ " never in RuneLite's settings, and never shown again.")));
-		discordHook.setToolTipText("a Discord webhook: https://discord.com/api/webhooks/…");
+		discordHook.setToolTipText(tip("a Discord webhook: https://discord.com/api/webhooks/…"));
 		discordHook.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
 		discordBox.add(discordHook);
 		for (javax.swing.JCheckBox c : new javax.swing.JCheckBox[]{discordBest, discordSlots, discordKept, discordAll, discordGlimpses})
@@ -725,11 +725,11 @@ public class OutsidePanel extends PluginPanel
 			c.addActionListener(e -> saveDiscord(false));
 			discordBox.add(left(c));
 		}
-		discordBest.setToolTipText("a fight with a new personal best, as the game said it");
-		discordSlots.setToolTipText("a fight that added to your collection log");
-		discordKept.setToolTipText("a fight you keep for good on your page");
-		discordAll.setToolTipText("every fight that goes up, shown to anyone");
-		discordGlimpses.setToolTipText("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone");
+		discordBest.setToolTipText(tip("a fight with a new personal best, as the game said it"));
+		discordSlots.setToolTipText(tip("a fight that added to your collection log"));
+		discordKept.setToolTipText(tip("a fight you keep for good on your page"));
+		discordAll.setToolTipText(tip("every fight that goes up, shown to anyone"));
+		discordGlimpses.setToolTipText(tip("each glimpse that goes up (a pet, a level, a log slot, a combat task), shown to anyone"));
 		// (Save a row of its own, then Send a test and Remove side by side: three in a row were cut to "Send..." and
 		// "Remo..." in the tab's width; 12/05/2026, the local world's test of update 10)
 		JPanel saveRow = new JPanel(new GridLayout(1, 1));
@@ -750,7 +750,7 @@ public class OutsidePanel extends PluginPanel
 		});
 		discordRow.add(discordTest);
 		discordForget.setEnabled(false);
-		discordForget.setToolTipText("stop posting: the webhook taken off your page");
+		discordForget.setToolTipText(tip("stop posting: the webhook taken off your page"));
 		discordForget.addActionListener(e ->
 		{
 			discordLine.setText("taking it off…");
@@ -767,7 +767,7 @@ public class OutsidePanel extends PluginPanel
 		JPanel fightHead = new JPanel(new BorderLayout());
 		fightHead.add(heading("Your encounters"), BorderLayout.WEST);
 		JButton fightAgain = new JButton("Refresh");
-		fightAgain.setToolTipText("read the list again, and what's on your page");
+		fightAgain.setToolTipText(tip("read the list again, and what's on your page"));
 		fightAgain.addActionListener(e -> hooks.encountersShown());
 		fightHead.add(fightAgain, BorderLayout.EAST);
 		fightHead.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
@@ -919,7 +919,7 @@ public class OutsidePanel extends PluginPanel
 					r.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
 					r.add(new JLabel(":" + n + ":"), BorderLayout.CENTER);
 					JButton x = new JButton("✕");
-					x.setToolTipText("take :" + n + ": off your page");
+					x.setToolTipText(tip("take :" + n + ": off your page"));
 					x.setMargin(new java.awt.Insets(0, 4, 0, 4));
 					x.addActionListener(e -> hooks.removeEmote(n));
 					r.add(x, BorderLayout.EAST);
@@ -1222,7 +1222,7 @@ public class OutsidePanel extends PluginPanel
 				r.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 				r.setBorder(BorderFactory.createEmptyBorder(3, 4, 3, 4));
 				JRadioButton none = new JRadioButton("No 3D model", !model);
-				none.setToolTipText("Your page lists every goal with its picture, none turning as a 3D model");
+				none.setToolTipText(tip("Your page lists every goal with its picture, none turning as a 3D model"));
 				none.setOpaque(false);
 				none.setFont(FontManager.getRunescapeSmallFont());
 				group.add(none);
@@ -1243,7 +1243,7 @@ public class OutsidePanel extends PluginPanel
 			goalList.setVisible(!rows.isEmpty());
 			boolean full = rows.size() >= most;
 			goalAdd.setEnabled(!full);
-			goalAdd.setToolTipText(full ? most + " goals is the most: take one off first" : "The game's item search: the item you pick is added to your goals");
+			goalAdd.setToolTipText(tip(full ? most + " goals is the most: take one off first" : "The game's item search: the item you pick is added to your goals"));
 			goalList.revalidate();
 			goalList.repaint();
 		});
@@ -1255,8 +1255,8 @@ public class OutsidePanel extends PluginPanel
 		r.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		r.setBorder(BorderFactory.createEmptyBorder(3, 4, 3, 4));
 		JRadioButton pick = new JRadioButton("<html><div style='width:110px'>" + esc(g.name + (g.got ? " (got)" : "")) + "</div></html>", g.shown);
-		pick.setToolTipText(choice ? (g.shown ? "Shown as its 3D model on your page" : "Show this one as its 3D model on your page, the others listed under it")
-			: "Shown as its 3D model on your page");
+		pick.setToolTipText(tip(choice ? (g.shown ? "Shown as its 3D model on your page" : "Show this one as its 3D model on your page, the others listed under it")
+			: "Shown as its 3D model on your page"));
 		pick.setOpaque(false);
 		pick.setFont(FontManager.getRunescapeSmallFont());
 		group.add(pick);
@@ -1271,7 +1271,7 @@ public class OutsidePanel extends PluginPanel
 			grip.setText(grip.getFont().canDisplay('\u2807') ? "\u2807" : "=");
 			grip.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 			grip.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.MOVE_CURSOR));
-			grip.setToolTipText("Drag to move " + g.name + " up or down your goals: your page lists them in this order");
+			grip.setToolTipText(tip("Drag to move " + g.name + " up or down your goals: your page lists them in this order"));
 			java.awt.event.MouseAdapter drag = new java.awt.event.MouseAdapter()
 			{
 				private int to = -1;
@@ -1304,7 +1304,7 @@ public class OutsidePanel extends PluginPanel
 		x.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
 		x.setText(x.getFont().canDisplay('\u2715') ? "\u2715" : x.getFont().canDisplay('\u00d7') ? "\u00d7" : "x");
 		x.setMargin(new java.awt.Insets(0, 6, 0, 6));
-		x.setToolTipText("Take " + g.name + " off your goals");
+		x.setToolTipText(tip("Take " + g.name + " off your goals"));
 		x.addActionListener(ev -> hooks.forgetGoal(g.id));
 		r.add(x, BorderLayout.EAST);
 		r.setMaximumSize(new Dimension(Integer.MAX_VALUE, r.getPreferredSize().height));
@@ -1777,7 +1777,7 @@ public class OutsidePanel extends PluginPanel
 			on.add(there, BorderLayout.CENTER);
 			JButton open = new JButton("Open");
 			String openFile = onPage.file;
-			open.setToolTipText("The trip's page on Outside.wiki, its " + (visits ? "visits" : "kills") + " played end to end");
+			open.setToolTipText(tip("The trip's page on Outside.wiki, its " + (visits ? "visits" : "kills") + " played end to end"));
 			open.addActionListener(e -> hooks.openTrip(openFile));
 			on.add(open, BorderLayout.EAST);
 			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
@@ -1791,7 +1791,7 @@ public class OutsidePanel extends PluginPanel
 		show.setOpaque(false);
 		show.setFont(FontManager.getRunescapeSmallFont());
 		show.setEnabled(theirs);
-		show.setToolTipText("Ticked, anyone who opens your page sees the whole trip; not, only you do");
+		show.setToolTipText(tip("Ticked, anyone who opens your page sees the whole trip; not, only you do"));
 		show.addActionListener(e ->
 		{
 			for (EncounterShelf.Row r : all)
@@ -1808,7 +1808,7 @@ public class OutsidePanel extends PluginPanel
 		acts.setOpaque(false);
 		boolean open = tripsOpen.contains(trip);
 		JButton each = new JButton((open ? "\u25be " : "\u25b8 ") + (visits ? "each visit" : "each kill"));
-		each.setToolTipText(open ? "Fold its recordings away" : "Each of its " + all.size() + " recordings, to keep, feature or take down alone");
+		each.setToolTipText(tip(open ? "Fold its recordings away" : "Each of its " + all.size() + " recordings, to keep, feature or take down alone"));
 		each.addActionListener(e ->
 		{
 			if (!tripsOpen.remove(trip))
@@ -1820,7 +1820,7 @@ public class OutsidePanel extends PluginPanel
 		acts.add(each);
 		JButton down = new JButton("take down");
 		down.setEnabled(up > 0 && theirs);
-		down.setToolTipText("The whole trip off your page; its recordings stay on this computer");
+		down.setToolTipText(tip("The whole trip off your page; its recordings stay on this computer"));
 		down.addActionListener(e ->
 		{
 			if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Take this trip's " + all.size()
@@ -1873,7 +1873,7 @@ public class OutsidePanel extends PluginPanel
 		x.setFont(new java.awt.Font(java.awt.Font.DIALOG, java.awt.Font.PLAIN, 12));
 		x.setText(x.getFont().canDisplay('\u2715') ? "\u2715" : x.getFont().canDisplay('\u00d7') ? "\u00d7" : "x");
 		x.setMargin(new java.awt.Insets(0, 6, 0, 6));
-		x.setToolTipText("Delete this recording from this computer");
+		x.setToolTipText(tip("Delete this recording from this computer"));
 		x.addActionListener(e ->
 		{
 			if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Delete " + esc(r.who)
@@ -1970,7 +1970,7 @@ public class OutsidePanel extends PluginPanel
 			there.setForeground(LIME);
 			on.add(there, BorderLayout.CENTER);
 			JButton open = new JButton("Open");
-			open.setToolTipText("Its page on Outside.wiki, in your browser");
+			open.setToolTipText(tip("Its page on Outside.wiki, in your browser"));
 			open.addActionListener(e -> hooks.openFight(r.file));
 			on.add(open, BorderLayout.EAST);
 			on.setMaximumSize(new Dimension(Integer.MAX_VALUE, on.getPreferredSize().height));
@@ -2028,17 +2028,17 @@ public class OutsidePanel extends PluginPanel
 			}
 			JButton put = new JButton(busy ? "Going up…" : "Put on my page");
 			put.setEnabled(!busy && theirs && !Boolean.FALSE.equals(fightsOn));
-			put.setToolTipText(!theirs ? "Recorded on " + r.player + ": log in on that character to put it on its page"
+			put.setToolTipText(tip(!theirs ? "Recorded on " + r.player + ": log in on that character to put it on its page"
 				: Boolean.FALSE.equals(fightsOn) ? "Outside.wiki isn't taking encounters on pages yet"
-				: "Other players' names, their chat and your exact experience taken out first; you're shown what before it goes");
+				: "Other players' names, their chat and your exact experience taken out first; you're shown what before it goes"));
 			put.addActionListener(e -> hooks.putFight(r.file, Boolean.TRUE.equals(shownBox(put))));
 			box.add(wide(put));
 		}
 		javax.swing.JCheckBox show = new javax.swing.JCheckBox("shown to anyone", shown);
 		show.setOpaque(false);
 		show.setFont(FontManager.getRunescapeSmallFont());
-		show.setToolTipText(r.fight != null ? "Ticked, anyone who opens your page sees it; not, only you do (from Open here)"
-			: "Ticked, it goes up for anyone who opens your page; not, only you see it there");
+		show.setToolTipText(tip(r.fight != null ? "Ticked, anyone who opens your page sees it; not, only you do (from Open here)"
+			: "Ticked, it goes up for anyone who opens your page; not, only you see it there"));
 		show.setEnabled(theirs);
 		show.addActionListener(e -> hooks.fightShown(r.file, show.isSelected()));
 		JPanel showRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
@@ -2052,11 +2052,11 @@ public class OutsidePanel extends PluginPanel
 			acts.setOpaque(false);
 			JButton feature = new JButton(r.featured ? "\u273c featured" : "feature");
 			feature.setEnabled(!r.featured);
-			feature.setToolTipText("Your page's stage shows it first, its moment turning (featuring keeps it for good)");
+			feature.setToolTipText(tip("Your page's stage shows it first, its moment turning (featuring keeps it for good)"));
 			feature.addActionListener(e -> hooks.featureFight(r.file));
 			acts.add(feature);
 			JButton down = new JButton("take down");
-			down.setToolTipText("Off your page (with its moment); it stays on this computer, and won't go up again by itself");
+			down.setToolTipText(tip("Off your page (with its moment); it stays on this computer, and won't go up again by itself"));
 			down.addActionListener(e ->
 			{
 				if (javax.swing.JOptionPane.showConfirmDialog(this, "<html><div style='width:240px'>Take " + esc(r.who)
@@ -2203,7 +2203,7 @@ public class OutsidePanel extends PluginPanel
 		r.setBackground(ColorScheme.DARKER_GRAY_COLOR);
 		r.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
 		JRadioButton pick = new JRadioButton(n + (frames > 0 ? "  (" + frames + " frames)" : ""), isFirst);
-		pick.setToolTipText("show this first on your page");
+		pick.setToolTipText(tip("show this first on your page"));
 		pick.setOpaque(false);
 		group.add(pick);
 		String key = "still".equals(n) && frames < 0 ? "" : n;
@@ -2212,7 +2212,7 @@ public class OutsidePanel extends PluginPanel
 		if (frames >= 0)
 		{
 			JButton x = new JButton("✕");
-			x.setToolTipText("take \"" + n + "\" off your page");
+			x.setToolTipText(tip("take \"" + n + "\" off your page"));
 			x.setMargin(new java.awt.Insets(0, 4, 0, 4));
 			x.addActionListener(e -> hooks.forget(n));
 			r.add(x, BorderLayout.EAST);
@@ -2249,6 +2249,12 @@ public class OutsidePanel extends PluginPanel
 	/** A tooltip's words, wrapped as the tab's other long tips are. */
 	private static String tip(String words)
 	{
+		// (a short one as it is; a long one wrapped at the tab's width, never one line across the screen: 12/05/2026,
+		// ghillie testing update 10)
+		if (words == null || words.length() <= 48 || words.startsWith("<html>"))
+		{
+			return words;
+		}
 		return "<html><div style='width:220px'>" + words + "</div></html>";
 	}
 
