@@ -141,6 +141,8 @@ import { StarList } from "./stars";
 import { fileKey, serveFile, ID } from "./clips";
 import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight, type FeedFight, type UpSum, UP_SEED_MOST, UP_SUM_V, everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "./fights";
 import { emoteKey } from "./emotes";
+import { type PagesHeld, board, bosses, dropPage, goneFights, kills, putFight, ready, syncPages } from "./sql";
+import { MIGRATIONS } from "./migrations";
 const CORS_KEEP = { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, HEAD, POST, DELETE",
                     // (authorization: the page's own editing or tending token, for its layout; 11/21/2026)
                     "access-control-allow-headers": "authorization, content-type", "access-control-max-age": "86400" };
@@ -257,6 +259,28 @@ export class Directory extends DurableObject<Env> {
   // boss ("upSum", read once a wake, upSumRead); the first read's gathering, while it runs (upSeeding)
   up: Promise<UpSum> | null = null;
   upSeeding: Promise<void> | null = null;
+  // the hiscores and kill history in SQL (12/05/2026; sql.ts): what D1's pages table holds of the open list, as this
+  // wake last wrote it (null: read it at the next sync), and the writes in order, one after another
+  sqlHeld: PagesHeld | null = null;
+  sqlChain: Promise<void> = Promise.resolve();
+
+  /** A write to the SQL copy (sql.ts), after the ones before it. Never throws and never holds up what called it longer
+   *  than its own write: unbound, or D1 failing (its Free plan's day used, a deploy before the schema), it's skipped. */
+  sql(write: (db: D1Database) => Promise<unknown>): Promise<void> {
+    const db = this.env.DB;
+    if (!db) return Promise.resolve();
+    this.sqlChain = this.sqlChain.then(async () => {
+      try { await ready(db, MIGRATIONS); await write(db); }
+      catch (e) { this.sqlHeld = null; console.warn("sql:", String(e)); }
+    });
+    return this.sqlChain;
+  }
+
+  /** The SQL copy's pages brought to the open list as it stands (nothing asked of any channel: one with no row yet is
+   *  left closed till it tells its row). Writes only a change. */
+  sqlPages(): Promise<void> {
+    return this.sql(async (db) => { this.sqlHeld = await syncPages(db, await this.openNames(false), this.sqlHeld); });
+  }
 
   /** The open portals' rows, read from storage once a wake (a failed read is tried again by the next request). */
   listedRows(): Promise<ListedRows> {
@@ -268,7 +292,8 @@ export class Directory extends DurableObject<Env> {
    *  change and this, so each write is the whole list as it stands; saved() leaves "where" and "activity" out. */
   saveListed(rows: ListedRows): Promise<void> | undefined {
     if (!rows.changed(this.listingCheck())) return;
-    return this.ctx.storage.put("listed", rows.saved());
+    // (and the SQL copy's open pages, if a row's change opened or closed one: sql.ts)
+    return this.ctx.storage.put("listed", rows.saved()).then(() => this.sqlPages());
   }
 
   /** How old a live row may be before it's asked for again (LISTING_CHECK_MS; the tests' LISTING_CHECK_SECONDS). */
@@ -458,6 +483,11 @@ export class Directory extends DurableObject<Env> {
         if (changed) await this.ctx.storage.put("fightFeed", feed.saved());
         // (and every boss's still up: fights.ts, "every boss's encounters still up"; 12/05/2026)
         if (b.fight || Array.isArray(b.gone)) await this.upTell(ch, (row) => (b.fight ? upPut(row, ch, b.fight) : upGone(row, b.gone as string[])));
+        // (and the hiscores and kill history in SQL, 12/05/2026: sql.ts; after everything above, which never waits on it)
+        if (b.fight || Array.isArray(b.gone)) {
+          if (!this.sqlHeld) await this.sqlPages();
+          await this.sql((db) => (b.fight ? putFight(db, ch, b.fight) : goneFights(db, ch, b.gone as string[], b.taken_down === true)));
+        }
         return new Response(null, { status: 204 });
       }
       const feed = await this.fightFeedSeeded(), now = Date.now();
@@ -474,6 +504,29 @@ export class Directory extends DurableObject<Env> {
         } else read.every = everyBoss(sum, open);
       } catch { /* (the week's, as before) */ }
       return new Response(JSON.stringify(read), { headers: { "content-type": "application/json", "access-control-allow-origin": "*", "cache-control": "public, max-age=60" } });
+    }
+    if (url.pathname === "/sql-seed" && request.method === "POST") {
+      // the SQL copy filled from the pages themselves (sql.ts; the keeper's POST /admin/sql/seed): once after it's first
+      // deployed, or to mend it after D1 failed for a while. One request to each open page (UP_SEED_MOST at most), a few
+      // at a time; a page that doesn't answer is left as it was. Answers how many pages and fights it put in.
+      if (!this.env.DB) return Response.json({ error: "no database bound" }, { status: 503 });
+      const names = [...(await this.openNames()).keys()].slice(0, UP_SEED_MOST);
+      this.sqlHeld = null;
+      await this.sqlPages();
+      let pages = 0, fights = 0;
+      for (let i = 0; i < names.length; i += 8) {
+        await Promise.all(names.slice(i, i + 8).map(async (n) => {
+          try {
+            const r = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(n)).fetch(new Request("https://channel/_fights", { headers: { "x-channel": n } }));
+            if (!r.ok) return;
+            const j = (await r.json()) as { fights?: Fight[] };
+            const shown = (Array.isArray(j.fights) ? j.fights : []).filter((f) => f && typeof f.id === "string" && f.public === true && !f.glimpse);
+            for (const f of shown) await this.sql((db) => putFight(db, n, f));
+            pages++; fights += shown.length;
+          } catch { /* (left as it was) */ }
+        }));
+      }
+      return Response.json({ pages, fights });
     }
     if (url.pathname === "/forget" && request.method === "POST" && this.env.TEST_FORGET === "1") {
       // (tests only, under `wrangler dev` with TEST_FORGET: this object put to sleep as Cloudflare does it, everything in
@@ -602,7 +655,9 @@ export class Directory extends DurableObject<Env> {
         const feed = await this.fightFeed();
         if (feed.drop(name)) await this.ctx.storage.put("fightFeed", feed.saved());
         await this.upTell(name, (row) => (row.length ? [] : null));
+        await this.sql((db) => dropPage(db, name)); // (sql.ts)
       }
+      await this.sqlPages(); // (a new or taken-back channel: the SQL copy's open pages, sql.ts)
       if (request.method === "PUT" && by !== null) return new Response(null, { status: 204 }); // (an invite's: no list)
     }
     const all = await this.ctx.storage.list({ prefix: "c:" });
@@ -722,9 +777,9 @@ export class Directory extends DurableObject<Env> {
   /** The open list's channels as they stand (GET /channels's: handed out, its row set, no watch code, not an invite
    *  waiting), each with its name as the game shows it (null: none told). For the Array's fights: only a channel with
    *  no row at all is asked (each tells its own as it changes, and GET /channels asks the old ones). */
-  async openNames(): Promise<Map<string, string | null>> {
+  async openNames(ask = true): Promise<Map<string, string | null>> {
     const given = await this.givenNames(), listed = await this.listedRows(), out = new Map<string, string | null>();
-    const missing = [...given.keys()].filter((n) => !listed.rows.has(n));
+    const missing = ask ? [...given.keys()].filter((n) => !listed.rows.has(n)) : []; // (ask false: those left out)
     if (missing.length) {
       await Promise.all(missing.map((n) => this.askListing(n, listed)));
       await this.saveListed(listed);
@@ -1310,6 +1365,40 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
   return new Response(null, { status: 405 });
 }
 
+/** The SQL copy's reads (sql.ts; the routes above the Array's fights). */
+async function sqlRead(request: Request, env: Env, url: URL, parts: string[]): Promise<Response> {
+  const headers = { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" };
+  const answer = (body: unknown, status = 200) => Response.json(body, { status, headers });
+  if (!fightsOn(env)) return answer({ error: "fights aren't on here" }, 404);
+  if (request.method !== "GET" && request.method !== "HEAD") return answer({ error: "GET" }, 405);
+  if (!env.DB) return answer({ error: "no database here" }, 503);
+  const n = (k: string, most: number, dflt: number) => {
+    const v = url.searchParams.get(k);
+    if (v === null) return dflt;
+    return /^\d{1,3}$/.test(v) && +v >= 1 && +v <= most ? +v : NaN;
+  };
+  try {
+    await ready(env.DB, MIGRATIONS);
+    if (parts[0] === "hiscores" && parts.length === 1) return answer({ bosses: await bosses(env.DB) });
+    if (parts[0] === "hiscores") {
+      const limit = n("limit", 100, 25), team = url.searchParams.get("team");
+      if (Number.isNaN(limit)) return answer({ error: "limit is how many: 1 to 100" }, 400);
+      return answer({ boss: parts[1], rows: await board(env.DB, parts[1].slice(0, 120), limit, team === null ? undefined : team.slice(0, 40)) });
+    }
+    if (!NAME.test(parts[1])) return answer({ error: "which outstation?" }, 400);
+    const limit = n("limit", 100, 50), b = url.searchParams.get("before");
+    if (Number.isNaN(limit)) return answer({ error: "limit is how many: 1 to 100" }, 400);
+    if (b !== null && !/^\d{1,15}$/.test(b)) return answer({ error: "before is a time: an earlier read's next" }, 400);
+    const got = await kills(env.DB, parts[1], limit, b === null ? undefined : +b);
+    if (!got) return answer({ error: "no open page called that" }, 404);
+    const last = got.kills[got.kills.length - 1];
+    return answer({ channel: parts[1], ...got, next: got.kills.length === limit && last ? last.at : null });
+  } catch (e) {
+    console.warn("sql read:", String(e));
+    return answer({ error: "the hiscores can't be read just now" }, 503);
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -1319,6 +1408,13 @@ export default {
     if (parts[0] === "admin" && parts[1] === "fights") return keeperMoment(request, env, parts);
     if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers" || parts[1] === "founders" || parts[1] === "badges" || parts[1] === "trips")) return admin(request, env, parts);
     if (parts[0] === "admin" && parts[1] === "backups") return adminBackups(request, env, parts);
+    if (parts[0] === "admin" && parts[1] === "sql" && parts[2] === "seed" && parts.length === 3) {
+      // (the SQL copy filled from the pages: sql.ts, the Directory's /sql-seed)
+      const auth = request.headers.get("authorization") || "";
+      if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !sameText(auth, "Bearer " + env.ADMIN_TOKEN)) return new Response("no", { status: 403 });
+      if (request.method !== "POST") return new Response(null, { status: 405 });
+      return env.DIRECTORY.get(env.DIRECTORY.idFromName("directory")).fetch("https://dir/sql-seed", { method: "POST" });
+    }
 
     // the rate limits (12/05/2026; limits.ts): what one address may ask in a minute, before any Durable Object is woken
     const lane = laneOf(request.method, parts, url.searchParams, upgrade);
@@ -1682,6 +1778,12 @@ export default {
     // the Array's fights (11/26/2026; fights.ts, "The Array's fights"): the newest fights shown to anyone across the open
     // outstations, and the busiest bosses, for outside.wiki's front page; any page may read it. Not /fights/recent:
     // "recent" is a name a player can have. Off with the fights (their 404)
+    // the hiscores and kill history (12/05/2026; sql.ts): straight from D1, no Durable Object woken; only open pages'
+    // encounters shown to anyone. Off with the fights (their 404); no database bound, or D1 failing, a 503
+    //   GET /hiscores                               every boss: {"bosses": [{boss, key, fights, kills, players, last}]}
+    //   GET /hiscores/<boss>?team=&limit=<1-100>    its board: {"boss", "rows": [{rank, channel, name, team, seconds, time, fight, at, kills}]}
+    //   GET /kills/<channel>?limit=<1-100>&before=  a page's: {"channel", "name", "kills": [{id, boss, foe, at, ticks, died, kc, time, seconds, pb, slots, trimmed}], "next"}
+    if ((parts[0] === "hiscores" && parts.length <= 2) || (parts[0] === "kills" && parts.length === 2)) return sqlRead(request, env, url, parts);
     if (parts[0] === "array" && parts[1] === "fights" && parts.length === 2) {
       if (!fightsOn(env)) return Response.json({ error: "fights aren't on here" }, { status: 404, headers: { "access-control-allow-origin": "*" } });
       if (request.method !== "GET" && request.method !== "HEAD") return arrayAnswer(null, 405);
