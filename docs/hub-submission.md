@@ -1118,7 +1118,7 @@ Leviathan the plateau's rocks stand at the player's height, the floor this branc
 them. The whole plugin 216 tests, the cut 160, hub_check, hub_cut --check matches. Update 8's build 9d712d2. The 50 fps
 GIFs on outside-plugin's main too (14721a5), linked from outstation 4d3b3d7; and in update 7 (Jace: "the whole point is so the hub and github page have the new higher fps gifs asap"): a25c70d2dcb44c1705d54abcbeef533ad16ac545, 12deb7a with main's README (the two GIF links), hub_check and start_check on it passed, the fork's 467bd7f names it; update 8's build 4c5740a.
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin bd92449, not sent)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin da4769f, not sent)
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1195,8 +1195,19 @@ uncredited kill or a visits' run (outstation#90, a2ffa38). Cut as outside-plugin
 client log clean). The fork's `outside-update-10` now points at db0c9c9 (jhmcubed/plugin-hub 1b58f02); the pull
 request's compare is eb6b59c...db0c9c9.
 
-Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on db0c9c9 (the Discord post and its test, a real
-Mole or KBD twice, a real level, slot or task).
+**Moved up the same night** (12/05/2026, Jace in his in-game test of db0c9c9: "if someone has to scroll all the way to
+the bottom of the encounters tab in the plugin, i don't think a lot of people will notice that feature"): **Post my
+fights to Discord** and its box now sit under Record now, above Your encounters, not under every card; the Hub README
+says so (outstation 131a485 on a2ffa38, merged into main as #93). Cut as outside-plugin **da4769f**
+(da4769f2125540ffc7e4bbf0b1fd4fe53072ba7b, outside-plugin#35): `gradle test`, `hub_cut.py --check`, `hub_check.py`,
+`start_check.py` on the cut, and the local world (the tab with the box closed and open, Save offline failing cleanly,
+the list's bottom only Copy the folder's place; the client log clean; update-10/local-world-results/discord-near-top-*.png).
+The fork's `outside-update-10` now points at da4769f (jhmcubed/plugin-hub 86ce497); the compare is eb6b59c...da4769f. Main's
+wording pass (#92) isn't in it: it waits for update 11.
+
+Still Jace's, in the real game: the list in update-10/hub-pull-request.md, on da4769f (the Discord post and its test, a real
+Mole or KBD twice, a real level, slot or task). What he'd already checked on db0c9c9 still counts: the move changes
+only where the Discord box sits.
 
 ## A later update: Discord posting from the plugin (noted 12/04/2026, not scheduled)
 
