@@ -42,6 +42,7 @@ if MODE == "python":
 if MODE.startswith("ws") and not os.environ.get("ADMIN_TOKEN"):
     raise SystemExit("a relay already running needs its ADMIN_TOKEN: the suite hands out its channels as the keeper")
 ADMIN = os.environ.get("ADMIN_TOKEN") or "test-admin-" + secrets.token_hex(12)
+CARD_TOKEN = os.environ.get("CARD_TOKEN") or "test-card-" + secrets.token_hex(12)   # (the moment-card workflow's key, 12/05/2026)
 # the oldest client the relays under test let in (a relay already running: whatever it was started with, given here)
 ASKS_AN_HOUR = 12    # (the Worker's own is 3: the tests all ask from one address)
 REPORTS_AN_HOUR = 8  # (the Worker's own is 5)
@@ -225,7 +226,7 @@ def setUpModule():
     npx = shutil.which("npx") or "npx"
     PROC = subprocess.Popen(
         [npx, "wrangler", "dev", "--port", str(port), "--ip", "127.0.0.1", "--persist-to", STATE,
-         "--show-interactive-dev-session=false", "--var", "ADMIN_TOKEN:" + ADMIN,
+         "--show-interactive-dev-session=false", "--var", "ADMIN_TOKEN:" + ADMIN, "--var", "CARD_TOKEN:" + CARD_TOKEN,
          "--var", "POLL_MIN_SECONDS:1", "--var", "POLL_KEPT_SECONDS:1", "--var", "MIN_CLIENT:" + MIN_CLIENT, "--var", "ASKS_AN_HOUR:" + str(ASKS_AN_HOUR), "--var", "REPORTS_AN_HOUR:" + str(REPORTS_AN_HOUR),
          "--var", "WHERE_FRESH_SECONDS:%g" % WHERE_FRESH_S, "--var", "PRESENCE_FRESH_SECONDS:%g" % PRESENCE_FRESH_S,
          "--var", "ALMANAC_UPSTREAM:" + UPSTREAM.base, "--var", "TEST_FORGET:1", "--test-scheduled",
@@ -1771,7 +1772,7 @@ def fetch(method, path, headers=None):
         return e.code, e.headers, e.read()
 
 
-def fight_upload(meta, fight, moment=None, moment_tick=None):
+def fight_upload(meta, fight, moment=None, moment_tick=None, card=None):
     b = "fightboundary"
     out = b""
     parts = [("meta", "application/json", json.dumps(meta).encode()), ("fight", "application/gzip", fight)]
@@ -1779,8 +1780,10 @@ def fight_upload(meta, fight, moment=None, moment_tick=None):
         parts.append(("moment", "application/octet-stream", moment))
     if moment_tick is not None:
         parts.append(("moment_tick", "text/plain", str(moment_tick).encode()))
+    if card is not None:   # (its moment's picture, update 10, 12/05/2026)
+        parts.append(("card", "image/png", card))
     for name, kind, data in parts:
-        fn = {"fight": '; filename="fight.jsonl.gz"', "moment": '; filename="moment.bin"'}.get(name, '')
+        fn = {"fight": '; filename="fight.jsonl.gz"', "moment": '; filename="moment.bin"', "card": '; filename="card.png"'}.get(name, '')
         out += CRLF.join(["--" + b, 'Content-Disposition: form-data; name="%s"%s' % (name, fn), "Content-Type: " + kind, "", ""]).encode()
         out += data + CRLF.encode()
     return out + ("--%s--" % b + CRLF).encode(), "multipart/form-data; boundary=" + b
@@ -1920,6 +1923,49 @@ class Moments(Base):
 
     def entry(self, fid, key=None):
         return next(f for f in self.listed(key=key)[1]["fights"] if f["id"] == fid)
+
+    async def test_a_moments_picture_sent_by_the_workflow_served_and_gone_with_the_fight(self):
+        # (12/05/2026, relay/src/discord.ts's "The picture": the moment-card workflow's PNG, its key or the keeper's)
+        import struct, zlib
+        def png(w, h):
+            raw = b"".join(b"\x00" + bytes(w) for _ in range(h))
+            chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+            return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+        card = png(1200, 630)
+        st, got = self.up(meta={"foe": "Vardorvis", "ticks": 210})
+        fid = got["fight"]["id"]
+        path = "/admin/fights/%s/%s/card" % (self.ch, fid)
+        self.assertEqual(self.send("POST", path, card, {"Content-Type": "image/png"})[0], 403)
+        self.assertEqual(self.send("POST", path, card, {"Authorization": "Bearer " + self.key})[0], 403)
+        self.assertEqual(self.send("POST", path, png(600, 315), {"Authorization": "Bearer " + CARD_TOKEN})[0], 415)
+        self.assertEqual(self.send("POST", "/admin/fights/%s/%s/card" % (self.ch, "A" * 22), card, {"Authorization": "Bearer " + CARD_TOKEN})[0], 404)
+        # (the workflow's key opens only the picture, never a moment)
+        self.assertEqual(self.send("POST", "/admin/fights/%s/%s/moment?tick=60" % (self.ch, fid), MOMENT, {"Authorization": "Bearer " + CARD_TOKEN})[0], 403)
+        st, _, out = self.send("POST", path, card, {"Authorization": "Bearer " + CARD_TOKEN, "Content-Type": "image/png"})
+        self.assertEqual((st, json.loads(out)["card"]["size"]), (201, len(card)))
+        self.assertEqual(self.entry(fid, key=self.key)["card"]["size"], len(card))
+        # (served as the fight is: kept to themselves, only to their own; shown, to anyone)
+        self.assertEqual(self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))[0], 404)
+        self.send("POST", "/fights/%s/%s?key=%s&public=1" % (self.ch, fid, urllib.parse.quote(self.key)))
+        st, h, out = self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))
+        self.assertEqual((st, out, h.get("content-type"), h.get("cache-control")), (200, card, "image/png", "public, max-age=300"))
+        self.assertEqual(self.send("POST", "/fights/%s/%s/card.png" % (self.ch, fid), card, {})[0], 405)
+        # (the keeper's token does too)
+        self.assertEqual(self.send("POST", path, card, {"Authorization": "Bearer " + ADMIN})[0], 201)
+        # (gone with the fight)
+        self.send("DELETE", "/fights/%s/%s?key=%s" % (self.ch, fid, urllib.parse.quote(self.key)))
+        self.assertEqual(self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))[0], 404)
+        # (update 10: the plugin's own picture in the upload, beside its moment; without a moment, or not a 1200 by 630
+        # PNG, left out and the fight still taken)
+        k = urllib.parse.quote(self.key)
+        for moment, pic, has in ((MOMENT, card, True), (None, card, False), (MOMENT, png(600, 315), False), (MOMENT, b"nope", False)):
+            body, ct = fight_upload({"foe": "Vardorvis", "ticks": 210, "public": True}, FIGHT, moment=moment, moment_tick=60 if moment else None, card=pic)
+            st, _, out = self.send("POST", "/fights/%s?key=%s" % (self.ch, k), body, {"Content-Type": ct})
+            self.assertEqual(st, 201, out)
+            fid = json.loads(out)["fight"]["id"]
+            self.assertEqual("card" in self.entry(fid), has)
+            st, h, out = self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))
+            self.assertEqual((st, out if has else None), (200, card) if has else (404, None))
 
     async def test_a_moment_kept_listed_served_replaced_and_gone_with_the_fight(self):
         st, got = self.up(meta={"foe": "Vardorvis", "ticks": 210})

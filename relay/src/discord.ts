@@ -29,6 +29,18 @@
 // the relay takes at most FIGHTS_AN_HOUR fights an hour, so a page never comes near it.
 //
 // Only Discord's own webhook addresses are taken (WEBHOOK), so the relay can't be pointed at anything else.
+//
+// The picture (12/05/2026, Jace: "showing a reconstructed moment with that drop, pb, pet, level etc. ... in the preview
+// card"): a fight with a scene moment waits for its moment to be drawn before it's posted, so Discord's preview shows
+// the moment itself, with what happened written over it, rather than the page's card. Cloudflare's free plan gives a
+// request 10 ms, far too little to draw a moment of 2 MB, so the drawing is done by a GitHub workflow in this repository
+// (.github/workflows/moment-card.yml, tools/moment-card: the moment drawn by outside.wiki's own moment.js in headless
+// Chromium): the relay starts it with the GitHub token CARD_DISPATCH (repository_dispatch "moment-card", with the words
+// cardWords gives), the workflow sends the picture back to POST /admin/fights/<channel>/<id>/card with CARD_TOKEN, the
+// relay keeps it in R2 (fights.ts's cardKey; served at /fights/<channel>/<id>/card.png to whoever may open the fight,
+// outside.wiki's fight preview using it as its picture) and posts. A post whose picture hasn't come within CARD_WAIT
+// goes without it (the channel's alarm), as one does when CARD_DISPATCH isn't set or the fight has no moment. Nothing
+// about which fights go, or when they're uploaded, changes.
 
 import type { Fight } from "./fights";
 
@@ -123,6 +135,34 @@ export function glimpseWords(f: Fight, foe: string): string {
   if (f.glimpse === "slot") return "a new collection log slot: " + foe;
   if (f.glimpse === "task") return "a combat task: " + foe;
   return foe;
+}
+
+/** How long a post waits for its picture before it goes without one (the workflow takes about a minute). */
+export const CARD_WAIT = 5 * 60_000;
+
+/** A post waiting for its picture: why it goes, and when it gives up waiting. */
+export interface CardWaiting {
+  reason: "fight" | "best" | "slots" | "kept" | "glimpse";
+  due: number;
+}
+
+/** The words written over the moment's picture: what happened, large, and the line under it (who, against what, the
+ *  time or the item), each at most 60 characters; the ✼ is drawn in the game's own glyph. */
+export function cardWords(name: string, channel: string, f: Fight, reason: CardWaiting["reason"]): { what: string; line: string } {
+  const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  const who = clean(name || channel), foe = clean(f.foe || f.label || "a fight");
+  const line = (...parts: string[]) => clean(parts.filter(Boolean).join(" ✼ "));
+  if (reason === "glimpse") {
+    if (f.glimpse === "pet") return { what: "a pet", line: line(who, foe !== "a pet" ? foe : "") };
+    if (f.glimpse === "slot") return { what: "new collection log slot", line: line(who, foe) };
+    if (f.glimpse === "task") return { what: "combat task", line: line(who, foe) };
+    if (f.glimpse === "level") return { what: clean(foe.replace(/^(.*) level (\d+)$/, "level $2")), line: line(who, foe.replace(/ level \d+$/, "")) };
+    return { what: "a glimpse", line: line(who, foe) };
+  }
+  if (reason === "best") return { what: "new personal best", line: line(who, foe, fightLength(f)) };
+  if (reason === "slots") return { what: "new collection log slot" + (f.slots!.length > 1 ? "s" : ""), line: line(who, foe, f.slots!.map(clean).join(", ")) };
+  if (reason === "kept") return { what: "kept for good", line: line(who, foe, fightLength(f)) };
+  return { what: f.died ? "the subject fell" : "recovered footage", line: line(who, foe, fightLength(f)) };
 }
 
 /** The ids already posted, the newest last, at most POSTED_MOST. */

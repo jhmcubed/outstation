@@ -1,0 +1,699 @@
+package wiki.outside;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+import javax.imageio.ImageIO;
+
+/**
+ * A fight's scene moment drawn as its link's picture (12/05/2026, update 10; Jace: "being able to see the glimpse or
+ * encounter moment in discord directly would be cooler than having to go to the profile/link to see it"): 1200 by 630,
+ * the moment from the camera it was kept with at its anchor frame, as outside.wiki's moment.js draws it (its dots
+ * splatted over the nearest surface and resolved through the site's 2 px ordered dither, on the black), the ground
+ * items' names, the loot's window and the pet's line as the player's client drew them, and what happened written over
+ * it ("new personal best", "new collection log slot", a pet, a level...). Sent with the upload as its "card" part; the
+ * relay keeps it beside the moment and posts it to the page's Discord, and outside.wiki's fight preview shows it
+ * (outstation's relay/src/discord.ts, "The picture").
+ *
+ * It reads the moment's own file (ghillie's replay/3d/MOMENT-FORMAT.md), so it draws whatever EncounterScene wrote, and
+ * a test draws a real one. The camera is moment.js's keptView and viewMatrix; the splat its two passes and resolve, in
+ * software. About a quarter of a second on the sender's thread, never the client's.
+ */
+final class MomentCard
+{
+	static final int W = 1200, H = 630;
+	/** a picture at most, as the relay takes it (its CARD_MOST) */
+	static final int MOST = 2 * 1024 * 1024;
+	/** the view's own height and how far it's lifted, as the relay's sketch frames it (the caption's room below) */
+	private static final int VH = 700, LIFT = 40;
+	private static final int CELL = 2;
+	private static final float COVER = 3.6f;
+	private static final int[] BAYER = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+	static final Color LIME = new Color(0xb9ff00), TEAL = new Color(0x0494aa);
+
+	private MomentCard()
+	{
+	}
+
+	/** What happened, for the words over the picture: large, then the line under it. */
+	static String[] words(String who, EncounterStrip.Summary s)
+	{
+		String foe = clean(s.foe instanceof String ? (String) s.foe : "a fight");
+		String name = clean(who);
+		if (s.glimpse != null)
+		{
+			switch (s.glimpse)
+			{
+				case "pet":
+					return new String[]{"a pet", line(name, "a pet".equals(foe) ? null : foe)};
+				case "slot":
+					return new String[]{"new collection log slot", line(name, foe)};
+				case "task":
+					return new String[]{"combat task", line(name, foe)};
+				case "level":
+				{
+					java.util.regex.Matcher m = java.util.regex.Pattern.compile("^(.*) level (\\d+)$").matcher(foe);
+					return m.matches() ? new String[]{"level " + m.group(2), line(name, m.group(1))} : new String[]{foe, name};
+				}
+				default:
+					return new String[]{"a glimpse", line(name, foe)};
+			}
+		}
+		String best = null, last = null;
+		if (s.times != null)
+		{
+			for (Object o : s.times)
+			{
+				if (o instanceof Map)
+				{
+					Object t = ((Map<?, ?>) o).get("time");
+					if (t instanceof String)
+					{
+						last = (String) t;
+						if (Boolean.TRUE.equals(((Map<?, ?>) o).get("best")) && best == null)
+						{
+							best = (String) t;
+						}
+					}
+				}
+			}
+		}
+		if (best != null)
+		{
+			return new String[]{"new personal best", line(name, foe, best)};
+		}
+		String time = last != null ? last : length((int) Math.round(s.ticks));
+		if (!s.slots.isEmpty())
+		{
+			return new String[]{s.slots.size() > 1 ? "new collection log slots" : "new collection log slot", line(name, foe, String.join(", ", s.slots))};
+		}
+		return new String[]{s.diedIn() ? "the subject fell" : "recovered footage", line(name, foe, time)};
+	}
+
+	private static String length(int ticks)
+	{
+		int sec = Math.round(ticks * 0.6f);
+		return sec / 60 + ":" + (sec % 60 < 10 ? "0" : "") + sec % 60;
+	}
+
+	private static String clean(String s)
+	{
+		String t = s == null ? "" : s.replaceAll("[\\u0000-\\u001f\\u007f]", " ").replaceAll("\\s+", " ").trim();
+		return t.length() > 60 ? t.substring(0, 60) : t;
+	}
+
+	private static String line(String... parts)
+	{
+		StringBuilder b = new StringBuilder();
+		for (String p : parts)
+		{
+			if (p != null && !p.isEmpty())
+			{
+				b.append(b.length() > 0 ? " ✼ " : "").append(p);
+			}
+		}
+		return clean(b.toString());
+	}
+
+	// ---- the file -------------------------------------------------------------------------------------------------
+
+	/** The moment as drawn: every dot shown at the anchor frame, its place, colour, class and size. */
+	static final class Dots
+	{
+		JsonObject meta;
+		int n;
+		float[] x, y, z, size;
+		int[] rgb;
+		byte[] cls;
+		BufferedImage window, chat;
+	}
+
+	static Dots read(byte[] file) throws IOException
+	{
+		byte[] b = file;
+		if (b.length > 2 && (b[0] & 0xff) == 0x1f && (b[1] & 0xff) == 0x8b)
+		{
+			try (InputStream in = new GZIPInputStream(new ByteArrayInputStream(file)))
+			{
+				b = readAll(in);
+			}
+		}
+		ByteBuffer bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
+		if (bb.getInt(0) != 0x544e4d4f)
+		{
+			throw new IOException("not a moment");
+		}
+		int flags = b[5] & 0xff, m = bb.getShort(6) & 0xffff, n = bb.getInt(8);
+		JsonObject meta = new JsonParser().parse(new String(b, 12, m, StandardCharsets.UTF_8)).getAsJsonObject();
+		int p = 12 + m;
+		int anchor = meta.has("frame") ? meta.get("frame").getAsInt() : 0;
+
+		// the still dots
+		Dots d = new Dots();
+		d.meta = meta;
+		int[] still = new int[n];
+		float[] sx = new float[n], sy = new float[n], sz = new float[n];
+		byte[] sc = new byte[n];
+		int vx = 0, vy = 0, vz = 0, r = 0, g = 0, bl = 0;
+		for (int j = 0; j < n; j++)
+		{
+			vx = (short) (vx + unzig((b[p + j] & 0xff) | (b[p + n + j] & 0xff) << 8));
+			vy = (short) (vy + unzig((b[p + 2 * n + j] & 0xff) | (b[p + 3 * n + j] & 0xff) << 8));
+			vz = (short) (vz + unzig((b[p + 4 * n + j] & 0xff) | (b[p + 5 * n + j] & 0xff) << 8));
+			r = (r + b[p + 6 * n + j]) & 0xff;
+			g = (g + b[p + 7 * n + j]) & 0xff;
+			bl = (bl + b[p + 8 * n + j]) & 0xff;
+			sx[j] = vx;
+			sy[j] = vy;
+			sz[j] = vz;
+			still[j] = r << 16 | g << 8 | bl;
+			sc[j] = b[p + 9 * n + j];
+		}
+		p += 10 * n;
+
+		// the moving dots at the anchor frame
+		List<Float> mx = new ArrayList<>(), my = new ArrayList<>(), mz = new ArrayList<>(), ms = new ArrayList<>();
+		List<Integer> mc = new ArrayList<>();
+		List<Byte> mk = new ArrayList<>();
+		if ((flags & 1) != 0 && p + 8 <= b.length)
+		{
+			int tracks = bb.getInt(p);
+			int frames = bb.getShort(p + 4) & 0xffff;
+			int row = p + 8;
+			p = row + 12 * tracks;
+			for (int t = 0; t < tracks; t++)
+			{
+				int from = bb.getShort(row + 12 * t) & 0xffff, len = bb.getShort(row + 12 * t + 2) & 0xffff;
+				int tn = bb.getInt(row + 12 * t + 4);
+				byte tc = b[row + 12 * t + 8];
+				boolean shownPlanes = (b[row + 12 * t + 10] & 1) != 0;
+				int thin = b[row + 12 * t + 11] & 0xff;
+				float big = (float) Math.min(1.6, Math.sqrt(1 + thin));
+				int[] col = new int[tn];
+				int cr = 0, cg = 0, cb = 0;
+				for (int i = 0; i < tn; i++)
+				{
+					cr = (cr + b[p + i]) & 0xff;
+					cg = (cg + b[p + tn + i]) & 0xff;
+					cb = (cb + b[p + 2 * tn + i]) & 0xff;
+					col[i] = cr << 16 | cg << 8 | cb;
+				}
+				p += 3 * tn;
+				int nb = (tn + 7) >> 3;
+				int[] px = new int[tn], py = new int[tn], pz = new int[tn];
+				int k = anchor - from;
+				for (int f = 0; f < len; f++)
+				{
+					int ax = 0, ay = 0, az = 0;
+					for (int i = 0; i < tn; i++)
+					{
+						int dx = unzig((b[p + i] & 0xff) | (b[p + tn + i] & 0xff) << 8);
+						int dy = unzig((b[p + 2 * tn + i] & 0xff) | (b[p + 3 * tn + i] & 0xff) << 8);
+						int dz = unzig((b[p + 4 * tn + i] & 0xff) | (b[p + 5 * tn + i] & 0xff) << 8);
+						if (f == 0)
+						{
+							ax = (short) (ax + dx);
+							ay = (short) (ay + dy);
+							az = (short) (az + dz);
+							px[i] = ax;
+							py[i] = ay;
+							pz[i] = az;
+						}
+						else
+						{
+							px[i] = (short) (px[i] + dx);
+							py[i] = (short) (py[i] + dy);
+							pz[i] = (short) (pz[i] + dz);
+						}
+					}
+					p += 6 * tn;
+					int vis = p;
+					if (shownPlanes)
+					{
+						p += nb;
+					}
+					if (f == k)
+					{
+						for (int i = 0; i < tn; i++)
+						{
+							if (shownPlanes && ((b[vis + (i >> 3)] >> (i & 7)) & 1) == 0)
+							{
+								continue;
+							}
+							mx.add((float) px[i]);
+							my.add((float) py[i]);
+							mz.add((float) pz[i]);
+							mc.add(col[i]);
+							mk.add(tc);
+							ms.add(big);
+						}
+					}
+				}
+			}
+			// the pictures
+			if ((flags & 2) != 0 && p + 4 <= b.length)
+			{
+				int l = bb.getInt(p);
+				d.window = image(b, p + 4, l);
+				p += 4 + l;
+			}
+			if ((flags & 4) != 0 && p + 4 <= b.length)
+			{
+				int l = bb.getInt(p);
+				d.chat = image(b, p + 4, l);
+			}
+		}
+		int all = n + mx.size();
+		d.n = all;
+		d.x = new float[all];
+		d.y = new float[all];
+		d.z = new float[all];
+		d.size = new float[all];
+		d.rgb = new int[all];
+		d.cls = new byte[all];
+		System.arraycopy(sx, 0, d.x, 0, n);
+		System.arraycopy(sy, 0, d.y, 0, n);
+		System.arraycopy(sz, 0, d.z, 0, n);
+		System.arraycopy(still, 0, d.rgb, 0, n);
+		System.arraycopy(sc, 0, d.cls, 0, n);
+		java.util.Arrays.fill(d.size, 0, n, 1f);
+		for (int i = 0; i < mx.size(); i++)
+		{
+			d.x[n + i] = mx.get(i);
+			d.y[n + i] = my.get(i);
+			d.z[n + i] = mz.get(i);
+			d.rgb[n + i] = mc.get(i);
+			d.cls[n + i] = mk.get(i);
+			d.size[n + i] = ms.get(i);
+		}
+		return d;
+	}
+
+	private static BufferedImage image(byte[] b, int at, int len)
+	{
+		if (len <= 0 || at + len > b.length)
+		{
+			return null;
+		}
+		try
+		{
+			return ImageIO.read(new ByteArrayInputStream(b, at, len));
+		}
+		catch (IOException | RuntimeException ex)
+		{
+			return null;
+		}
+	}
+
+	private static int unzig(int z)
+	{
+		return (z >>> 1) ^ -(z & 1);
+	}
+
+	private static byte[] readAll(InputStream in) throws IOException
+	{
+		ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 20);
+		byte[] buf = new byte[1 << 16];
+		int k;
+		while ((k = in.read(buf)) > 0)
+		{
+			out.write(buf, 0, k);
+		}
+		return out.toByteArray();
+	}
+
+	// ---- the camera (moment.js's keptView and viewMatrix; camera.js's sums) ---------------------------------------
+
+	static final class View
+	{
+		float cy, sy, cp, sp, ex, ey, ez, focal;
+		final float[] out = new float[3];
+
+		/** camera space: x right, y down, z ahead */
+		float[] at(float x, float y, float z)
+		{
+			float tx = x - ex, ty = -y - ey, tz = -z - ez;
+			float x1 = cy * tx + sy * tz, z1 = -sy * tx + cy * tz;
+			out[0] = x1;
+			out[1] = cp * ty - sp * z1;
+			out[2] = sp * ty + cp * z1;
+			return out;
+		}
+	}
+
+	static View kept(JsonObject meta, int h)
+	{
+		JsonObject c = meta.has("camera") && meta.get("camera").isJsonObject() ? meta.getAsJsonObject("camera") : null;
+		float yaw = c != null ? c.get("yaw").getAsFloat() : 0f, pitch = c != null ? c.get("pitch").getAsFloat() : 0.55f;
+		int zoom = c != null ? c.get("zoom").getAsInt() : 512;
+		int to2048 = (int) Math.floor((float) (pitch * 325.9493f) + 0.5) & 2047;
+		int over = Math.max(0, Math.min(100, h - 334));
+		int dist = ((64 * over) / 100 + 256) * (to2048 * 3 + 600) / 256;
+		int fov = (int) Math.pow(2, 7 + zoom / 256f);
+		View v = new View();
+		v.focal = (float) (h * fov / 334);
+		float fy = 8 + 25 + (25 * zoom) / 256;
+		v.cy = (float) Math.cos(yaw);
+		v.sy = (float) Math.sin(yaw);
+		v.cp = (float) Math.cos(pitch);
+		v.sp = (float) Math.sin(pitch);
+		// (the eye: back along the pitch and yaw from what it looks at; the client's axes, y down, z north)
+		v.ex = v.sy * v.cp * dist;
+		v.ey = -fy - v.sp * dist;
+		v.ez = -v.cy * v.cp * dist;
+		return v;
+	}
+
+	// ---- the drawing ----------------------------------------------------------------------------------------------
+
+	/** The moment's picture as a PNG, with `words` (what happened, and the line under it) and `address` written over it. */
+	static byte[] draw(byte[] moment, String[] words, String address) throws IOException
+	{
+		BufferedImage img = picture(read(moment), words, address);
+		ByteArrayOutputStream out = new ByteArrayOutputStream(1 << 18);
+		ImageIO.write(img, "png", out);
+		return out.toByteArray();
+	}
+
+	static BufferedImage picture(Dots d, String[] words, String address)
+	{
+		JsonObject meta = d.meta;
+		View v = kept(meta, VH);
+		float[] spacing = {9, 9, 4, 5};
+		if (meta.has("spacing") && meta.get("spacing").isJsonArray())
+		{
+			JsonArray a = meta.getAsJsonArray("spacing");
+			for (int i = 0; i < 4 && i < a.size(); i++)
+			{
+				spacing[i] = a.get(i).getAsFloat();
+			}
+		}
+		int cw = W / CELL, ch = H / CELL;
+		float cx0 = W / 2f, cy0 = VH / 2f - LIFT;
+		float[] depth = new float[cw * ch];
+		java.util.Arrays.fill(depth, Float.MAX_VALUE);
+		// each dot's place on the picture, in cells, and its radius
+		int n = d.n;
+		float[] qx = new float[n], qy = new float[n], qz = new float[n], qr = new float[n];
+		for (int i = 0; i < n; i++)
+		{
+			float[] c = v.at(d.x[i], d.y[i], d.z[i]);
+			if (c[2] < 24)
+			{
+				qz[i] = -1;
+				continue;
+			}
+			float k = v.focal / c[2];
+			qx[i] = (cx0 + c[0] * k) / CELL;
+			qy[i] = (cy0 + c[1] * k) / CELL;
+			qz[i] = c[2];
+			int cls = d.cls[i] & 3;
+			qr[i] = Math.max(0.5f, spacing[cls] * d.size[i] * k / CELL);
+		}
+		// the nearest surface, pushed back a little
+		for (int i = 0; i < n; i++)
+		{
+			if (qz[i] <= 0)
+			{
+				continue;
+			}
+			float rr = qr[i] * 0.6f, push = qz[i] + spacing[d.cls[i] & 3] * d.size[i] * 1.5f;
+			int x0 = (int) Math.floor(qx[i] - rr), x1 = (int) Math.ceil(qx[i] + rr), y0 = (int) Math.floor(qy[i] - rr), y1 = (int) Math.ceil(qy[i] + rr);
+			for (int y = Math.max(0, y0); y <= Math.min(ch - 1, y1); y++)
+			{
+				for (int x = Math.max(0, x0); x <= Math.min(cw - 1, x1); x++)
+				{
+					float dx = x + 0.5f - qx[i], dy = y + 0.5f - qy[i];
+					if (dx * dx + dy * dy <= rr * rr + 0.25f && push < depth[y * cw + x])
+					{
+						depth[y * cw + x] = push;
+					}
+				}
+			}
+		}
+		// every dot within that of it, added in by a gaussian across its disc
+		float[] wr = new float[cw * ch], wg = new float[cw * ch], wb = new float[cw * ch], ww = new float[cw * ch];
+		for (int i = 0; i < n; i++)
+		{
+			if (qz[i] <= 0)
+			{
+				continue;
+			}
+			float rr = qr[i];
+			int x0 = (int) Math.floor(qx[i] - rr), x1 = (int) Math.ceil(qx[i] + rr), y0 = (int) Math.floor(qy[i] - rr), y1 = (int) Math.ceil(qy[i] + rr);
+			int c = d.rgb[i];
+			float r = (c >> 16 & 0xff) / 255f, g = (c >> 8 & 0xff) / 255f, b = (c & 0xff) / 255f;
+			float inv = 1f / Math.max(0.35f, rr * rr);
+			for (int y = Math.max(0, y0); y <= Math.min(ch - 1, y1); y++)
+			{
+				for (int x = Math.max(0, x0); x <= Math.min(cw - 1, x1); x++)
+				{
+					int at = y * cw + x;
+					if (qz[i] > depth[at])
+					{
+						continue;
+					}
+					float dx = x + 0.5f - qx[i], dy = y + 0.5f - qy[i];
+					float q = (dx * dx + dy * dy) * inv;
+					if (q > 1.2f)
+					{
+						continue;
+					}
+					float w = (float) Math.exp(-2.5f * q);
+					wr[at] += r * w;
+					wg[at] += g * w;
+					wb[at] += b * w;
+					ww[at] += w;
+				}
+			}
+		}
+		// the resolve: the weighted colour where enough is covered, by the dither; the edge's fade
+		BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
+		int[] px = new int[W * H];
+		float fade = 0.035f * Math.min(cw, ch);
+		for (int y = 0; y < ch; y++)
+		{
+			for (int x = 0; x < cw; x++)
+			{
+				int at = y * cw + x;
+				if (ww[at] <= 0)
+				{
+					continue;
+				}
+				float cover = 1f - (float) Math.exp(-ww[at] * COVER);
+				float edge = Math.min(1f, Math.min(Math.min(x, cw - 1 - x), Math.min(y, ch - 1 - y)) / fade);
+				if (cover * edge <= (BAYER[(y & 3) * 4 + (x & 3)] + 0.5f) / 16f)
+				{
+					continue;
+				}
+				int r = Math.min(255, Math.round(wr[at] / ww[at] * 255)), g = Math.min(255, Math.round(wg[at] / ww[at] * 255)),
+					b = Math.min(255, Math.round(wb[at] / ww[at] * 255));
+				int rgb = r << 16 | g << 8 | b;
+				for (int yy = 0; yy < CELL; yy++)
+				{
+					java.util.Arrays.fill(px, (y * CELL + yy) * W + x * CELL, (y * CELL + yy) * W + x * CELL + CELL, rgb);
+				}
+			}
+		}
+		img.setRGB(0, 0, W, H, px, 0, W);
+
+		Graphics2D g = img.createGraphics();
+		g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+		g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+		Fonts f = Fonts.get();
+		labels(g, d, v, cx0, cy0, f);
+		pictures(g, d);
+		caption(g, words, address, f);
+		g.dispose();
+		return img;
+	}
+
+	/** The ground items' names over their tiles at the anchor frame, as RuneLite's Ground Items plugin writes them. */
+	private static void labels(Graphics2D g, Dots d, View v, float cx0, float cy0, Fonts f)
+	{
+		JsonObject meta = d.meta;
+		if (!meta.has("labels") || !meta.get("labels").isJsonArray())
+		{
+			return;
+		}
+		int frame = meta.has("frame") ? meta.get("frame").getAsInt() : 0;
+		g.setFont(f.small16);
+		Map<String, Integer> stacked = new HashMap<>();
+		for (JsonElement e : meta.getAsJsonArray("labels"))
+		{
+			try
+			{
+				JsonObject l = e.getAsJsonObject();
+				int from = l.has("from") ? l.get("from").getAsInt() : 0, to = l.has("to") ? l.get("to").getAsInt() : Integer.MAX_VALUE;
+				if (frame < from || frame >= to)
+				{
+					continue;
+				}
+				JsonArray at = l.getAsJsonArray("at");
+				float[] c = v.at(at.get(0).getAsFloat(), at.get(1).getAsFloat(), at.get(2).getAsFloat());
+				if (c[2] < 24)
+				{
+					continue;
+				}
+				String key = at.get(0).getAsInt() + "," + at.get(2).getAsInt();
+				int k = stacked.merge(key, 1, Integer::sum) - 1;
+				float s = v.focal / c[2];
+				String text = l.get("text").getAsString();
+				int w = g.getFontMetrics().stringWidth(text);
+				int x = Math.round(cx0 + c[0] * s - w / 2f), y = Math.round(cy0 + c[1] * s) - 15 * k;
+				g.setColor(Color.BLACK);
+				g.drawString(text, x + 1, y + 1);
+				g.setColor(Color.decode(l.get("color").getAsString()));
+				g.drawString(text, x, y);
+			}
+			catch (RuntimeException ex)
+			{
+				// (a label it can't read: left out)
+			}
+		}
+	}
+
+	/** The loot's window centred, and the pet's line low on the left, as the player's client drew them. */
+	private static void pictures(Graphics2D g, Dots d)
+	{
+		if (d.window != null)
+		{
+			double k = Math.min(1, Math.min(W * 0.42 / d.window.getWidth(), H * 0.42 / d.window.getHeight()));
+			int w = (int) Math.round(d.window.getWidth() * k), h = (int) Math.round(d.window.getHeight() * k);
+			g.drawImage(d.window, (W - w) / 2, (H - h) / 2 - 30, w, h, null);
+		}
+		if (d.chat != null)
+		{
+			double k = Math.min(1, Math.min((W - 72) / (double) d.chat.getWidth(), H / 5.0 / d.chat.getHeight()));
+			int w = (int) Math.round(d.chat.getWidth() * k), h = (int) Math.round(d.chat.getHeight() * k);
+			g.drawImage(d.chat, 36, H - 150 - h, w, h, null);
+		}
+	}
+
+	/** The words: whose file, what happened large in lime, the line under it, the page's address. */
+	private static void caption(Graphics2D g, String[] words, String address, Fonts f)
+	{
+		g.setPaint(new GradientPaint(0, H - 230, new Color(0, 0, 0, 0), 0, H - 100, new Color(0, 0, 0, 220)));
+		g.fillRect(0, H - 230, W, 230);
+		g.setColor(Color.BLACK);
+		g.fillRect(0, H - 40, W, 40);
+		mixed(g, "⊂λ,ｍ⊙ recovered footage ✼ ", 36, 54, f.small32, f.fallback32, new Color(0x9a9a9a), 2);
+		int at = 36 + width(g, "⊂λ,ｍ⊙ recovered footage ✼ ", f.small32, f.fallback32);
+		mixed(g, "Outside", at, 54, f.small32, f.fallback32, TEAL, 2);
+		mixed(g, words[0], 36, H - 100, f.bold48, f.fallback48, LIME, 3);
+		mixed(g, words.length > 1 ? words[1] : "", 36, H - 48, f.bold32, f.fallback32, Color.WHITE, 2);
+		if (address != null)
+		{
+			int w = width(g, address, f.small32, f.fallback32);
+			mixed(g, address, W - 36 - w, H - 48, f.small32, f.fallback32, TEAL, 2);
+		}
+	}
+
+	/** Text in the game's font, any letter it hasn't in the fallback, with a shadow `sh` px down and right. */
+	private static void mixed(Graphics2D g, String text, int x, int y, Font font, Font fallback, Color colour, int sh)
+	{
+		for (int pass = 0; pass < 2; pass++)
+		{
+			int cx = pass == 0 ? x + sh : x, cy = pass == 0 ? y + sh : y;
+			g.setColor(pass == 0 ? Color.BLACK : colour);
+			for (String[] run : runs(text, font))
+			{
+				Font use = run[1] != null ? font : fallback;
+				g.setFont(use);
+				g.drawString(run[0], cx, cy);
+				cx += g.getFontMetrics().stringWidth(run[0]);
+			}
+		}
+	}
+
+	private static int width(Graphics2D g, String text, Font font, Font fallback)
+	{
+		int w = 0;
+		for (String[] run : runs(text, font))
+		{
+			g.setFont(run[1] != null ? font : fallback);
+			w += g.getFontMetrics().stringWidth(run[0]);
+		}
+		return w;
+	}
+
+	/** The text in runs the font can draw ([text, "y"]) and runs it can't ([text, null]). */
+	private static List<String[]> runs(String text, Font font)
+	{
+		List<String[]> out = new ArrayList<>();
+		StringBuilder b = new StringBuilder();
+		Boolean can = null;
+		for (int i = 0; i < text.length(); )
+		{
+			int cp = text.codePointAt(i);
+			boolean c = font.canDisplay(cp);
+			if (can != null && c != can)
+			{
+				out.add(new String[]{b.toString(), can ? "y" : null});
+				b.setLength(0);
+			}
+			can = c;
+			b.appendCodePoint(cp);
+			i += Character.charCount(cp);
+		}
+		if (b.length() > 0)
+		{
+			out.add(new String[]{b.toString(), can != null && can ? "y" : null});
+		}
+		return out;
+	}
+
+	/** The game's fonts as RuneLite has them (FontManager), at whole multiples of their own size, else the JVM's. */
+	static final class Fonts
+	{
+		Font small16, small32, bold32, bold48, fallback32, fallback48;
+		private static Fonts made;
+
+		static synchronized Fonts get()
+		{
+			if (made != null)
+			{
+				return made;
+			}
+			Fonts f = new Fonts();
+			Font small, bold;
+			try
+			{
+				small = net.runelite.client.ui.FontManager.getRunescapeSmallFont();
+				bold = net.runelite.client.ui.FontManager.getRunescapeBoldFont();
+			}
+			catch (Throwable ex)
+			{
+				small = new Font(Font.SANS_SERIF, Font.PLAIN, 16);
+				bold = new Font(Font.SANS_SERIF, Font.BOLD, 16);
+			}
+			f.small16 = small.deriveFont(16f);
+			f.small32 = small.deriveFont(32f);
+			f.bold32 = bold.deriveFont(32f);
+			f.bold48 = bold.deriveFont(48f);
+			f.fallback32 = new Font(Font.SANS_SERIF, Font.BOLD, 24);
+			f.fallback48 = new Font(Font.SANS_SERIF, Font.BOLD, 36);
+			made = f;
+			return f;
+		}
+	}
+}

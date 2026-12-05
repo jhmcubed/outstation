@@ -22,6 +22,8 @@
 //                                                    MAX_MOMENT; the tick also as the X-Moment-Tick header), one a fight
 //   GET    /fights/<channel>/<id>/moment.bin         the moment (whoever may see the fight)
 //   DELETE /fights/<channel>/<id>/moment             the moment taken away (the owner's)
+//   GET    /fights/<channel>/<id>/card.png           the moment drawn for a link's preview, when it has been (whoever
+//                                                    may see the fight; 12/05/2026, discord.ts's "The picture")
 //   POST   /fights/<channel>?bestshow=...            410: the switch is gone (12/03/2026, below)
 //   POST   /fights/<channel>/<id>?times=1            its kill times (the owner's; the body {"times": [FightTime, ...]},
 //                                                    at most MAX_TIMES_BODY bytes, [] for "read: the game gave none")
@@ -124,6 +126,7 @@ export interface Fight {
   unlisted?: true; // (with public false) opened by anyone with its link, listed for no one but its owner (12/02/2026)
   up: number; // when it was put up (unix ms)
   moment?: { tick: number; size: number; at: number }; // its scene moment, if its owner kept one (at: when, unix ms)
+  card?: { size: number; at: number }; // (12/05/2026, discord.ts's "The picture") its moment drawn for a link's preview
   kept?: true; // kept for good: never trimmed by days or the most (11/21/2026)
   featured?: true; // (in a list only: the one the page features)
   moment_missing?: string; // why the plugin sent it with no moment, in its own words (11/21/2026; the page may make one)
@@ -260,6 +263,21 @@ export function fightKey(channel: string, id: string): string {
 
 export function momentKey(channel: string, id: string): string {
   return `fights/${channel}/${id}.moment.bin`;
+}
+
+export function cardKey(channel: string, id: string): string {
+  return `fights/${channel}/${id}.card.png`;
+}
+
+/** A moment's picture's bytes at most (a 1200 by 630 PNG; discord.ts's "The picture"). */
+export const CARD_MOST = 2 * 1024 * 1024;
+
+/** Whether bytes are a PNG of the picture's size (1200 by 630, its IHDR read). */
+export function isCard(b: Uint8Array): boolean {
+  const sig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  if (b.length < 33 || b.length > CARD_MOST || sig.some((x, i) => b[i] !== x)) return false;
+  const v = new DataView(b.buffer, b.byteOffset, b.length);
+  return v.getUint32(16) === 1200 && v.getUint32(20) === 630;
 }
 
 /** The list as a viewer sees it: every fight for the owner, the shown ones for anyone else, and for anyone who names an
@@ -448,9 +466,9 @@ export function isHeader(line: string | null): boolean {
 
 /** An upload's parts, checked: the fight's entry (without its id, public or up), how meta asked it shown (true, false,
  *  "unlisted" or null for the relay's default) and its file, or why not. */
-export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "id" | "public" | "up">; file: Uint8Array; public: boolean | "unlisted" | null; moment: { file: Uint8Array; tick: number } | null } | [number, string]> {
+export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "id" | "public" | "up">; file: Uint8Array; public: boolean | "unlisted" | null; moment: { file: Uint8Array; tick: number } | null; card: Uint8Array | null } | [number, string]> {
   const n = parseInt(request.headers.get("content-length") || "0") || 0;
-  if (n > MAX_FIGHT + MAX_MOMENT + 64 * 1024) return [413, "a recording is 8 MB at most (gzipped)"];
+  if (n > MAX_FIGHT + MAX_MOMENT + CARD_MOST + 64 * 1024) return [413, "a recording is 8 MB at most (gzipped)"];
   let form: FormData;
   try { form = await request.formData(); } catch { return [400, "an upload is multipart: meta and fight"]; }
   const f = form.get("fight"), metaS = form.get("meta");
@@ -505,8 +523,16 @@ export async function readFight(request: Request): Promise<{ meta: Omit<Fight, "
     if (meta.ticks > 0 && tick > meta.ticks + 1) return [400, "that tick is past the fight's end"];
     moment = { file: mfile, tick };
   }
+  // (its moment's picture, update 10, 12/05/2026: discord.ts's "The picture"; with a moment only, and one that isn't a
+  // 1200 by 630 PNG left out, never refusing the fight)
+  let card: Uint8Array | null = null;
+  const cf = form.get("card");
+  if (moment && cf instanceof File && cf.size <= CARD_MOST) {
+    const b = new Uint8Array(await cf.arrayBuffer());
+    if (isCard(b)) card = b;
+  }
   // (meta's public: true, false, or "unlisted", 12/02/2026; anything else the relay's FIGHTS_PUBLIC)
-  return { meta, file, public: typeof m.public === "boolean" || m.public === "unlisted" ? m.public : null, moment };
+  return { meta, file, public: typeof m.public === "boolean" || m.public === "unlisted" ? m.public : null, moment, card };
 }
 
 /** The list without what's too old or past the most, and what goes (whose files go too); newest first. days 0: none

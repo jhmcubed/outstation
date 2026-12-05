@@ -1058,6 +1058,14 @@ moments a page (raised from 20 and 30 for the automatic sends: a raid splits int
 an hour, but a busy hour of short bosses can pass 40; one a minute still caps a key run away), each kept in the
 channel's memory (a sleep forgets it, which only loosens it).
 
+**The moment's picture (12/05/2026, update 10).** With a moment, the upload may also carry a `card` part: a 1200 by 630
+PNG of the moment as the plugin drew it (MomentCard.java: the moment from its kept camera, what happened written over
+it), at most 2 MB. The relay keeps it beside the moment (`fights/<channel>/<id>.card.png`), marks the fight
+`"card": {size, at}` and serves it at `GET /fights/<channel>/<id>/card.png` to whoever may open the fight; outside.wiki's
+preview of the fight's link uses it as its picture, so it's what Discord shows under the page's post. One that isn't a
+1200 by 630 PNG, or comes without a moment, is left out and never refuses the fight. A fight from an older plugin has
+none; the relay can ask the `moment-card` workflow to draw one (tools/moment-card) once its `CARD_DISPATCH` is set.
+
 The relay checks only the file's first line: other
 players' names, other people's chat, exact XP and mouse presses are taken out by the page before it sends
 (ghillie's strip.js). They go with the page when it's taken down (`DELETE /channels/<channel>`).
