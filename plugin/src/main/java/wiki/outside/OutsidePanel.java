@@ -1469,7 +1469,8 @@ public class OutsidePanel extends PluginPanel
 			}
 			String line = words != null ? words
 				: broken != null ? "stopped: " + broken + ". Paste a new webhook to start again."
-				: Boolean.TRUE.equals(set) ? "posting to your webhook" + (posted > 0 ? ", " + posted + " fight" + (posted == 1 ? "" : "s") + " so far" : "")
+				// (12/05/2026, Jace: "is 'posting to your webhook' meant to stay there permanently?": it read as still at work)
+				: Boolean.TRUE.equals(set) ? "webhook set \u2713" + (posted > 0 ? " \u00b7 " + posted + " posted so far" : "")
 				: "no webhook set: nothing's posted";
 			discordLine.setText("<html><div style='width:155px'>" + esc(line) + "</div></html>");
 			revalidate();
