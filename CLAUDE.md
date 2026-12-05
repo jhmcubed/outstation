@@ -21,8 +21,8 @@ jhmcubed/ghillie.
   README and anything it points players to stay free of it too. Its only official download is this repository's
   Releases page.
 - **Names** (12/04/2026): an outstation is a player's place on the Array (their page, channel, light); the program is
-  the ⊂λ,ｍ⊙ trail camera; live is rolling, off is dark (no "transmitting" for players); the plugin's fights are
-  encounters, its other captures glimpses. Code, files, `outstation1:` keys and this repository keep the old names.
+  the ⊂λ,ｍ⊙ trail camera; a player is rolling with its feed, transmitting with the plugin alone (12/05/2026), and
+  dark when off; the plugin's fights are encounters, its other captures glimpses. Code, files, `outstation1:` keys and this repository keep the old names.
 - **Checks**: GitHub's tests.yml runs the relay's, the client's and the plugin's (gradle can't reach
   repo.runelite.net from the cloud sessions, so the plugin job on a pull request is the build). Merge your own pull
   request once they pass.
