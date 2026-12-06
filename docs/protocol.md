@@ -1296,12 +1296,21 @@ desk next connects. Both outstations must be on the same relay.
 
 ## The aether (11/07/2026)
 
+**Only pages talk (12/06/2026, ghillie: "visitors without a page can only read").** A visitor's socket hears the room
+and is told `{"aether_read_only": true}`; anything it sends is answered the same and goes nowhere. A visitor who brings
+their page's key (as below) is in as their page and talks. A line with a word the ASCII maker turns away is answered
+`{"aether_refused": why}` and never shown. A page's line carries the title it wears (`"title": {"name", "place"}`, Badges,
+below). When a page's drought breaks, its channel adds one line `from: "drought"` ("the drought broke over <page>: <item>
+at <x>x rate"); a page's socket may cheer it once with `{"gz": <line id>}`, and everyone hears `{"aether_gz": {"id",
+"n"}}` (a line's `gz` is its count).
+
 One room for every outstation and every visitor on the relay, as IRC's channels were (Jace: "a global chat… seeing people
 spam ascii art and stuff. reminds me of IRC and AOL Instant Messenger. i want this to feel like a real network people are
 joining"). Both relays: the Worker's `relay/src/aether.ts`, one Durable Object for the whole relay; relay-py's `Aether`
 and `Relay.aether_socket`. Outside shows it as a tab beside a transmission's chat, the client as a tab of its own
 (client/src/aether.rs).
 
+    ws(s)://<relay>/aether?read=1&device=<random id>                      a reader, no name (12/06/2026)
     ws(s)://<relay>/aether?name=<name>&device=<random id>                 a visitor
     ws(s)://<relay>/aether?channel=<channel>&key=<key>&v=<its version>    an outstation, under its channel's name
     GET <relay>/aether                                                     the room before joining: {"lines", "here"}
@@ -1984,3 +1993,20 @@ The units changed once (12/03/2026, `BADGES_V` 2, kept at `badges-v`): `log` fro
 what's kept, and its `year` given `years` from when it was reached; the rest stay. The quest, diary, max and music badges
 stay once reached when the game takes them back (a new quest, diary, skill or track): the page dims them from what it
 reads now.
+
+### How they play, and the titles (12/06/2026)
+
+More badges, from what the relay already has (`relay/src/playstyle.ts`, its header for each): `night` (kills begun
+between midnight and 5, the owner's time: their own browser sends `{"tz": minutes ahead of UTC}` beside a layout post,
+kept in the channel's meta, never shown), `second` (a trip whose fastest kill came after its 25th), `metro` (the longest
+run of one boss's kills each within 3 s of the last), `fresh` (days off between sessions, added up), `away` (the longest
+break, for the titles), `neighbour` (another open page fought the same boss within the hour: the Directory's answer to
+`PUT /fights-feed` names them, `{"near": [{channel, at, boss}]}`), `stars` (crashed stars found first with the credit:
+the Directory's answer to `PUT /stars`, `{"first": true}`).
+
+The titles (playstyle.ts's `TITLES`) each come from one badge's kept count, so one had is never lost. `GET /proof` carries
+`"titles": [{id, have, need, got?}]` beside the badges; the layout's `"title": {id, place: "pre" | "post"}` is the one
+worn (shown only once it's had).
+
+The drought (`relay/src/drought.ts`): each open page's driest, told by its channel to the Directory (`PUT /drought`), the
+driest ten handed out with the globe's one read (`GET /globe`'s `"drought": [{channel, n, item, got?, at}]`).

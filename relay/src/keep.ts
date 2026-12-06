@@ -386,8 +386,10 @@ export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"
 export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
 // the card's badges a layout may name (badges.ts's BADGE_IDS and BADGES_SHOWN, the same: test/badges_test.mts checks;
 // here too so this file still imports nothing)
-export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music"];
+export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music", "night", "second", "metro", "fresh", "away", "neighbour", "stars"];
 export const BADGES_SHOWN = 8;
+// the titles a layout may wear (playstyle.ts's TITLE_IDS, the same: test/playstyle_test.mts checks)
+export const TITLE_LAYOUT_IDS = ["night", "patient", "stars", "second", "metro", "rested", "home", "neighbour"];
 // (the badges hung off the card's edges, 12/03/2026: this many at most, besides the row's)
 export const BADGES_HUNG = 8;
 // (a set's tracks kept with the theme, 50 at most: round nine; the layout's most raised from 8 KB for them)
@@ -435,8 +437,20 @@ const plain = (s: unknown, most: number) => typeof s === "string" ? s.replace(/[
 export function layoutShape(d: unknown): Record<string, unknown> | string {
   if (!isObj(d)) return "not a JSON object";
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme" && k !== "badges") return "layout: arrange, hero, theme and badges only";
-  if (!Object.keys(d).length) return "layout: arrange, hero, theme or badges";
+  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme" && k !== "badges" && k !== "title") return "layout: arrange, hero, theme, badges and title only";
+  if (!Object.keys(d).length) return "layout: arrange, hero, theme, badges or title";
+  // (the title worn, 12/06/2026: playstyle.ts's TITLES): {id, place: "pre" | "post"}, null none. One the page hasn't
+  // earned is kept but not shown till it is (playstyle.ts's worn)
+  if (d.title !== undefined) {
+    const t = d.title;
+    if (t === null) out.title = null;
+    else {
+      if (!isObj(t) || typeof t.id !== "string" || !TITLE_LAYOUT_IDS.includes(t.id)) return "title: {id, place}, a title there is";
+      if (t.place !== "pre" && t.place !== "post") return "title's place: pre or post";
+      for (const k of Object.keys(t)) if (k !== "id" && k !== "place") return "title: id and place only";
+      out.title = { id: t.id, place: t.place };
+    }
+  }
   // (the card's badges, 12/03/2026, Jace: "allow for people to edit and choose which badges to display and in what
   // order": {show: [ids]}, the ones shown, in their order, BADGES_SHOWN at most, each once; [] none; null, the page's
   // own choice again (the furthest up their ladders first). A badge named but not reached yet isn't shown till it is.

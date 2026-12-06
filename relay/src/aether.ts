@@ -36,15 +36,32 @@ const NAME = /^[A-Za-z0-9_.~-]{1,64}$/; // a channel
 const DEVICE = /^[\x21-\x7e]{8,64}$/; // a visitor's device id: 8 to 64 characters, printable, no spaces
 const OPEN = 1; // WebSocket.OPEN
 
-type From = "outstation" | "visitor";
+type From = "outstation" | "visitor" | "drought";
 // (page, 11/22/2026: an outstation's line, sent with its page's key, says which page: Outside marks its name with the ✼
 // and links it there, as it marks a note in the register signed with a page's key)
-interface Line { id: number; name: string; text: string; from: From; at: number; who: string; page?: string }
+// (title, 12/06/2026: the title its page wears, playstyle.ts's worn, as it was when the line was said; gz: a drought line's
+// cheers, each page once, gzBy whose)
+interface Line { id: number; name: string; text: string; from: From; at: number; who: string; page?: string; title?: { name: string; place: "pre" | "post" }; gz?: number; gzBy?: string[] }
 interface Ban { who: string; name: string; at: number }
-interface Att { from: From; name: string; who: string; says: number[]; refused?: boolean; page?: string }
+interface Att { from: From; name: string; who: string; says: number[]; refused?: boolean; page?: string; title?: { name: string; place: "pre" | "post" }; read?: true }
 
 /** A line as everyone sees it: never who wrote it (a device or a channel's key), only the name, and an outstation's page. */
-const pub = (l: Line) => ({ id: l.id, name: l.name, text: l.text, from: l.from, at: l.at, ...(l.page ? { page: l.page } : {}) });
+const pub = (l: Line) => ({ id: l.id, name: l.name, text: l.text, from: l.from, at: l.at, ...(l.page ? { page: l.page } : {}), ...(l.title ? { title: l.title } : {}), ...(l.gz ? { gz: l.gz } : {}) });
+
+// Only pages talk (12/06/2026, ghillie: "visitors without a page can only read"): a visitor's socket hears the room but
+// says nothing; one who brings their page's key (as before) is in as their page. A visitor may come in to read with no
+// name at all (?read=1, the front page's chatbox): nothing's checked but the bans.
+// Words that ask for obvious abuse are turned away before anyone sees them (the ASCII maker's list, outside-wiki's
+// src/ascii.js: the same words); the keeper still takes back anything else as before.
+export const AETHER_BLOCK = new RegExp("\\b(" + [
+  "nude", "nudes?", "naked", "nsfw", "porn\\w*", "sex", "sexy", "sexual\\w*", "hentai", "boobs?", "titties", "breasts?", "nipples?",
+  "penis\\w*", "vagina\\w*", "pussy", "genital\\w*", "erotic\\w*", "orgasm\\w*", "fetish\\w*", "loli\\w*",
+  "shota\\w*", "rape\\w*", "gore", "gory", "behead\\w*", "decapitat\\w*", "dismember\\w*", "suicide",
+  "self harm", "swastika\\w*", "nazis?", "kkk", "n[i1]gg\\w*", "f[a4]gg?\\w*", "tranny", "retard\\w*", "kys",
+].join("|") + ")\\b", "i");
+export const aetherBlocked = (text: string) => AETHER_BLOCK.test(text.replace(/[_.\-*]+/g, " "));
+/** a drought line's cheers kept, each page once, at most */
+export const GZ_MOST = 200;
 
 export class Aether extends DurableObject<Env> {
   lines: Line[] = [];
@@ -79,6 +96,8 @@ export class Aether extends DurableObject<Env> {
     const url = new URL(request.url);
     if (url.pathname === "/socket") return this.open(request, url.searchParams);
     if (url.pathname === "/read") return this.read();
+    // (a drought broke, 12/06/2026: from the page's own channel object, never a visitor's: index.ts routes nothing here)
+    if (url.pathname === "/_drought" && request.method === "POST") return this.drought(request);
     // (the day's backup, 12/05/2026; backup.ts: the Directory's, never a visitor's: index.ts routes nothing here)
     if (url.pathname === "/backup" && request.method === "POST") return Response.json(await backupStorage(this.ctx.storage, this.env, url.searchParams.get("day") || "", "aether.obk"));
     if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return this.keeper(request, url.pathname.slice(6));
@@ -143,7 +162,7 @@ export class Aether extends DurableObject<Env> {
   async open(request: Request, q: URLSearchParams): Promise<Response> {
     const ip = request.headers.get("cf-connecting-ip") || "";
     const channel = q.get("channel");
-    let no: [number, string] | null = null, from: From, name: string, who = "";
+    let no: [number, string] | null = null, from: From, name: string, who = "", title: Att["title"] | undefined;
     if (channel !== null) {
       // an outstation: its version as a desk's (MIN_CLIENT), then its key, checked by its channel's object (4001, 4003,
       // 4029 as a desk's; a channel nobody handed out is 4003)
@@ -157,11 +176,20 @@ export class Aether extends DurableObject<Env> {
         try {
           const r = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(channel)).fetch(new Request(
             "https://channel/_key?key=" + encodeURIComponent(q.get("key") || ""), { headers: { "x-channel": channel, "cf-connecting-ip": ip } }));
-          no = ((await r.json()) as { no: [number, string] | null }).no;
+          const rj = (await r.json()) as { no: [number, string] | null; title?: Att["title"] };
+          no = rj.no;
+          if (!no && rj.title) title = rj.title;
         } catch {
           no = [1013, "the relay couldn't check the key: try again"];
         }
       }
+    } else if (q.get("read") === "1") {
+      // a reader (12/06/2026): no name, only a device id for the bans
+      from = "visitor";
+      name = "";
+      const device = q.get("device") || "";
+      if (!DEVICE.test(device)) no = [4002, "a device id is 8 to 64 characters"];
+      else who = "device:" + device;
     } else {
       // a visitor: a name the aether can take, and a device id (what a ban holds on to)
       from = "visitor";
@@ -172,7 +200,7 @@ export class Aether extends DurableObject<Env> {
       else who = "device:" + device;
     }
     if (!no && this.bans.has(who)) no = [4033, "banned from the aether"];
-    if (!no && from === "visitor") {
+    if (!no && from === "visitor" && name) {
       try {
         const r = await this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory"))
           .fetch("https://dir/taken?name=" + encodeURIComponent(channelForm(name)));
@@ -185,8 +213,9 @@ export class Aether extends DurableObject<Env> {
         if (t.taken && t.channel && key) {
           const k = await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(t.channel)).fetch(new Request(
             "https://channel/_key?key=" + encodeURIComponent(key), { headers: { "x-channel": t.channel, "cf-connecting-ip": ip } }));
-          no = ((await k.json()) as { no: [number, string] | null }).no;
-          if (!no) { from = "outstation"; who = "channel:" + t.channel; }
+          const kj = (await k.json()) as { no: [number, string] | null; title?: Att["title"] };
+          no = kj.no;
+          if (!no) { from = "outstation"; who = "channel:" + t.channel; if (kj.title) title = kj.title; }
         } else if (t.taken) no = [4009, "that name belongs to an outstation"];
       } catch {
         no = [1013, "the relay couldn't check the name: try again"];
@@ -200,9 +229,10 @@ export class Aether extends DurableObject<Env> {
       this.keep(ws, { from, name, who, says: [], refused: true });
       this.close(ws, no[0], no[1]);
     } else {
-      this.keep(ws, { from, name, who, says: [], ...(from === "outstation" ? { page: who.slice("channel:".length) } : {}) });
+      this.keep(ws, { from, name, who, says: [], ...(from === "outstation" ? { page: who.slice("channel:".length), ...(title ? { title } : {}) } : { read: true as const }) });
       this.here = null;
       this.send(ws, pyjson({ aether_so_far: this.lines.map(pub) }));
+      if (from === "visitor") this.send(ws, pyjson({ aether_read_only: true }));
       this.hereChanged(ws);
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -217,9 +247,14 @@ export class Aether extends DurableObject<Env> {
     if (a.refused) return;
     let m: any;
     try { m = JSON.parse(msg); } catch { return; }
-    if (!m || typeof m !== "object" || Array.isArray(m) || !("say" in m)) return;
+    if (!m || typeof m !== "object" || Array.isArray(m)) return;
+    // (only pages talk, or cheer: a visitor's socket is told so again)
+    if (a.from !== "outstation") { this.send(ws, pyjson({ aether_read_only: true })); return; }
+    if ("gz" in m) return this.cheer(a, m.gz);
+    if (!("say" in m)) return;
     const text = aetherText(m.say);
     if (!text) return;
+    if (aetherBlocked(text)) { this.send(ws, pyjson({ aether_refused: "that line has a word the aether turns away" })); return; }
     // one line every AETHER_EVERY and AETHER_A_MINUTE a minute, from this socket and from whoever it is (its device, or
     // its channel) however many sockets it opens
     const now = Date.now(), mine = aetherRecent(a.says || [], now), theirs = aetherRecent(this.said.get(a.who) || [], now);
@@ -235,10 +270,40 @@ export class Aether extends DurableObject<Env> {
       for (const [k, t] of this.said) if (!aetherRecent(t, now).length) this.said.delete(k);
     }
     this.nextId++;
-    const line: Line = { id: this.nextId, name: a.name, text, from: a.from, at: now, who: a.who, ...(a.page ? { page: a.page } : {}) };
+    const line: Line = { id: this.nextId, name: a.name, text, from: a.from, at: now, who: a.who, ...(a.page ? { page: a.page } : {}), ...(a.title ? { title: a.title } : {}) };
     this.lines.push(line);
     if (this.lines.length > AETHER_KEPT) this.lines = this.lines.slice(-AETHER_KEPT);
     this.broadcast(pyjson({ aether: pub(line) }));
+    this.saveSoon();
+  }
+
+  /** A drought broke (12/06/2026; playstyle.ts and channel.ts's droughtTell): POST /_drought {page, item, x}, from the
+   *  page's channel object. One line, from "drought", for everyone: "the drought broke over <page>: <item> at <x>x rate". */
+  async drought(request: Request): Promise<Response> {
+    const b = (await request.json().catch(() => null)) as { page?: unknown; item?: unknown; x?: unknown } | null;
+    const page = typeof b?.page === "string" && NAME.test(b.page) ? b.page : "";
+    const item = typeof b?.item === "string" ? b.item.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 60) : "";
+    const x = typeof b?.x === "number" && b.x > 0 && b.x < 1000 ? Math.floor(b.x * 10) / 10 : 0;
+    if (!page || !item || !x) return new Response(null, { status: 400 });
+    const now = Date.now();
+    this.nextId++;
+    const line: Line = { id: this.nextId, name: page, text: "the drought broke over " + page + ": " + item + " at " + x + "x rate", from: "drought", at: now, who: "drought", page };
+    this.lines.push(line);
+    if (this.lines.length > AETHER_KEPT) this.lines = this.lines.slice(-AETHER_KEPT);
+    this.broadcast(pyjson({ aether: pub(line) }));
+    this.saveSoon();
+    return new Response(null, { status: 204 });
+  }
+
+  /** {"gz": id} from a page's socket: one cheer for a drought line, each page once; everyone told {"aether_gz": {id, n}}. */
+  cheer(a: Att, id: unknown) {
+    const line = typeof id === "number" ? this.lines.find((l) => l.id === id) : undefined;
+    if (!line || line.from !== "drought") return;
+    const by = line.gzBy || [];
+    if (by.includes(a.who) || by.length >= GZ_MOST) return;
+    line.gzBy = [...by, a.who];
+    line.gz = line.gzBy.length;
+    this.broadcast(pyjson({ aether_gz: { id: line.id, n: line.gz } }));
     this.saveSoon();
   }
 

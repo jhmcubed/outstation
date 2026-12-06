@@ -139,7 +139,7 @@ import { Held, type HeldAnswer, type Route, answerOf, holdMs, isOk, keptOf } fro
 import { PRESENCE_FRESH_MS, type StarReport, WHERE_FRESH_MS } from "./game";
 import { StarList } from "./stars";
 import { fileKey, serveFile, ID } from "./clips";
-import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight, type FeedFight, type UpSum, UP_SEED_MOST, UP_SUM_V, everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "./fights";
+import { FEED_LATEST, FEED_SEED_MOST, FightFeed, fightsOn, type Fight, type FeedFight, type UpSum, UP_SEED_MOST, UP_SUM_V, everyBoss, feedBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "./fights";
 import { emoteKey } from "./emotes";
 import { type PagesHeld, board, bosses, dropPage, goneFights, kills, putFight, ready, syncPages } from "./sql";
 import { MIGRATIONS } from "./migrations";
@@ -155,6 +155,8 @@ import { iconKey, want as lookupWant } from "./lookup";
 import { BACKUP_DAYS, BACKUP_PREFIX, DAY_RE, type Written, backupDay, backupDue, backupStorage, daysToDrop, seal } from "./backup";
 import { laneOf, tooMany, withinLimits } from "./limits";
 import { recapFor } from "./recap";
+import { type DroughtRow, droughtPut, droughtShown, readRow as droughtRow } from "./drought";
+import { NEAR_MS } from "./playstyle";
 const RECAP_BODY = 4096; // (a recap's facts: about 700 bytes)
 import { type Support, FOUNDERS_MOST, founderNo, foundersFrom, supportList } from "./support";
 
@@ -409,6 +411,11 @@ export class Directory extends DurableObject<Env> {
     // asked, the stars and the almanac, in one request to the Directory instead of four
     if (url.pathname === "/globe" && request.method === "GET") {
       const out: Record<string, unknown> = { ...(await this.openPortalsRead()), feed: (await this.arrayFeed()).whole() };
+      // (the drought, 12/06/2026: the Array's dry board, for the front page's chatbox; drought.ts)
+      try {
+        const rows = (await this.ctx.storage.get<DroughtRow[]>("drought")) || [];
+        if (rows.length) out.drought = droughtShown(rows, new Set((await this.openNames(false)).keys()), Date.now());
+      } catch { /* (the globe without it) */ }
       if (url.searchParams.get("stars") === "1") {
         const list = await this.starList(), read = list.read();
         await this.saveStars(list); // (as GET /stars: one gone past its time meanwhile, out of storage too)
@@ -464,13 +471,23 @@ export class Directory extends DurableObject<Env> {
       const list = await this.starList();
       if (request.method === "PUT") {
         const { channel, star, listed } = (await request.json()) as { channel: string; star: StarReport; listed: boolean };
-        list.add(channel, star, !!listed);
+        const now = Date.now();
+        list.add(channel, star, !!listed, now);
         await this.saveStars(list);
-        return new Response(null, { status: 204 });
+        // (found first, with the credit, just now: the finder's stars badge; playstyle.ts, 12/06/2026)
+        const s = "gone" in star ? undefined : list.stars.get(star.world + ":" + star.x + ":" + star.y);
+        return Response.json({ first: !!s && s.by === channel && s.found === now });
       }
       const read = list.read();
       await this.saveStars(list); // (one gone past its time meanwhile: out of storage too)
       return arrayAnswer(read);
+    }
+    if (url.pathname === "/drought" && request.method === "PUT") {
+      // (a page's driest, as it changed: the Array's dry board; drought.ts, 12/06/2026)
+      const now = Date.now(), row = droughtRow(await request.json().catch(() => null), now);
+      if (!row) return new Response(null, { status: 400 });
+      await this.ctx.storage.put("drought", droughtPut((await this.ctx.storage.get<DroughtRow[]>("drought")) || [], row, now));
+      return new Response(null, { status: 204 });
     }
     if (url.pathname === "/fights-feed") {
       // the Array's fights (fights.ts): a channel's telling (PUT {channel, fight} as it now stands, or {channel, gone,
@@ -488,6 +505,14 @@ export class Directory extends DurableObject<Env> {
         if (b.fight || Array.isArray(b.gone)) {
           if (!this.sqlHeld) await this.sqlPages();
           await this.sql((db) => (b.fight ? putFight(db, ch, b.fight) : goneFights(db, ch, b.gone as string[], b.taken_down === true)));
+        }
+        // (a fight: the Array's other pages that fought its boss within the hour, for its page's neighbour badge;
+        // playstyle.ts, 12/06/2026)
+        if (b.fight && !b.fight.died && typeof b.fight.at === "number") {
+          const f = b.fight, boss = feedBoss(f);
+          const near = feed.list.filter((e) => e.channel !== ch && Math.abs(e.at - f.at) <= NEAR_MS && feedBoss(e) === boss)
+            .slice(0, 20).map((e) => ({ channel: e.channel, at: e.at, boss }));
+          if (near.length) return Response.json({ near });
         }
         return new Response(null, { status: 204 });
       }
@@ -1525,6 +1550,8 @@ export default {
       const out: Record<string, unknown> = { channels: whole.channels, pending: whole.pending, events: feedRead(whole.feed.events, whole.feed.last, since) };
       if (stars) out.stars = whole.stars ?? [];
       if (almanac) out.almanac = whole.almanac ?? null;
+      // (the drought, 12/06/2026: the Array's dry board, the front page's chatbox; drought.ts)
+      if ((whole as { drought?: unknown }).drought) out.drought = (whole as { drought?: unknown }).drought;
       if (withAether) {
         let read: unknown = null;
         try {
