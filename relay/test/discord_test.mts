@@ -3,7 +3,7 @@
 //
 //   node test/discord_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { DISCORD_NONE, HOOKS_MOST, POSTED_MOST, WEBHOOK, cardWords, hookId, hookShort, hooksOf, discordAsked, discordMessage, discordReason, discordShown, fightLength, postedPut } from "../src/discord.ts";
+import { DISCORD_NONE, HOOKS_MOST, POSTED_MOST, WEBHOOK, cardWords, hookId, hookShort, hooksOf, discordAsked, discordMessage, discordReason, discordShown, fightLength, postedPut, raidShort } from "../src/discord.ts";
 import { type Fight, cardType, isCard } from "../src/fights.ts";
 
 let passed = 0;
@@ -249,6 +249,16 @@ test("a picture is a 1200 by 630 PNG or a 400 by 210 GIF", () => {
   strictEqual(cardType(gif(480, 253)), null);
   strictEqual(cardType(gif(1200, 630)), null);
   strictEqual(cardType(png(1200, 630)), "png");
+});
+
+test("a raid's words say it by its short name (12/06/2026, Jace)", () => {
+  strictEqual(raidShort("Chambers of Xeric"), "CoX");
+  strictEqual(raidShort("Theatre of Blood"), "ToB");
+  strictEqual(raidShort("Tombs of Amascut"), "ToA");
+  strictEqual(raidShort("The Fractured Archive"), "TFA");
+  strictEqual(raidShort("Vorkath"), "");
+  const f = { id: "x", foe: "Tekton, Great Olm", label: "Chambers of Xeric", public: true, marks: [{ kind: "purple", what: "Twisted bow" }] } as unknown as Fight;
+  strictEqual(cardWords("sburb", "sburb", f, "glimpse").line, "sburb ✼ CoX ✼ Twisted bow");
 });
 
 for (const [name, f] of tests) {

@@ -200,6 +200,14 @@ export function discordReason(s: DiscordHook, f: Fight, why: DiscordWhy): "fight
 }
 
 /** "1:48" → "1:48"; ticks → m:ss when the game gave no time. */
+/** A raid's short name, as players say it (12/06/2026, Jace: "it should probably just say CoX, ToA, TFA, or ToB"), from
+ *  the fight's label, or "": not a raid. The plugin's MomentCard.raidShort says the same on the picture. */
+export function raidShort(label?: string): string {
+  const l = label || "";
+  return l.startsWith("Chambers of Xeric") ? "CoX" : l.startsWith("Theatre of Blood") ? "ToB" : l.startsWith("Tombs of Amascut") ? "ToA"
+    : l.startsWith("The Fractured Archive") || l.startsWith("Fractured Archive") ? "TFA" : "";
+}
+
 export function fightLength(f: Fight): string {
   const t = f.times?.find((x) => x.best) ?? f.times?.[f.times.length - 1];
   if (t) return t.time;
@@ -214,7 +222,7 @@ export const AVATAR = "https://outside.wiki/discord-avatar.png?v=4"; // (?v= whe
 
 export function discordMessage(name: string, channel: string, f: Fight, reason: "fight" | "best" | "slots" | "kept" | "glimpse" | "test"): Record<string, unknown> {
   const clean = (s: string) => s.replace(/[\\*_~`|>#@<[\]()]/g, "").slice(0, 60);
-  const who = clean(name || channel), foe = clean(f.foe || f.label || "a fight");
+  const who = clean(name || channel), foe = clean(raidShort(f.label) || f.foe || f.label || "a fight");
   const link = "https://outside.wiki/" + encodeURIComponent(channel) + "/fight/" + f.id;
   let line: string;
   if (reason === "test") line = `✼ **${who}**'s fights will be posted here, from outside.wiki`;
@@ -290,7 +298,7 @@ export interface CardWaiting {
  *  time or the item), each at most 60 characters; the ✼ is drawn in the game's own glyph. */
 export function cardWords(name: string, channel: string, f: Fight, reason: CardWaiting["reason"]): { what: string; line: string } {
   const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-  const who = clean(name || channel), foe = clean(f.foe || f.label || "a fight");
+  const who = clean(name || channel), foe = clean(raidShort(f.label) || f.foe || f.label || "a fight");
   const line = (...parts: string[]) => clean(parts.filter(Boolean).join(" ✼ "));
   if (reason === "glimpse") {
     if (f.glimpse === "pet") return { what: "a pet", line: line(who, foe !== "a pet" ? foe : "") };
