@@ -60,6 +60,15 @@ final class MomentCard
 	static String[] words(String who, EncounterStrip.Summary s)
 	{
 		String foe = clean(s.foe instanceof String ? (String) s.foe : "a fight");
+		// hub:cut kinds
+		// (a raid by its short name, not the bosses fought in it: 12/06/2026, Jace: "it should probably just say CoX, ToA,
+		// TFA, or ToB")
+		String raid = raidShort(s.label);
+		if (raid != null)
+		{
+			foe = raid;
+		}
+		// hub:end kinds
 		String name = clean(who);
 		if (s.glimpse != null)
 		{
@@ -175,6 +184,20 @@ final class MomentCard
 		return t.length() > 60 ? t.substring(0, 60) : t;
 	}
 
+	// hub:cut kinds
+	/** A raid's short name, as players say it, from the recording's label (its area), or null: not a raid. */
+	static String raidShort(Object label)
+	{
+		if (!(label instanceof String))
+		{
+			return null;
+		}
+		String l = (String) label;
+		return l.startsWith("Chambers of Xeric") ? "CoX" : l.startsWith("Theatre of Blood") ? "ToB"
+			: l.startsWith("Tombs of Amascut") ? "ToA" : l.startsWith("The Fractured Archive") || l.startsWith("Fractured Archive") ? "TFA" : null;
+	}
+
+	// hub:end kinds
 	private static String line(String... parts)
 	{
 		StringBuilder b = new StringBuilder();
