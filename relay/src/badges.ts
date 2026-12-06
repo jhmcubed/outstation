@@ -37,6 +37,7 @@
 // (12/03/2026, Jace: the badges as the game's own items, each badge on a ladder of them; ghillie's badge-ladder.html.)
 // The page dims a cape the game has taken back for now (a new quest, a new skill), from what it reads now; kept here,
 // the badge is never lost.
+//   night, second, metro, fresh, away, neighbour, stars: how they play (12/06/2026), playstyle.ts says each.
 //   dry     the driest the player has been for an item: for each item in their log they haven't had, the drops the
 //           wiki's chance per kill says their kills so far would bring on average (expected drops, "λ"), over every
 //           boss it drops from (drop-rates.ts); the highest, to a tenth, rounded down, with the items at it (more
@@ -50,7 +51,7 @@
 // reads it with its proof (index.ts's GET /proof/<page>: "badges"), so no request more; badgesShown is that form.
 // Imports nothing, so node runs its tests (test/badges_test.mts).
 
-export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music"] as const;
+export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music", "night", "second", "metro", "fresh", "away", "neighbour", "stars"] as const;
 export type BadgeId = (typeof BADGE_IDS)[number];
 /** At most this many shown on the card, the player's own choice of them in their layout (keep.ts, "badges"). */
 export const BADGES_SHOWN = 8;
