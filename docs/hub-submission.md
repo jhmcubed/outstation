@@ -1382,6 +1382,12 @@ fix carries nothing of update 11's (`hub_cut.py --check` against 79183ad's tree 
   captioned CoX/ToB/ToA/TFA, the cut-off a tick earlier (#134), then (#135) the drop only an item that's his (another
   player's bolts a tile off had been taken for it), and a full scene buffer after the kill thins its frames instead of
   stopping (his drop nine ticks after Nex died was never in the moment). Cut: outside-plugin 9b785a3.
+- 12/06/2026, ghillie felt a small hitch at kills: the Discord picture churned about 700 MB of memory a kill (a
+  Vorkath-sized moment; read with boxed lists, every frame's working arrays new, the JDK's GIF writer). Now one set of
+  arrays for the turn, the moment read unboxed into one array, the GIF written by our own LZW (`Gif.Lzw`; every frame
+  pixel for pixel the same): about 70 MB, the memory clean-ups in a 512 MB test heap 61 to 19 (MomentCardTest's
+  aRealMomentDrawn prints it; the Hub refuses java.lang.management in the plugin, so the log says only the time). Not delayed further: it already waits for the
+  recording's end, at the lowest priority, and a delay would only move it.
 
 **Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,
 with these particulars: the code is 8 characters (no 0/O/1/I/L), typed with any case, spaces or dashes; it lives as its
