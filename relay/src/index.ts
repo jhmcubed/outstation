@@ -151,6 +151,7 @@ import { Almanac, type Day, type Kept, freshKept, httpFetch, urls } from "./alma
 import { LISTING_CHECK_MS, ListedRows, keptRow } from "./listed";
 import { Records, CHUNK_ID, RECORD_CHUNK, YEAR_MOST, answer as recordAnswer, CORS as RECORD_CORS } from "./record";
 import { Lookups } from "./lookups";
+import { iconKey, want as lookupWant } from "./lookup";
 import { BACKUP_DAYS, BACKUP_PREFIX, DAY_RE, type Written, backupDay, backupDue, backupStorage, daysToDrop, seal } from "./backup";
 import { laneOf, tooMany, withinLimits } from "./limits";
 import { recapFor } from "./recap";
@@ -1054,6 +1055,67 @@ function toChannel(request: Request, name: string, path: string): Request {
   return new Request(url.toString(), { method: request.method, headers, body: request.body });
 }
 
+// ---- a profile's one read (12/06/2026, Jace: "make everything in the ecosystem as efficient and optimal as possible") --
+//
+// A visit to outside.wiki/<name> asked the relay about 28 things as it opened (its keeps, fights, clips, emotes, the
+// game, proof, the year and nine Wise Old Man and RuneProfile records), each a Worker request and nearly each a Durable
+// Object request. GET /page/<name>?w=<address>&w=<address>... answers them all at once: the channel's in one request to
+// it (its /_page, which runs each through its own fetch), the year's in one to the records' object, the lookups' in one
+// to theirs (its /batch). Each answer is exactly what that address would have given: {"answers": {"<address>": {"s":
+// status, "h": headers, "b": body as text}}}. An address it doesn't take is left out, and the page asks it itself.
+// At most PAGE_MOST addresses; the page's own script (ghillie's outside-page-read.js) asks only what the page would.
+const PAGE_MOST = 40;
+type PageAnswer = { s: number; h: Record<string, string>; b: string };
+async function pageRead(request: Request, env: Env, name: string, url: URL): Promise<Response> {
+  const cors = { "access-control-allow-origin": "*", "cache-control": "no-store" };
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...cors, "access-control-allow-methods": "GET", "access-control-max-age": "86400" } });
+  if (request.method !== "GET") return new Response(null, { status: 405, headers: cors });
+  const asked = url.searchParams.getAll("w").slice(0, PAGE_MOST);
+  const toChan: [string, string, string][] = [], toLook: string[] = [];
+  let year: string | null = null;
+  for (const w of asked) {
+    let u: URL;
+    try { u = new URL(w, "https://relay"); } catch { continue; }
+    if (u.origin !== "https://relay") continue;
+    const p = u.pathname.split("/").filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch { return ""; } });
+    if (p[0] === "lookup") { if (p[2] === name || plainLookupName(p[2]) === plainLookupName(name)) toLook.push(u.pathname + u.search); continue; }
+    if (p[1] !== name) continue;
+    const q = new URLSearchParams(u.search);
+    if (p[0] === "keep" && p.length === 3) { q.set("what", p[2]); toChan.push([w, "/_keep", "?" + q]); }
+    else if (p.length !== 2) continue;
+    else if (p[0] === "game") toChan.push([w, "/_game", u.search]);
+    else if (p[0] === "emotes") toChan.push([w, "/_emotes", u.search]);
+    else if (p[0] === "fights" && fightsOn(env)) toChan.push([w, "/_fights", u.search]);
+    else if (p[0] === "clips") toChan.push([w, "/_clips", u.search]);
+    else if (p[0] === "proof") toChan.push([w, "/_proof", u.search]);
+    else if (p[0] === "year" && env.RECORD) year = w;
+  }
+  const answers: Record<string, PageAnswer> = {};
+  const ip = request.headers.get("cf-connecting-ip") || "";
+  const jobs: Promise<void>[] = [];
+  if (toChan.length) {
+    jobs.push(channelStub(env, name).fetch(new Request("https://channel/_page", { method: "POST", headers: { "x-channel": name, "cf-connecting-ip": ip, "content-type": "application/json" },
+                                                                                   body: JSON.stringify(toChan) }))
+      .then((r) => (r.ok ? r.json() : {}) as Promise<Record<string, PageAnswer>>).then((got) => { Object.assign(answers, got); }, () => {}));
+  }
+  if (toLook.length && env.LOOKUPS) {
+    jobs.push(env.LOOKUPS.get(env.LOOKUPS.idFromName("lookups")).fetch(new Request("https://lookups/batch", { method: "POST", body: JSON.stringify(toLook) }))
+      .then((r) => (r.ok ? r.json() : {}) as Promise<Record<string, PageAnswer>>).then((got) => { for (const [k, v] of Object.entries(got)) answers[asked.find((a) => a === k || new URL(a, "https://relay").pathname + new URL(a, "https://relay").search === k) || k] = v; }, () => {}));
+  }
+  if (year) {
+    const y = new URL(year, "https://relay");
+    jobs.push(record(new Request(url.origin + y.pathname + y.search), env, ["year", name], new URL(url.origin + y.pathname + y.search))
+      .then(async (r) => { answers[year!] = { s: r.status, h: { "content-type": r.headers.get("content-type") || "application/json" }, b: await r.text() }; }, () => {}));
+  }
+  await Promise.all(jobs);
+  // (proof's own headers, as its route gives them)
+  for (const [w, path] of toChan) if (path === "/_proof" && answers[w]) answers[w].h["cache-control"] = "public, max-age=60";
+  return Response.json({ answers }, { headers: cors });
+}
+function plainLookupName(s: string | undefined): string {
+  return String(s || "").toLowerCase().replace(/[\s_-]+/g, " ").trim();
+}
+
 /** A channel handed out (a new key for it): {channel, key, code}. */
 async function mint(request: Request, env: Env, name: string): Promise<{ channel: string; key: string; code: string }> {
   const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
@@ -1419,6 +1481,10 @@ export default {
     // the rate limits (12/05/2026; limits.ts): what one address may ask in a minute, before any Durable Object is woken
     const lane = laneOf(request.method, parts, url.searchParams, upgrade);
     if (!(await withinLimits(lane, request.headers.get("cf-connecting-ip") || "", env))) return tooMany(lane!);
+
+    // a profile's one read (12/06/2026; docs/protocol.md, "A page's one read"): what a visit asks of the relay as it
+    // opens, in one request
+    if (parts[0] === "page" && parts.length === 2 && NAME.test(parts[1])) return pageRead(request, env, parts[1], url);
 
     // the aether (11/07/2026; aether.ts): one room for every outstation and visitor, and its read for a page
     if (parts[0] === "aether" && parts.length === 1) {
@@ -1831,6 +1897,15 @@ export default {
     // icons, fetched by the relay and shared by every visitor (one object for the relay, lookups.ts); any page may read them
     if ((parts[0] === "lookup" || parts[0] === "icon") && !upgrade && env.LOOKUPS) {
       if (request.method !== "GET") return new Response(null, { status: 405, headers: { "access-control-allow-origin": "*" } });
+      // (an icon already kept in the bucket: straight from it, no Durable Object woken; 12/06/2026, lookup.ts's iconKey)
+      const w = parts[0] === "icon" && env.CLIPS ? lookupWant(parts) : null, k = w ? iconKey(w) : null;
+      if (k) {
+        const obj = await env.CLIPS!.get(k).catch(() => null);
+        if (obj) {
+          return new Response(obj.body, { headers: { "access-control-allow-origin": "*", "access-control-expose-headers": "x-lookup-at, x-lookup-stale",
+                                                     "content-type": "image/png", "cache-control": "public, max-age=604800", etag: obj.httpEtag } });
+        }
+      }
       return env.LOOKUPS.get(env.LOOKUPS.idFromName("lookups")).fetch(new Request(url.origin + url.pathname + url.search));
     }
 

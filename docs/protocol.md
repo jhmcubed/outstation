@@ -1067,6 +1067,12 @@ plugin drew it (MomentCard.java: from its kept camera, what happened written ove
 link in `<>` so it isn't unfurled again) and outside.wiki's preview of the fight's link uses it as its picture. One that is neither,
 or comes without a moment, is left out and never refuses the fight. A fight from an older plugin has
 none; the relay can ask the `moment-card` workflow to draw one (tools/moment-card) once its `CARD_DISPATCH` is set.
+Since 12/06/2026 the Discord post sends the picture with it as its own file (multipart, the embed's image
+`attachment://card.gif`), so Discord keeps its own copy; the relay's goes after 7 days (fights.ts's `CARD_DAYS`) and
+the fight's link preview then shows the player's card. Kept for good: a kept, featured or best fight's picture, and one a
+post links to (`"linked": true`: every picture drawn before 12/06/2026 18:00 UTC, and any whose attaching failed). The
+moment and the picture are served `private, max-age=604800` (a week in that browser; the recording keeps its five
+minutes).
 
 The relay checks only the file's first line: other
 players' names, other people's chat, exact XP and mouse presses are taken out by the page before it sends
@@ -1779,6 +1785,19 @@ is the one it was written for, with more beside it (`id`, `category`, `list`, `a
 7. When a source's `ok` is `false` its part is older than usual; `age_s` says by how much, if the page wants to say so.
 8. almanac.js's header still gives the old shape (`"worlds": {"players","worlds","at"}`): this section is the shape now.
 
+## A page's one read (12/06/2026)
+
+    GET <relay>/page/<channel>?w=<address>&w=<address>...   (at most 40)
+
+What a profile asks the relay as it opens, in one request: each `w` is an address the page would have read itself
+(`/keep/<channel>/<what>?…`, `/game/<channel>?…`, `/emotes/<channel>?…`, `/fights/<channel>?…`, `/clips/<channel>?…`,
+`/proof/<channel>`, `/year/<channel>?…`, `/lookup/…` of that player), and the answer is
+`{"answers": {"<address>": {"s": status, "h": headers, "b": body as text}}}`, each exactly what that address gives. An
+address it doesn't take, or one whose body isn't text, is left out: the page asks it itself. The channel answers its part
+in one Durable Object request, the year's object and the lookups' one each, so a visit costs one Worker request and
+three Durable Object requests where it cost about 28 of each. Counted as one read by the rate limits. ghillie's
+`public/outside-page-read.js` asks it as the page opens and hands each answer to the page's own read of that address.
+
 ## The lookups (11/10/2026)
 
 Wise Old Man's and RuneProfile's records of a player, and the item and metric icons, asked by the relay when a page
@@ -1816,6 +1835,10 @@ ends now), and without `to`, now. The record is kept by what was asked, so every
 shares it. `<name>` is one the game allows (1–12 of letters, digits, space, `_` and `-`), asked and kept as Wise Old Man
 reads it: lower case, a run of spaces, `_` and `-` as one space (`Iron_Man` and `iron man` are one record). `<id>` is 1–6
 digits (a leading 0 dropped), `<metric>` 1–40 of `a-z`, `0-9` and `_`. Every answer has `Access-Control-Allow-Origin: *`.
+
+An icon, once fetched, is also kept in the clips' bucket (`icons/item/<id>.png`, `icons/metric/<metric>.png`;
+12/06/2026) and the Worker answers it from there without waking the lookups' object (`Cache-Control: public,
+max-age=604800`, no `X-Lookup-At`). A profile's bank asked for about 74 icons a visit, each a Durable Object request.
 
 - **200**: the source's own body, as it sent it (a JSON source's checked to be JSON, an icon's to be a PNG), with
   `x-lookup-at` (when the relay fetched it, ms). Fresh for an hour (Wise Old Man's groups six; RuneProfile's newest
