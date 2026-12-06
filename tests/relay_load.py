@@ -117,7 +117,7 @@ async def drain(c, stop):
 
 async def run(a):
     base, ch = pt.RELAY, "load" + os.urandom(4).hex()
-    if pt.WORKER:
+    if pt.MODE == "worker":
         status, got = await asyncio.to_thread(pt.admin, "POST", "/admin/channels/" + ch)
         key = got["key"]
     else:

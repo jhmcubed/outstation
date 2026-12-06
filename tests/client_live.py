@@ -11,6 +11,7 @@ touched. The client's window opens while it runs; a picture of it is saved as cl
 import asyncio
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -20,13 +21,17 @@ import urllib.request
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+# (12/05/2026) the relay under test lets in the client this checkout builds: protocol_test's own MIN_CLIENT (0.5.0, for
+# its version test) turned the 0.2.0 trail camera away. Set before protocol_test is imported, which reads it.
+with open(os.path.join(ROOT, "client", "Cargo.toml"), encoding="utf-8") as _f:
+    os.environ.setdefault("MIN_CLIENT", re.search(r'^version = "([^"]+)"', _f.read(), re.M).group(1))
 import protocol_test as pt  # noqa: E402
 from wsmini import Client  # noqa: E402
 
 EXE = os.path.join(ROOT, "target", "release", "outstation.exe")
 
 
-TITLE = "⊂λ,ｍ⊙ ✼ the portal"
+TITLE = "⊂λ,ｍ⊙ trail camera"   # (client/src/settings.rs, NAME: the window's title)
 
 
 def picture(title, path, pid=None):
@@ -76,6 +81,17 @@ def picture(title, path, pid=None):
     return True
 
 
+def channel_key(channel):
+    """A channel made on the relay under test and its key: the Worker hands channels out (/admin/channels) and turns
+    a transmit on any other away (4003: no such channel); relay-py takes any key."""
+    if pt.MODE == "worker":
+        status, got = pt.admin("POST", "/admin/channels/" + channel)
+        if status != 200:
+            raise RuntimeError("the relay wouldn't make channel %s (%s)" % (channel, status))
+        return got["key"]
+    return "client-key-" + os.urandom(4).hex()
+
+
 def masked(jpeg):
     """The frame's left half black (the mask) and its right half not: (left's brightest, right's mean)."""
     import io
@@ -92,12 +108,7 @@ async def main():
     folder = tempfile.mkdtemp(prefix="portal-client-")
     settings = os.path.join(folder, "settings.json")
     channel = "client" + os.urandom(3).hex()
-    if pt.WORKER:
-        req = urllib.request.Request(pt.http_url() + "/admin/channels/" + channel, method="POST",
-                                     headers={"Authorization": "Bearer " + pt.ADMIN})
-        key = json.load(urllib.request.urlopen(req, data=b""))["key"]
-    else:
-        key = "client-key-" + os.urandom(4).hex()
+    key = channel_key(channel)
     dink_port = pt.free_port()
     with open(settings, "w", encoding="utf-8") as f:
         json.dump({"relay": pt.RELAY, "channel": channel, "key": key, "fps": 12, "width": 384, "quality": 60,
