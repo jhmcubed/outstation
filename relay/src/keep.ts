@@ -389,7 +389,7 @@ export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
 export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music", "night", "second", "metro", "fresh", "away", "neighbour", "stars"];
 export const BADGES_SHOWN = 8;
 // the titles a layout may wear (playstyle.ts's TITLE_IDS, the same: test/playstyle_test.mts checks)
-export const TITLE_LAYOUT_IDS = ["night", "patient", "stars", "second", "metro", "rested", "home", "neighbour"];
+export const TITLE_LAYOUT_IDS = ["night", "patient", "second", "metro", "rested", "home", "neighbour"];
 // (the badges hung off the card's edges, 12/03/2026: this many at most, besides the row's)
 export const BADGES_HUNG = 8;
 // (a set's tracks kept with the theme, 50 at most: round nine; the layout's most raised from 8 KB for them)

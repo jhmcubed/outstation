@@ -144,7 +144,8 @@ export interface Title { id: string; name: string; place: "pre" | "post"; badge:
 export const TITLES: Title[] = [
   { id: "night", name: "Night Shift", place: "pre", badge: "night", need: 50, how: "50 kills between midnight and 5, your time" },
   { id: "patient", name: "the Patient", place: "post", badge: "dry", need: 2, how: "a drop at last, past twice its rate" },
-  { id: "stars", name: "Stargazer", place: "pre", badge: "stars", need: 10, how: "first to find 10 crashed stars" },
+  // (Stargazer, first to find 10 crashed stars: left out, 12/06/2026: the Plugin Hub's plugin doesn't report stars, so
+  // nobody on the Hub could earn it; the stars badge still counts for the whole plugin's players)
   { id: "second", name: "Second Wind", place: "pre", badge: "second", need: 1, how: "a trip's fastest kill, after its 25th" },
   { id: "metro", name: "the Metronome", place: "post", badge: "metro", need: 10, how: "10 kills in a row within 3 s of each other" },
   { id: "rested", name: "the Well Rested", place: "post", badge: "away", need: 7, how: "a week away, then back" },
