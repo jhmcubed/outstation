@@ -1070,7 +1070,7 @@ none; the relay can ask the `moment-card` workflow to draw one (tools/moment-car
 Since 12/06/2026 the Discord post sends the picture with it as its own file (multipart, the embed's image
 `attachment://card.gif`), so Discord keeps its own copy; the relay's goes after 7 days (fights.ts's `CARD_DAYS`) and
 the fight's link preview then shows the player's card. Kept for good: a kept, featured or best fight's picture, and one a
-post links to (`"linked": true`: one whose attaching failed). Every picture drawn before 12/06/2026 18:00 UTC (when
+post links to (`"linked": true`: one whose attaching failed). Every picture drawn before 12/06/2026 16:45 UTC (when
 posts still linked ours) goes at once, kept, featured and best fights' aside, so those old posts lose their picture. The
 moment and the picture are served `private, max-age=604800` (a week in that browser; the recording keeps its five
 minutes).

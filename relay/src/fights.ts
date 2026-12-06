@@ -286,7 +286,7 @@ export function momentKey(channel: string, id: string): string {
  *  (12/06/2026, Jace: "i don't care to keep them"), so those old posts lose their picture. */
 export const CARD_DAYS = 7;
 /** Pictures drawn before this went to Discord by their address (every post until 12/06/2026): dropped at once. */
-export const CARD_ATTACHED_FROM = Date.UTC(2026, 11, 6, 18);
+export const CARD_ATTACHED_FROM = Date.UTC(2026, 11, 6, 16, 45);
 
 /** The fights whose picture goes now (their pictures only: the fights, their moments and their files stay). */
 export function cardsToDrop(list: Fight[], now: number, featured: string | null, days = CARD_DAYS): Fight[] {
