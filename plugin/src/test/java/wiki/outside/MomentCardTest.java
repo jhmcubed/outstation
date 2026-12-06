@@ -182,8 +182,11 @@ public class MomentCardTest
 		}
 	}
 
+	/** This thread's bytes allocated so far (the JDK's own count), -1 where it can't say. */
 	static long allocated()
 	{
-		return MomentCard.allocated();
+		java.lang.management.ThreadMXBean b = java.lang.management.ManagementFactory.getThreadMXBean();
+		return b instanceof com.sun.management.ThreadMXBean
+			? ((com.sun.management.ThreadMXBean) b).getThreadAllocatedBytes(Thread.currentThread().getId()) : -1;
 	}
 }

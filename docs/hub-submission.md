@@ -1385,8 +1385,8 @@ fix carries nothing of update 11's (`hub_cut.py --check` against 79183ad's tree 
 - 12/06/2026, ghillie felt a small hitch at kills: the Discord picture churned about 700 MB of memory a kill (a
   Vorkath-sized moment; read with boxed lists, every frame's working arrays new, the JDK's GIF writer). Now one set of
   arrays for the turn, the moment read unboxed into one array, the GIF written by our own LZW (`Gif.Lzw`; every frame
-  pixel for pixel the same): about 70 MB, the memory clean-ups in a 512 MB test heap 61 to 19. The log says what each
-  moment and picture cost (`MB allocated`), so his next kills show it. Not delayed further: it already waits for the
+  pixel for pixel the same): about 70 MB, the memory clean-ups in a 512 MB test heap 61 to 19 (MomentCardTest's
+  aRealMomentDrawn prints it; the Hub refuses java.lang.management in the plugin, so the log says only the time). Not delayed further: it already waits for the
   recording's end, at the lowest priority, and a delay would only move it.
 
 **Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,

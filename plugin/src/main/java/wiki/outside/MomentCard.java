@@ -226,22 +226,6 @@ final class MomentCard
 		java.util.Set<String> marks = java.util.Collections.emptySet();
 	}
 
-	/** This thread's bytes allocated so far (the JDK's own count; 12/06/2026, for the log's cost lines), -1 where it
-	 *  can't say. */
-	static long allocated()
-	{
-		try
-		{
-			java.lang.management.ThreadMXBean b = java.lang.management.ManagementFactory.getThreadMXBean();
-			return b instanceof com.sun.management.ThreadMXBean
-				? ((com.sun.management.ThreadMXBean) b).getThreadAllocatedBytes(Thread.currentThread().getId()) : -1;
-		}
-		catch (RuntimeException | LinkageError ex)
-		{
-			return -1;
-		}
-	}
-
 	static Dots read(byte[] file) throws IOException
 	{
 		byte[] b = file;
