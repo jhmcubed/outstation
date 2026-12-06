@@ -35,7 +35,7 @@ import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_
 import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
 import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordHook, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, hookId, hooksOf, postedPut } from "./discord";
 import { recapKey } from "./recap"; // (its recap, recap.ts, goes with a fight: 12/05/2026)
-import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
+import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardsToDrop, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
@@ -743,6 +743,8 @@ export class Channel extends DurableObject<Env> {
     if (role === "watch" && q.get("look") === "1") role = "look";
     if (role === "desk" && q.has("tend")) role = "tend";
     if (role === "_tend") return this.tendToken(request, q, ip);
+    // (a profile's one read, 12/06/2026: index.ts's pageRead; each address run through this fetch as it would have come)
+    if (role === "_page" && request.method === "POST") return this.pageRead(name, ip, await request.json().catch(() => []));
     if (role === "_edit") return this.editToken(request, q, ip);
 
     if (role === "_mint") return this.mint(q.get("new") === "1", q.get("claim") === "1", request.headers.get("x-account") || "");
@@ -2618,6 +2620,13 @@ export class Channel extends DurableObject<Env> {
     const { most, days } = fightNumbers(this.env);
     const { stay, gone } = trimFights(all, most, days, Date.now(), (await this.ctx.storage.get<string>("fightFeatured")) ?? null);
     if (gone.length) await this.dropFights(gone);
+    // (the pictures past their days: 12/06/2026, fights.ts's CARD_DAYS)
+    const cards = cardsToDrop(stay, Date.now(), (await this.ctx.storage.get<string>("fightFeatured")) ?? null);
+    if (cards.length && this.env.CLIPS) {
+      await this.env.CLIPS.delete(cards.map((f) => cardKey(this.name, f.id, f.card!.type || "png")));
+      for (const f of cards) delete f.card;
+      await this.ctx.storage.put(Object.fromEntries(cards.map((f) => ["fight:" + f.id, f])));
+    }
     return markBest(stay);
   }
 
@@ -2641,6 +2650,23 @@ export class Channel extends DurableObject<Env> {
     // (a glimpse isn't a boss fight: the front page's newest fights and each boss's counts leave it out; update 10)
     if ("fight" in body && body.fight.glimpse) return;
     this.ctx.waitUntil(this.tellDirectory("/fights-feed", JSON.stringify({ channel: this.name, ...body })).then(() => undefined, () => undefined));
+  }
+
+  /** A profile's one read (index.ts's pageRead): each [address, path, query] answered by this object's own fetch, its
+   *  text kept; a body that isn't text is left out, for the page to ask itself. */
+  async pageRead(name: string, ip: string, asked: unknown): Promise<Response> {
+    const out: Record<string, { s: number; h: Record<string, string>; b: string }> = {};
+    const allowed = new Set(["/_keep", "/_game", "/_emotes", "/_fights", "/_clips", "/_proof"]);
+    for (const a of Array.isArray(asked) ? asked.slice(0, 40) : []) {
+      if (!Array.isArray(a) || typeof a[0] !== "string" || !allowed.has(a[1]) || typeof a[2] !== "string" || (a[2] && !a[2].startsWith("?"))) continue;
+      try {
+        const r = await this.fetch(new Request("https://channel" + a[1] + a[2], { headers: { "x-channel": name, "cf-connecting-ip": ip } }));
+        const type = r.headers.get("content-type") || "";
+        if (!/json|text/.test(type) && r.status === 200) continue;
+        out[a[0]] = { s: r.status, h: Object.fromEntries(r.headers), b: await r.text() };
+      } catch { /* that one asked by the page itself */ }
+    }
+    return json(out);
   }
 
   /** Fights gone: trimmed (their times stay in the history, without their ids) or taken down (their times go too). */
@@ -2738,8 +2764,11 @@ export class Channel extends DurableObject<Env> {
    *  page). */
   async discordSend(s: DiscordHook, message: Record<string, unknown>): Promise<true | string> {
     let r: Response;
+    // (12/06/2026: the post's picture sent with it as its own file, so Discord keeps its own copy and ours can go after
+    // CARD_DAYS (fights.ts); if it can't be read, the post links to ours as before, and that picture is kept for good)
+    const body = await this.discordWithPicture(message);
     try {
-      r = await fetch(s.url + "?wait=false", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(message),
+      r = await fetch(s.url + "?wait=false", { method: "POST", ...(body instanceof FormData ? { body } : { headers: { "content-type": "application/json" }, body }),
                                                signal: AbortSignal.timeout(10_000) }); // (12/05/2026: never held open by a stalled answer)
     } catch {
       return "Discord didn't answer: try again";
@@ -2753,6 +2782,25 @@ export class Channel extends DurableObject<Env> {
       return broken;
     }
     return r.status === 429 ? "Discord asked to wait: try again in a minute" : "Discord refused it (" + r.status + ")";
+  }
+
+  /** A post's body: with its fight's picture attached (multipart, the embed showing attachment://), or as JSON linking
+   *  to ours, that picture then marked `linked` so it's never dropped. */
+  async discordWithPicture(message: Record<string, unknown>): Promise<FormData | string> {
+    const embeds = message.embeds as { image?: { url?: string } }[] | undefined;
+    const m = /\/fights\/[^/]+\/([A-Za-z0-9_-]{22})\/card\.(gif|png)$/.exec(embeds?.[0]?.image?.url || "");
+    if (!m) return JSON.stringify(message);
+    const obj = this.env.CLIPS ? await this.env.CLIPS.get(cardKey(this.name, m[1], m[2] as "gif" | "png")).catch(() => null) : null;
+    if (!obj) {
+      const f = await this.ctx.storage.get<Fight>("fight:" + m[1]);
+      if (f?.card && !f.card.linked) { f.card.linked = true; await this.ctx.storage.put("fight:" + f.id, f); }
+      return JSON.stringify(message);
+    }
+    const name = "card." + m[2], form = new FormData();
+    form.append("payload_json", JSON.stringify({ ...message, embeds: [{ ...embeds![0], image: { url: "attachment://" + name } }, ...embeds!.slice(1)],
+                                                 attachments: [{ id: 0, filename: name }] }));
+    form.append("files[0]", new Blob([await obj.arrayBuffer()], { type: "image/" + m[2] }), name);
+    return form;
   }
 
   /** The fight to each of the owner's webhooks whose ticks what just happened to it meets, once each (discord.ts). In
@@ -2883,7 +2931,10 @@ export class Channel extends DurableObject<Env> {
         // (a fight kept to themselves, or on a friends-only page, never kept by a cache along the way; a shown or unlisted
         // one five minutes, so one hidden again or taken down stops being served soon after)
         const h = new Headers(r.headers);
-        h.set("cache-control", !openedBy(f, false) || this.meta.code ? "private, no-store" : "public, max-age=300");
+        // (12/06/2026: a moment or a picture never changes once made, so a browser that has one keeps it a week and a
+        // profile seen again asks nothing; only in that browser, which has already been shown it. The recording itself
+        // keeps its five minutes)
+        h.set("cache-control", !openedBy(f, false) || this.meta.code ? "private, no-store" : moment || card ? "private, max-age=604800" : "public, max-age=300");
         return new Response(r.body, { status: r.status, headers: h });
       }
       // (the featured one marked, and named only to whoever can see it; an unlisted one only to whoever names it, ?with=;

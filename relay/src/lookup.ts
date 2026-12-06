@@ -206,6 +206,14 @@ function under(host: string, base?: string | null): string {
   return base.replace(/\/+$/, "") + "/" + host.split("://")[1].split("/").slice(1).join("/");
 }
 
+/** Where an icon is kept in the clips' bucket (12/06/2026, Jace: "make everything in the ecosystem as efficient and
+ *  optimal as possible"): the Worker answers an icon from here without waking the lookups' object, which writes each
+ *  icon it fetches here too. A profile's bank asked for 74 icons on one visit, each a Durable Object request: the lookups'
+ *  object was the relay's busiest (29,900 of about 52,000 on 12/05/2026). Null for a record (only icons are kept here). */
+export function iconKey(w: Want): string | null {
+  return w.json ? null : "icons/" + w.source + "/" + w.key.slice(w.source.length + 1);
+}
+
 /** Whether a body is what its source should send: JSON that parses, or a PNG. */
 export function looksRight(w: Want, body: Uint8Array): boolean {
   if (!w.json) return body.length >= 8 && PNG.every((b, i) => body[i] === b);
