@@ -38,6 +38,8 @@ The Records (one object per channel, `src/record.ts`, since 11/10/2026) keep eac
 
 While live, the frames keep the object awake. The last frame lives in memory only. SAFETY.md, "What the relay keeps", says all of it for the people it's about, and for how long.
 
+An encounter's recap (12/05/2026, `src/recap.ts`; `../docs/protocol.md`, "An encounter's recap"): `POST /recap/<channel>/<id>` with the numbers Debrief's coach read from the recording, written by Workers AI (the `AI` binding, on the Free plan's daily allowance) and kept in the CLIPS bucket by the SHA-256 of those numbers. wrangler dev can't start the AI binding without an account, so `npm run dev` and the protocol tests run from `.wrangler-local.jsonc`, wrangler.jsonc without that line (`tools/local-config.mjs`); there a recap answers 503.
+
 ## On this PC
 
 ```bash
@@ -45,7 +47,7 @@ npm install
 ```
 
 ```bash
-npx wrangler dev --port 8790 --var ADMIN_TOKEN:<a long random string>
+npm run dev -- --port 8790 --var ADMIN_TOKEN:<a long random string>
 ```
 
 `wrangler dev` runs the Worker in workerd, with no Cloudflare account needed. To hand out a channel:
@@ -128,6 +130,31 @@ The answers are capped at 8 MB and 15 seconds each. The sizes, as asked on 11/09
 The Python relay does the same in a task of its own (a look each minute), with `--almanac off` to fetch nothing. It keeps what came in memory only, so each start asks each source once.
 
 `npm test` runs `test/almanac_test.mts` (the parsing, against `../tests/fixtures/almanac`, and a day of the schedule on a clock of its own: the request counts above) and `test/listed_test.mts` (the open list's stored rows: never `where` or `activity`, what a wake asks, when it's written), and `test/lookup_test.mts` (the lookups' rules on a clock of their own; `../relay-py/test_lookup.py` the same for the Python relay); `../relay-py/test_almanac.py` is the same for the Python relay, and `../tests/protocol_test.py`'s `Almanac` tests both relays' `GET /almanac` with the sources served from the fixtures on the test's own computer.
+
+## The hiscores and kill history in SQL (12/05/2026)
+
+`src/sql.ts`: a Cloudflare D1 database (`outside`, bound as `DB`; SQLite) holding a copy of the open pages' encounters
+shown to anyone, for questions the Directory's stored lists can't answer cheaply: each boss's fastest kill times ranked
+per team size, a page's whole kill history, the log slots each added (`../docs/protocol.md`, "The hiscores and kill
+history"). Tables: `pages` (the open list), `fights`, `kill_times`, `log_slots`, with foreign keys and indexes for
+each read (`migrations/0001_hiscores.sql`).
+
+- A layer on top: the Directory writes it from the tellings it already gets (`/fights-feed`, its open list as it
+  changes), after its own work and never holding it up; uploads and the channels don't know it's there. A failure, or
+  no `DB` bound, leaves everything else as it was and only `/hiscores` and `/kills` answer 503. Fight uploads are never
+  touched.
+- Free: D1 on the Workers Free plan has 5 million rows read and 100,000 written a day and 5 GB. Feeding it adds no
+  Worker or Durable Object request; its reads are Worker requests only when something asks. Writes are change-only (a
+  fight told again unchanged writes nothing), and over D1's daily limit its queries fail until 00:00 UTC, which is
+  the 503 above.
+- Migrations: `migrations/NNNN_name.sql`, listed in `src/migrations.ts` (a test checks the two agree). The Worker
+  applies any not yet in `d1_migrations` the first time an isolate uses the database, each in one batch with its
+  record, so a deploy is all it takes; `npx wrangler d1 migrations apply outside --remote` reads the same table. A
+  migration that's been applied is never edited: add the next one.
+- After it's first deployed, or to mend it: `POST /admin/sql/seed` with the keeper's token puts every open page's
+  shown encounters in again (one request to each page).
+- Tests: `test/sql_test.mts` runs the real migrations and queries on Node's own SQLite; the protocol suite's
+  `SqlHiscores` runs them in `wrangler dev`'s local D1.
 
 ## The badges' drop rates
 

@@ -22,12 +22,23 @@
   "r2_buckets": [
     { "binding": "CLIPS", "bucket_name": "outside-clips" }
   ],
+  // the hiscores and kill history in SQL (12/05/2026; src/sql.ts): a D1 database (SQLite), free on the Workers Free plan
+  // (5 million rows read, 100,000 written and 5 GB a day/in all). Its schema is ./migrations, applied by the Worker
+  // itself on first use and recorded in d1_migrations, as `npx wrangler d1 migrations apply outside --remote` would.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "outside", "database_id": "d88c4d95-bc15-453d-b9bb-429dc5687e6f", "migrations_dir": "migrations" }
+  ],
+  // (the migrations' .sql files imported as text: src/migrations.ts)
+  "rules": [{ "type": "Text", "globs": ["**/*.sql"], "fallthrough": true }],
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Channel", "Directory"] },
     { "tag": "v2", "new_sqlite_classes": ["Aether"] },
     { "tag": "v3", "new_sqlite_classes": ["Records"] },
     { "tag": "v4", "new_sqlite_classes": ["Lookups"] }
   ],
+  // Workers AI (12/05/2026, src/recap.ts): an encounter's recap, on the Free plan's 10,000 free Neurons a day (past
+  // them a request fails; nothing is billed). Each fight's recap is written once and kept in CLIPS.
+  "ai": { "binding": "AI" }, // (one line: wrangler dev can't start it without an account, so local runs leave this line out: npm run dev, tests/protocol_test.py)
   // the rate limits (12/05/2026; src/limits.ts): what one address may ask in a minute before a Durable Object is woken
   // (Workers Rate Limiting: free, per Cloudflare location, approximate). Fight uploads are never limited.
   "ratelimits": [

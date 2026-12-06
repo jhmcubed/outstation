@@ -38,7 +38,7 @@ async def main():
     pt.setUpModule()
     folder = tempfile.mkdtemp(prefix="portal-screens-")
     settings = os.path.join(folder, "settings.json")
-    key = "screens-key-" + os.urandom(3).hex()
+    key = cl.channel_key("screens")
     with open(settings, "w", encoding="utf-8") as f:
         json.dump({"relay": pt.RELAY, "channel": "screens", "key": key, "fps": 8, "chat_name": "sburb"}, f)
     try:

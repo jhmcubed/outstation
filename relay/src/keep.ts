@@ -381,7 +381,8 @@ export const HERO_FIXED = ["who", "screen", "stage"];
 // and the field reports to 160 to 960). Added to as the page gains more)
 export const HERO_FOLDS = ["featured", "tiles"];
 export const HERO_TALL = [120, 960];
-export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"], goal: ["h"], reports: ["h"] };
+// (12/06/2026, ghillie: "add a bottom stretch/shrink bar to the register just as the field reports section has": "talk" sized too)
+export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"], goal: ["h"], reports: ["h"], talk: ["h"] };
 export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
 // the card's badges a layout may name (badges.ts's BADGE_IDS and BADGES_SHOWN, the same: test/badges_test.mts checks;
 // here too so this file still imports nothing)

@@ -13,21 +13,15 @@ A trail camera on your PC, rolling your RuneLite to your outstation, your page o
 **Is it safe for my account?** It does what streaming software does and nothing more: it never touches RuneLite or the game, and it can't press a key or click for you. [SAFETY.md](SAFETY.md) says it in plain words: what's in the picture, everything that leaves your PC and where it goes, everything that comes back and what none of it can do, what the relay keeps, and how to check every line yourself.
 
 <p>
-  <img src="docs/pictures/first.png" width="32%" alt="the first screen: paste a station key, request one, or report an anomaly">
-  <img src="docs/pictures/ready.png" width="32%" alt="attached and dark, the station check ticking RuneLite, the relay and Dink">
-  <img src="docs/pictures/live.png" width="32%" alt="rolling to two observers, one of them chatting, and the monitor showing what went out">
+  <img src="docs/pictures/first.png" width="32%" alt="the first screen: paste a station key, request one, clips only, or report an anomaly">
+  <img src="docs/pictures/ready.png" width="32%" alt="attached and dark, the station check ticking RuneLite and the relay, a poll running and the chat">
+  <img src="docs/pictures/live.png" width="32%" alt="rolling to one observer, the monitor showing what goes out (RuneLite on its welcome screen)">
 </p>
 <p>
-  <img src="docs/pictures/viewer.png" width="60%" alt="the viewer on the player's Outside page: the picture, the kill count, a field report and the chat">
+  <img src="docs/pictures/viewer.png" width="60%" alt="the feed on the player's Outside page: the live picture of the game in the page's main viewer, the one encounters play in, rolling to one observer, with the chat under it">
 </p>
 
-The first screen; attached and dark, ready to roll; rolling to two observers; and what they see on the player's Outside page. (Pictured under Wine, with a screenshot of sburb's RuneLite standing in for the game.)
-
-<p>
-  <img src="docs/pictures/stream.png" width="60%" alt="sburb's real transmission on Outside: the picture, the Giant Mole's kill count (2,372, +20 this transmission), how dry its pet is (baby mole at 1/3,000, 0.8x its rate), this transmission's loot (332k, best a mole skin), and each kill count and loot as it came, with their pictures">
-</p>
-
-A real feed, as observers see it on Outside (sburb at the Giant Mole, 11/07/2026): the picture; the boss with its kill count and how many this feed; how dry its pet is, from the player's own collection log (RuneProfile and Wise Old Man); this feed's loot and the best drop; and each kill count and loot as Dink tells of it, with the boss's and the items' pictures.
+The first screen; attached and dark, ready to roll, with a poll going; rolling to one observer (pictured on Windows by `tests/client_screens.py`, 12/05/2026); and the feed as observers see it on the player's Outside page, in the same viewer their recorded encounters play in (a screenshot of sburb's RuneLite sent through a test relay, 12/05/2026).
 
 **Its words.** The window speaks ⊂λ,ｍ⊙'s language. Your **station key** is the code that attaches it to your channel; **rolling** is live and **dark** is off air; **observers** are your viewers, and **on standby** the ones waiting for a seat; **the tape** is the replay buffer (the last seconds, always rolling); **redactions** are masks; **the monitor** is the small live view of what went out; **field reports** are Dink's posts; **the station check** is the ready check; **recovered footage** is the clips on your Outside page, and one **filed for good** stays there past the newest 20 and the 30 days. The keeper **issues** keys, **denies** a request, **re-keys** a channel (a new key; the old one stops working) and **stands one down** (takes it back).
 

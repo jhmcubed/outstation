@@ -34,6 +34,7 @@ import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
 import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
 import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordHook, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, hookId, hooksOf, postedPut } from "./discord";
+import { recapKey } from "./recap"; // (its recap, recap.ts, goes with a fight: 12/05/2026)
 import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
 import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
@@ -56,6 +57,7 @@ export interface Env {
   RECORD?: DurableObjectNamespace; // your year (record.ts, 11/10/2026): each channel's encrypted record and public summary
   LOOKUPS?: DurableObjectNamespace; // the lookups (lookup.ts, lookups.ts, 11/10/2026): Wise Old Man, RuneProfile and the icons, kept and shared
   WOM_UPDATE_EVERY_SECONDS?: string; // (tests) how often each of the Array's players is updated on Wise Old Man (index.ts, womTick)
+  AI?: import("./recap").RecapAi; // Workers AI (12/05/2026, recap.ts): an encounter's recap, on the Free plan's daily allowance
   WOM_API_KEY?: string; // Wise Old Man's API key (11/11/2026): a secret (`wrangler secret put WOM_API_KEY`), sent only to api.wiseoldman.net (lookup.ts)
   LOOKUP_UPSTREAM?: string; // (tests) the lookups' sources all fetched under this address instead of the real hosts (lookup.ts's want)
   WITNESS_WAIT_S?: string; // (tests) the wait before the hiscores are asked again after a logout, every time (witness.ts's WITNESS_WAITS)
@@ -75,6 +77,7 @@ export interface Env {
   REPORTS_AN_HOUR?: string; // (tests) anomaly reports from one address in an hour (index.ts's REPORTS_AN_HOUR)
   POLL_MIN_SECONDS?: string; // (tests: a poll that ends quickly)
   POLL_KEPT_SECONDS?: string;
+  DB?: D1Database; // the hiscores and kill history in SQL (sql.ts, 12/05/2026): Cloudflare D1; unbound, none kept and its reads 503
   CLIPS?: R2Bucket; // the clips on players' Outside pages (clips.ts); unbound, the relay takes none
   CLIPS_MOST?: string; // a channel's clips at most (20)
   CLIPS_DAYS?: string; // and for how long (30 days)
@@ -1377,10 +1380,10 @@ export class Channel extends DurableObject<Env> {
     this.gameDirty = false;
     this.game = new GameState();
     this.ctx.storage.delete("game");
-    this.ctx.storage.delete(["keep:bank", "keep:model", "keep:encounter", "keep:goal", "keep:layout", "keep:clog"]); // (the bank, the model, the encounter, the goal, the page's layout and the collection log, keep.ts)
+    this.ctx.storage.delete(["keep:bank", "keep:model", "keep:modelBefore", "keep:encounter", "keep:goal", "keep:layout", "keep:clog"]); // (the bank, the model, the encounter, the goal, the page's layout and the collection log, keep.ts)
     this.ctx.waitUntil(this.env.CLIPS?.delete(this.keepKey("encounter")) ?? Promise.resolve());
     this.ctx.waitUntil(this.env.CLIPS?.delete(this.keepKey("goal")) ?? Promise.resolve());
-    this.ctx.waitUntil(this.env.CLIPS?.delete(this.keepKey("model")) ?? Promise.resolve());
+    this.ctx.waitUntil(this.env.CLIPS?.delete([this.keepKey("model"), this.keepKey("model-before")]) ?? Promise.resolve());
     this.ctx.waitUntil(this.ctx.storage.get<{ anims: { anim: string }[] }>("keep:live").then((l) => {
       this.ctx.storage.delete("keep:live");
       return l ? this.env.CLIPS?.delete([this.keepKey("live/model"), ...l.anims.map((a) => this.keepKey("live/" + a.anim))]) : undefined;
@@ -2646,7 +2649,7 @@ export class Channel extends DurableObject<Env> {
     await this.ctx.storage.put("fightTimes", historyGone(await this.fightTimes(), gone.map((f) => f.id), takenDown));
     await this.ctx.storage.delete(gone.map((f) => "fight:" + f.id));
     // (their scene moments with them, and the page's featured fight if it was one: 11/21/2026)
-    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id), ...(f.card ? [cardKey(this.name, f.id, f.card.type || "png")] : [])]));
+    await this.env.CLIPS?.delete(gone.flatMap((f) => [fightKey(this.name, f.id), momentKey(this.name, f.id), recapKey(this.name, f.id), ...(f.card ? [cardKey(this.name, f.id, f.card.type || "png")] : [])]));
     const featured = await this.ctx.storage.get<string>("fightFeatured");
     if (featured && gone.some((f) => f.id === featured)) await this.ctx.storage.delete("fightFeatured");
   }
@@ -3151,6 +3154,7 @@ export class Channel extends DurableObject<Env> {
     if (what === "motions" || what === "motion") return this.motions(request, q, ip, what);
     if (what === "live" || what === "livemotion" || what === "livemotions") return this.liveKeep(request, q, ip, what);
     if (what === "layout" && request.method !== "GET") return this.layoutWrite(request, q, ip);
+    if (what === "stillback") return this.stillBack(request, q, ip);
     if (!(what in KEEP_MOST)) return json({ error: "kept: bank, deathbank, clog or model" }, 404);
     if (request.method === "GET") {
       if (this.meta.code && (q.get("code") || "") !== this.meta.code) return json({ error: "wrong watch code" }, 403);
@@ -3160,7 +3164,9 @@ export class Channel extends DurableObject<Env> {
         // (a model, with its motion: in the bucket, past what one stored value holds; 11/15/2026)
         const o = await this.env.CLIPS?.get(this.keepKey(what));
         if (!o) return json({ error: "nothing kept" }, 404);
-        return new Response('{"' + what + '": ' + (await o.text()) + ', "at": ' + got.at + "}",
+        // (the still before it, when one's kept: its time, for the owner's "go back" (stillBack); 12/06/2026)
+        const before = what === "model" ? await this.ctx.storage.get<{ at: number }>("keep:modelBefore") : undefined;
+        return new Response('{"' + what + '": ' + (await o.text()) + ', "at": ' + got.at + (before ? ', "before": ' + before.at : "") + "}",
                             { headers: { "content-type": "application/json", "cache-control": "no-cache", "access-control-allow-origin": "*" } });
       }
       return json({ [what]: got.data, at: got.at });
@@ -3168,6 +3174,7 @@ export class Channel extends DurableObject<Env> {
     const no = await this.checkKey(q.get("key") || "", ip);
     if (no) return json({ error: no[1] }, 403);
     if (request.method === "DELETE") {
+      if (what === "model") await this.keepStillBefore();
       await this.ctx.storage.delete("keep:" + what);
       await this.env.CLIPS?.delete(this.keepKey(what));
       this.tellClip({ kept: { what, at: null } });
@@ -3185,6 +3192,7 @@ export class Channel extends DurableObject<Env> {
     if (typeof shaped === "string") return json({ error: shaped }, 400);
     this.keepUploads.push(now);
     if ((what === "model" || what === "encounter" || what === "goal") && this.env.CLIPS) {
+      if (what === "model") await this.keepStillBefore();
       await this.env.CLIPS.put(this.keepKey(what), JSON.stringify(shaped), { httpMetadata: { contentType: "application/json" } });
       await this.ctx.storage.put("keep:" + what, { at: now, r2: true });
     } else {
@@ -3199,6 +3207,54 @@ export class Channel extends DurableObject<Env> {
   }
 
   keepKey(what: string): string { return `keep/${this.name}/${what}.json`; }
+
+  /* The still before (12/06/2026, Jace, after a Capture a still replaced his by accident: "would you be able to get the
+     previous one back for me?"; it couldn't be, as nothing kept it). Each new still, or its removal, first copies the one
+     it replaces to keep/<channel>/model-before.json (one, the last), and GET /keep/<channel>/model says when it was
+     captured ("before"). The page's owner swaps the two back with POST /keep/<channel>/stillback (stillBack), so a
+     second press undoes the first. */
+  async keepStillBefore(): Promise<void> {
+    const was = await this.ctx.storage.get<{ at: number; r2?: boolean }>("keep:model");
+    if (!was?.r2 || !this.env.CLIPS) return;
+    const o = await this.env.CLIPS.get(this.keepKey("model"));
+    if (!o) return;
+    await this.env.CLIPS.put(this.keepKey("model-before"), await o.text(), { httpMetadata: { contentType: "application/json" } });
+    await this.ctx.storage.put("keep:modelBefore", { at: was.at });
+  }
+
+  /** POST /keep/<channel>/stillback: the still before and the one now swapped (the page's owner: an editing or tending
+   *  token, as the layout's, or the page's key). 200 {"at", "before"}; 404 when there's no still before. */
+  async stillBack(request: Request, q: URLSearchParams, ip: string): Promise<Response> {
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
+    const auth = request.headers.get("authorization") || "";
+    if (auth.startsWith("Bearer ")) {
+      const t = auth.slice(7).trim();
+      if (!(await this.editUntil(t)) && !(await this.tendUntil(t))) return json({ error: "this link to edit your page has run out: open it again from the plugin" }, 403);
+    } else {
+      const no = await this.checkKey(q.get("key") || "", ip);
+      if (no) return json({ error: no[1] }, 403);
+    }
+    if (!this.env.CLIPS) return json({ error: "this relay doesn't keep stills" }, 503);
+    const before = await this.ctx.storage.get<{ at: number }>("keep:modelBefore");
+    const old = before ? await this.env.CLIPS.get(this.keepKey("model-before")) : null;
+    if (!before || !old) return json({ error: "no still before this one is kept" }, 404);
+    const oldText = await old.text();
+    const now = await this.ctx.storage.get<{ at: number; r2?: boolean }>("keep:model");
+    const cur = now?.r2 ? await this.env.CLIPS.get(this.keepKey("model")) : null;
+    const type = { httpMetadata: { contentType: "application/json" } };
+    if (cur && now) {
+      await this.env.CLIPS.put(this.keepKey("model-before"), await cur.text(), type);
+      await this.ctx.storage.put("keep:modelBefore", { at: now.at });
+    } else {
+      await this.env.CLIPS.delete(this.keepKey("model-before"));
+      await this.ctx.storage.delete("keep:modelBefore");
+    }
+    await this.env.CLIPS.put(this.keepKey("model"), oldText, type);
+    await this.ctx.storage.put("keep:model", { at: before.at, r2: true });
+    this.tellClip({ kept: { what: "model", at: before.at } });
+    return json({ at: before.at, before: cur && now ? now.at : null });
+  }
 
   /** When an editing token runs out (ms), or 0 for none that's good (a bad shape, unknown, or run out). */
   async editUntil(token: string): Promise<number> {

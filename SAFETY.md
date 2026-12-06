@@ -228,6 +228,8 @@ While it's live with no watch code, the relay's feed of what's happening across 
 
 Encounters you show to anyone (11/26/2026): while your channel has no watch code, the relay's list of the newest shown encounters across the open outstations (Outside.wiki's front page, its "encounters") shows each one's boss, how long it took, how it ended, when it went up and its moment, under your name, and counts it for its boss over the last day and week. Never one kept to yourself, never a friends-only page's; a watch code takes your channel's off at once, and one you hide again or take down goes from it.
 
+The hiscores and kill history (12/05/2026): the same encounters, shown to anyone on an open page, are also kept in the relay's database (Cloudflare D1) for the public hiscores and your page's kill history: each one's boss, when it began, how long, whether you died, the damage taken and dealt, the kill count and kill times the game gave in it, its trip and the collection log slots it added, under your channel and your name as the game shows it. Never a glimpse, one kept to yourself or unlisted, or a friends-only page's: a watch code takes your page off them at once. One you hide again or take down is deleted from it; one trimmed from your page for room stays, as your kill history; taking your channel back deletes all of yours.
+
 **Messages between outstations** (your friends list's "message"):
 - A message waiting for an outstation that's closed is kept until that outstation next opens: who it's from (their channel and chat name), their words and when. At most 20, each for a week.
 - One delivered isn't written down anywhere. Your trail camera keeps a conversation only while it's open.

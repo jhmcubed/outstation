@@ -220,7 +220,7 @@ test("a layout: a panel's own beyond its place (the stage's folds, the globe's s
   deepStrictEqual(layoutShape({ hero: { ...h, p: { stage: { x: 4, w: 2 } } } }), { hero: { ...h, p: { stage: { x: 4, w: 2 } } } });
   // (the featured stage and the tiles each folded or not, each once; the globe's size in whole px)
   deepStrictEqual(HERO_FOLDS, ["featured", "tiles"]);
-  deepStrictEqual(Object.keys(HERO_OWN), ["stage", "where", "goal", "reports"]);
+  deepStrictEqual(Object.keys(HERO_OWN), ["stage", "where", "goal", "reports", "talk"]);
   const both = { stage: { fold: ["featured", "tiles"] }, where: { h: 420 } };
   deepStrictEqual(layoutShape({ hero: { ...h, panel: both } }), { hero: { ...h, panel: both } });
   deepStrictEqual(layoutShape({ hero: { ...h, panel: { stage: { fold: ["tiles", "tiles"] } } } }), { hero: { ...h, panel: { stage: { fold: ["tiles"] } } } });
@@ -242,7 +242,9 @@ test("a layout: a panel's own beyond its place (the stage's folds, the globe's s
   strictEqual(typeof layoutShape({ hero: { ...h, panel: { reports: { h: 200.5 } } } }), "string");
   strictEqual(typeof layoutShape({ hero: { ...h, panel: { goal: { fold: ["tiles"] } } } }), "string");
   strictEqual(typeof layoutShape({ hero: { ...h, panel: { reports: { fold: ["featured"] } } } }), "string");
-  strictEqual(typeof layoutShape({ hero: { ...h, panel: { talk: { h: 300 } } } }), "string");
+  // (12/06/2026: the register sized the same)
+  deepStrictEqual(layoutShape({ hero: { ...h, panel: { talk: { h: 300 } } } }), { hero: { ...h, panel: { talk: { h: 300 } } } });
+  strictEqual(typeof layoutShape({ hero: { ...h, panel: { talk: { fold: ["featured"] } } } }), "string");
   strictEqual(typeof layoutShape({ hero: { ...h, panel: { stage: { fold: ["stage"] } } } }), "string");
   strictEqual(typeof layoutShape({ hero: { ...h, panel: { stage: { fold: "tiles" } } } }), "string");
   strictEqual(typeof layoutShape({ hero: { ...h, panel: { stage: { fold: ["tiles", "featured", "tiles"] } } } }), "string");

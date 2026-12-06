@@ -827,6 +827,7 @@ Too big for the game's fields, each sent over HTTP by the Outside plugin when th
 
 - `POST /keep/<channel>/bank?key=<key>`: `{"items": [[id, how many], ...], "tabs": [9 counts], "names": {"<id>": [name, price]}}`, the bank in its order, a placeholder as `[its item, 0]`, the tabs' counts as the game's BANK_TAB_1 to 9 (the main tab is what's left, at the end), at most 1,600 slots and 256 KB. Sent three ticks after the bank last changed, while "Bank" is on.
 - `POST /keep/<channel>/model?key=<key>`: `{"v": [x, y, z, ...], "f": [a, b, c, ...], "c": [colour, ...]}`, the character's model as RuneProfile's exporter reads it: whole-number vertices in the game's units (y down), each face three vertices' places, each face's colour the game's packed HSL unlit (or -1, a textured face), the faces the game never draws left out; at most 20,000 vertices and 30,000 faces. Sent when "Character model" is switched on, and on `::outsidemodel`. Since 11/15/2026 (Jace: "draw ours as accurately to the game as possible"), each optional: `"g"`, each face's three corners as the game lit them (its packed HSL each; a flat face's one colour three times; a textured face's 7-bit lightnesses); `"a"`, each face's opacity (0-255); `"p"`, each face's draw priority; `"t"` and `"uv"`, each face's texture id (-1 none) and its corners' texture coordinates times 4096, as the client finds them from the face's texture triangle; `"tex"`, each texture the model uses as a PNG in base64 (the client's 128 x 128, 16 at most); `"b"`, the brightness the player has the game at. Since 11/15/2026 too, each optional: `"pet"`, the pet following them (a model of its own, the same fields but its own pet, `tex` and `b`; its textures go in the top's `tex`), and on either `"frames"`, a motion: `{"fps", "v": [each frame's vertices, x, y, z as little-endian 16-bit numbers in base64]}`, 60 frames at most, recorded on `::outsidemotion` (the next animation they do, start to end, or 3 s of them standing). At most 4 MB; the relay keeps a model in the CLIPS bucket (`keep/<channel>/model.json`), its storage only when it was kept.
+- The still before (12/06/2026, after Jace's still was replaced by a Capture a still and nothing had kept the old one): each new model, or its removal, first copies the one it replaces to `keep/<channel>/model-before.json` (one, the last), and `GET /keep/<channel>/model` adds `"before": ms`, when that one was captured. `POST /keep/<channel>/stillback` (`Authorization: Bearer <token>`, an editing or tending token as the layout's, or `?key=`) swaps the two: 200 `{"at", "before"}` (the still now and the one kept before it, null after a removal), 404 when none is kept; it goes out as `{"kept": {"what": "model", "at"}}`, so pressing it again undoes it. The page's owner has it under the subject's form while arranging the file. Forgotten with the game's state.
 - The motion library (11/15/2026, Jace: "build the motion library"): a motion is a model with its frames (and its pet's), kept under a name (1 to 24 lower-case letters, numbers, spaces, `-` or `_`), 8 a channel, one of the same name replaced: `POST /keep/<channel>/motion?key=&name=`, `GET /keep/<channel>/motion?name=&code=` (`{"motion", "name", "at"}`), `DELETE /keep/<channel>/motion?key=&name=`, and `GET /keep/<channel>/motions?code=` (`{"motions": [{"name", "at", "frames"}]}`, oldest first). Each in the CLIPS bucket (`keep/<channel>/motion/<name>.json`). A change goes out as `{"kept": {"what": "motion", "name", "at"}}`. The plugin's `::outsidemotion <name>` records one (no name: `idle` if they stood, `motion` if they did something); `::outsideforget <name>` takes one away. The one the page shows first (11/15/2026, Jace: "a static set of gear/animation of their choosing"): `POST /keep/<channel>/motions?key=&first=<name>` (`""`, the still model), given back as `"first"` with the list (null, never chosen: the page plays "idle" if there is one); the plugin's side tab sets it.
 - `POST /keep/<channel>/deathbank?key=<key>` (11/16/2026, Jace: "show an open Deathbank like the Hespori deathbank on someone's profile"): `{"where": "Hespori", "locked": true, "items": [[id, how many], ...], "names": {"<id>": [name, price]}}`, the Item Retrieval Service's deathbank as the game showed it when they last looked in it: which one (the plugin's list, `Kept.DEATHBANKS`; "Unknown" for one not on it), whether its fee's unpaid, 1 to 200 items, none of them empty; at most 64 KB. Sent two ticks after its window last changed, while "Deathbank" is on; emptied, the plugin takes it away (DELETE). Also sent as a death makes one (11/16/2026, Jace: "make it fill in the moment they die too"), with `"from": "death"`: what they carried and wore as they fell less what they still have once they're back on their feet (the items kept on death), after the game's line "You have items stored in an item retrieval service" (which one by the place that line names, else the region they fell in); looking in it later replaces it with what the window shows.
 - `GET /keep/<channel>/<what>?code=<watch code>`: `{"<what>": ..., "at"}`, 404 none. `DELETE /keep/<channel>/<what>?key=<key>`: taken away (the plugin does, when its switch goes off).
@@ -1155,6 +1156,30 @@ H}, `grid`, `spacing`, `core`, `reach`, `count`), then ten planes of a byte a do
 zigzagged steps from the dot before, low bytes then high; r, g and b as steps mod 256; the class: ground, scenery, a
 player or NPC, an effect or item). About 200,000 dots, 0.6 MB. The relay checks only that it's gzip, starts `OMNT` and
 has a version from 1 to 9; never a player's name in it (its foes are NPCs, named as the recording's are).
+
+## An encounter's recap (12/05/2026)
+
+Two or three plain sentences about one encounter, written by a small model on Cloudflare's Workers AI (relay/src/recap.ts,
+its header says why it's built this way) from numbers Debrief's coach read from the recording
+(jhmcubed/debrief, src/coach/coach.ts: the study page's "recap it" and the Outside MCP server's `recap_encounter`).
+
+    POST /recap/<channel>/<id>[?code=<watch code>]   body {"facts": TickFacts}, 4 KB at most
+         200 {"id", "recap", "facts": {"encounter", "ticks"}, "model", "cached": bool, "at"}
+         400 facts that don't fit the fight (the error names which); 404 not an encounter this reader may see (as the
+         fight page's ?with= list: shown, or unlisted with its link; never one kept to themselves, a glimpse, or a
+         friends-only page's without its code); 405 anything but POST; 429 the fight's 3 sets of facts, or the relay's
+         200 new recaps a day (UTC), used up; 502/503 the model gave nothing, or isn't there (wrangler dev)
+
+TickFacts is exactly `{"v", "length", "kill_seconds", "died", "attacks", "specials", "lost_ticks", "no_target_ticks",
+"lost_stretches": [{"from", "ticks", "phase"}] (3 at most), "weapon_swaps", "lost_after_swaps", "hits_taken",
+"damage_taken", "damage_taken_unprotected", "biggest_hits": [{"t", "amount", "protected"}] (3 at most),
+"protection_off_ticks", "phase_ticks": [n, ...] (12 at most)}`: whole numbers bounded by the fight's ticks (damage by a
+million), booleans, `kill_seconds` seconds or null, `phase` a phase's number or null; `v` a coach version the relay
+takes (1). No strings: nothing a reader sends reaches the model as words. `died` must be the fight's, `kill_seconds`
+within 1.2 s of the game's kill time when the relay has one. The relay adds its own facts (`encounter`: the boss, the
+kill time and count, the personal best, the page's earlier kills of the boss). A recap is kept in CLIPS
+(`recaps/<channel>/<id>.json`, by the SHA-256 of the facts it was written from), served again to whoever sends the
+same facts, and goes with its fight (trimmed or taken down).
 
 ## Your fights in your Discord (12/04/2026)
 
@@ -1511,6 +1536,33 @@ The keeper's trips (12/03/2026): `PUT <relay>/admin/trips/<channel>` `{"trips": 
 puts fights sent before update 8 (which have no trip) into trips: each group, 2 to 999 of the page's fights of one foe and
 in no trip yet, gets a new trip numbered by when each was fought, with no `end` (how it ended isn't known). It answers
 `{"trips": [{id, fights}]}`; a fight named twice or of another foe 400, one not on the page 404, one in a trip already 409.
+## The hiscores and kill history (12/05/2026)
+
+Read from D1 (SQLite; `relay/src/sql.ts`, schema `relay/migrations/`), never from a Durable Object. Only encounters shown
+to anyone on open pages (no watch code, not friends-only); never a glimpse, one kept to themselves or unlisted. Each
+answer is cacheable for 60 s; off with the fights (404); no database, or D1 failing (its Free plan's day used), a 503.
+
+    GET <relay>/hiscores
+    {"bosses": [{"boss", "key", "fights", "kills", "players", "last"}, ...]}   every boss with an encounter, busiest first;
+                                                                              kills: the fights not died in; last: unix ms
+
+    GET <relay>/hiscores/<boss>[?team=<as the game said it>&limit=<1-100>]    (25 a team to begin with)
+    {"boss", "rows": [{"rank", "channel", "name", "team", "seconds", "time", "fight", "at", "kills"}, ...]}
+      each open page's fastest kill time the game gave for that boss (by bossKey; feedBoss's naming), fastest first,
+      ranked within each team size ("solo", "3 players"; "" for a boss with none), ties sharing a rank. "fight" is the
+      encounter it was in (GET /fights/<channel>/<fight>...), "kills" how many timed kills the page has of it. Times
+      Outside measured itself (no game line) are never on it.
+
+    GET <relay>/kills/<channel>[?limit=<1-100>&before=<unix ms>]              (50 to begin with)
+    {"channel", "name", "kills": [{"id", "boss", "foe", "at", "ticks", "died", "kc", "time", "seconds", "pb", "slots",
+                                   "trimmed"}, ...], "next"}
+      a page's encounters, newest first by when they began: its best game time (null: none), whether that was a
+      personal best, the collection log slots it added. A trimmed one (gone from the page for room) stays, "trimmed":
+      true, and its link no longer opens. "next": pass as before= for the page after (null: the last). 404: no open page.
+
+    POST <relay>/admin/sql/seed            (the keeper's token) every open page's shown encounters put in again:
+    {"pages", "fights"}                    after the first deploy, or to mend it after D1 failed for a while
+
 ## Shooting stars (11/08/2026)
 
 The crashed shooting stars the Outside plugins have found, for outside.wiki's globe, with the outstation that found each

@@ -1118,6 +1118,25 @@ Leviathan the plateau's rocks stand at the player's height, the floor this branc
 them. The whole plugin 216 tests, the cut 160, hub_check, hub_cut --check matches. Update 8's build 9d712d2. The 50 fps
 GIFs on outside-plugin's main too (14721a5), linked from outstation 4d3b3d7; and in update 7 (Jace: "the whole point is so the hub and github page have the new higher fps gifs asap"): a25c70d2dcb44c1705d54abcbeef533ad16ac545, 12deb7a with main's README (the two GIF links), hub_check and start_check on it passed, the fork's 467bd7f names it; update 8's build 4c5740a.
 
+## A fix on its own: a run past 3 hours, and an encounter cut off by the time limit or a logout (12/05/2026; built, not sent)
+
+Goji Berries (12/05/2026, Jace watched it): cleared the Colosseum's wave before Sol, waited about two hours (practising
+in a simulator), then fought Sol. Nothing of it reached his page: his three runs that morning went up (deaths on waves 11,
+6 and 8), and no file of his came to the relay after 16:26 UTC though the plugin was connected till 20:16. A run ends at 3
+hours (`RAID_MOST`, "the time limit"), which `sendsByItself` never sent, and a run ended however wasn't started again in
+the same instance (`runStopped`), so Sol's fight after it wasn't recorded at all. The run up to the time limit (or to a
+logout, the other way it could have gone) should still be on his computer, in the Encounters tab, for Put on my page.
+
+- `Encounters.sendsByItself`: "the time limit" and "logged out or hopped" go up by themselves once fought, as "left"
+  does (standing rule: every fight goes up).
+- A run at the time limit ends that recording and starts the run's next one on the next tick (`runStopped` stays off), so
+  what comes after a long wait (Sol) is its own encounter.
+- No new data, no new switch; the relay's unchanged. `EncountersTest.sendsByItselfOnlyWithAResult`.
+
+**To try** (local world, the exact cut, `-ea`): with `RAID_MOST` lowered for the test build only, enter a run and stand
+past it: the recording ends "the time limit" and goes up (index.json's `send`), and the next starts at once; a fight at a
+boss, then log out: it goes up.
+
 ## A fix: a trip's walk out at Nex (12/05/2026; folded into update 10, outside-plugin e5c13ff)
 
 Found in Jace's own recordings (79 at Nex, 12/02-12/04): every trip's last recording, the time after its last kill,
