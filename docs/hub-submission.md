@@ -1790,7 +1790,7 @@ YouTube, SoundCloud or Spotify; they went 11/21): outside-plugin 6bed558, its on
 hub_cut --check, hub_check, gradle test and start_check passed on it. The fork's `outside-update-6`: commit=
 6bed5584623c (jhmcubed/plugin-hub 5332153). Jace opened it 11/22/2026: runelite/plugin-hub#21147, "Update Outside: encounters, more than one goal, Edit my page". **Merged 11/22/2026**, within the hour, size-xl and all. The page's `ON_THE_HUB.goals` on and the revision log's entry 37 (outside-wiki#164). After it merges: the page's `ON_THE_HUB.goals` on, the revision log's plugin entry, the update 6 image for Discord.
 
-## The scene's frames taken as far apart as needed (built 12/06/2026, hub part `spacing`, its own update; not cut yet)
+## The scene's frames taken as far apart as needed (built 12/06/2026, hub part `spacing`, in update 11)
 
 Jace (12/06/2026): "make everything in the ecosystem as efficient and optimal as possible". His client log of a Nex
 trip (12/06, kills 258 to 269): each kill's scene took a frame every 2 cycles for the whole fight, about 1 ms of the
@@ -1803,4 +1803,5 @@ the next. Out of the cut, `this.spaced = 1` (`// hub:else spacing`), so update 1
 `EncounterMemoryTest.aFightsFramesAreTakenAsFarApartAsItsLastMomentNeeded`. Checks: `gradle test` 283 (whole) and 227
 (the cut), `hub_check.py` passed on the cut. Still to do before it goes: `start_check.py` on the exact cut with
 `spacing` in SUBMITTED, the local world's Nex stage (two kills in a row: the second's log line says "frames 8x apart"
-with a far smaller client thread share), and Jace's OK. It goes as its own update, after update 11.
+with a far smaller client thread share), and Jace's OK. Jace (12/06/2026): "shouldnt the plugins lighter capture be part of
+update 11?": it is, `spacing` in SUBMITTED.
