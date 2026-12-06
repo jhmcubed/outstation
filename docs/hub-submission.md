@@ -1346,6 +1346,14 @@ fix carries nothing of update 11's (`hub_cut.py --check` against 79183ad's tree 
   addresses, two eyes). The paste box now shows only for a new webhook; a saved one's address is changed by Remove and
   adding the new one (README.hub.md says so).
 - Jace's list for the real game: project files `update-11/in-game-test.md`.
+- 12/06/2026, after Jace's first look ("we need to keep the plugin inuitive and cohesive between menus and text"):
+  the side tab's third tab is **Recordings** (was Encounters), its list **Your recordings**, and every line naming the
+  tab says so (README.hub.md, the settings' hovers, ghillie's empty profile line); "encounters" stays where it means
+  fights. The settings gain a **Recordings** section above Encounters and Glimpses holding **Space for recordings
+  (MB)** (was Keep up to (MB) under Encounters; the key `encounterKeepMb` kept, so a value set carries over), Jace
+  "yes" to that layout. A clue's casket window is laid over its moment and its big drop named (#131). All behind
+  `kinds`; update 10's cut still matches 79183ad. `gradle test` (whole and cut), `hub_check.py` and `start_check.py`
+  passed on the new cut; settings and labels only, so the stage set wasn't rerun.
 
 **Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,
 with these particulars: the code is 8 characters (no 0/O/1/I/L), typed with any case, spaces or dashes; it lives as its
