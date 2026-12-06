@@ -1289,9 +1289,9 @@ final class EncounterShelf
 				{
 					try
 					{
-						long t0 = System.nanoTime();
+						long t0 = System.nanoTime(), a0 = MomentCard.allocated();
 						byte[] bytes = EncounterScene.build(taken, base, file.hashCode());
-						long ms = (System.nanoTime() - t0) / 1_000_000;
+						long ms = (System.nanoTime() - t0) / 1_000_000, mb = a0 < 0 ? -1 : (MomentCard.allocated() - a0) >> 20;
 						run("writing " + file + "'s moment", () ->
 						{
 							try
@@ -1299,8 +1299,8 @@ final class EncounterShelf
 								target.write(bytes, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING,
 									java.nio.file.StandardOpenOption.WRITE);
 								noteMomentMade(file);
-								log.info("outside: {}'s moment: {} KB, built in {} ms; the client thread's share {} ms over {} frames taken ({} us a frame), the still scene {} ms, the buffer {} KB, {} frames kept; the tracks about {} KB, built at {} KB (frames {}x apart, {} dots a model at most; made smaller {} times for memory)",
-									file, bytes.length / 1024, ms, taken.clientNanos / 1_000_000, taken.framesTaken,
+								log.info("outside: {}'s moment: {} KB, built in {} ms ({} MB allocated); the client thread's share {} ms over {} frames taken ({} us a frame), the still scene {} ms, the buffer {} KB, {} frames kept; the tracks about {} KB, built at {} KB (frames {}x apart, {} dots a model at most; made smaller {} times for memory)",
+									file, bytes.length / 1024, ms, mb, taken.clientNanos / 1_000_000, taken.framesTaken,
 									taken.framesTaken == 0 ? 0 : taken.clientNanos / 1000 / taken.framesTaken, taken.stillNanos / 1_000_000,
 									taken.bufferBytes / 1024, taken.frames.size(), taken.trackBytes / 1024, taken.trackBytesBuilt / 1024, taken.spacing, taken.trackMost,
 									taken.smaller);
