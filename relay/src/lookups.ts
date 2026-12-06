@@ -6,7 +6,7 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { type Env } from "./channel";
-import { type Entry, Shelf, httpLookup, lookupHeaders, perMinute, pruned, want, womKeys, womUpdateUrl } from "./lookup";
+import { type Entry, Shelf, httpLookup, iconKey, lookupHeaders, perMinute, pruned, want, womKeys, womUpdateUrl } from "./lookup";
 
 const PRUNE_EVERY = 86_400_000;
 
@@ -36,11 +36,27 @@ export class Lookups extends DurableObject<Env> {
       if (status >= 200 && status < 300) await this.ctx.storage.delete(womKeys(parts[2]).map((k) => "e:" + k));
       return Response.json({ status });
     }
+    // (a profile's one read, 12/06/2026: index.ts's pageRead; each lookup address answered as it would have been)
+    if (request.method === "POST" && parts[0] === "batch" && parts.length === 1) {
+      const asked: unknown = await request.json().catch(() => []), out: Record<string, { s: number; h: Record<string, string>; b: string }> = {};
+      for (const a of Array.isArray(asked) ? asked.slice(0, 20) : []) {
+        if (typeof a !== "string" || !a.startsWith("/lookup/")) continue;
+        const r = await this.fetch(new Request("https://lookups" + a));
+        out[a] = { s: r.status, h: Object.fromEntries(r.headers), b: await r.text() };
+      }
+      return Response.json(out);
+    }
     const q: Record<string, string> = {};
     for (const [k, v] of url.searchParams) if (!(k in q)) q[k] = v;
     const w = want(parts, this.env.LOOKUP_UPSTREAM || null, q);
     if (!w) return new Response(null, { status: 404, headers: { "access-control-allow-origin": "*" } });
     const a = await this.shelf.read(w);
+    // (an icon fetched and fresh: kept in the bucket too, where the Worker answers it from now on without this object;
+    // 12/06/2026, lookup.ts's iconKey)
+    const k = iconKey(w);
+    if (k && a.status === 200 && !a.headers["x-lookup-stale"] && this.env.CLIPS && a.body && a.body.length) {
+      this.ctx.waitUntil(this.env.CLIPS.put(k, a.body, { httpMetadata: { contentType: "image/png" } }).then(() => {}, () => {}));
+    }
     return new Response(a.body, { status: a.status, headers: a.headers });
   }
 

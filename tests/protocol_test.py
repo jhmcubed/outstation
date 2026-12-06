@@ -1982,7 +1982,7 @@ class Moments(Base):
         self.assertEqual(self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))[0], 404)
         self.send("POST", "/fights/%s/%s?key=%s&public=1" % (self.ch, fid, urllib.parse.quote(self.key)))
         st, h, out = self.send("GET", "/fights/%s/%s/card.png" % (self.ch, fid))
-        self.assertEqual((st, out, h.get("content-type"), h.get("cache-control")), (200, card, "image/png", "public, max-age=300"))
+        self.assertEqual((st, out, h.get("content-type"), h.get("cache-control")), (200, card, "image/png", "private, max-age=604800"))
         self.assertEqual(self.send("POST", "/fights/%s/%s/card.png" % (self.ch, fid), card, {})[0], 405)
         # (the keeper's token does too)
         self.assertEqual(self.send("POST", path, card, {"Authorization": "Bearer " + ADMIN})[0], 201)
@@ -2024,7 +2024,7 @@ class Moments(Base):
         self.assertEqual((st, out, h.get("cache-control"), h.get("content-type")), (200, MOMENT, "private, no-store", "application/octet-stream"))
         self.send("POST", "/fights/%s/%s?key=%s&public=1" % (self.ch, fid, urllib.parse.quote(self.key)))
         st, h, out = self.send("GET", "/fights/%s/%s/moment.bin" % (self.ch, fid))
-        self.assertEqual((st, out, h.get("cache-control"), h.get("access-control-allow-origin")), (200, MOMENT, "public, max-age=300", "*"))
+        self.assertEqual((st, out, h.get("cache-control"), h.get("access-control-allow-origin")), (200, MOMENT, "private, max-age=604800", "*"))
         self.assertEqual(self.entry(fid)["moment"]["tick"], 60)
         # (a new one in its place)
         other = gzip.compress(b"OMNT\x01\x00\x02\x00\x02\x00\x00\x00{}" + bytes(20))
@@ -4605,6 +4605,33 @@ class Claims(Base):
         late = "c" + secrets.token_hex(5)
         self.assertEqual(self.claim({"player": late})[0], 429)
         self.assertEqual(raw("GET", "/proof/" + late)[0], 404)
+
+
+class PageRead(Base):
+    """A profile's one read (12/06/2026; docs/protocol.md, "A page's one read"): every address it takes answered exactly
+    as that address answers alone, a friends-only page's too, and an address it doesn't take left out."""
+
+    def test_each_answer_as_its_own_address_gives_it(self):
+        name = "p" + secrets.token_hex(5)
+        st, h, out = raw("POST", "/claim", json.dumps({"player": name}).encode(),
+                         {"Content-Type": "application/json", "x-test-from": secrets.token_hex(6)})
+        self.assertEqual(st, 200, out)
+        key = json.loads(out)["key"]
+        asked = ["/keep/%s/bank?code=" % name, "/keep/%s/layout" % name, "/game/%s?code=" % name, "/emotes/%s?code=" % name,
+                 "/fights/%s" % name, "/clips/%s?code=" % name, "/proof/%s" % name, "/year/%s?brief=1" % name]
+        for friends in (False, True):
+            if friends:
+                st, _, _ = raw("PUT", "/code/%s?key=%s" % (name, urllib.parse.quote(key)), json.dumps({"code": "friends1"}).encode(),
+                               {"Content-Type": "application/json"})
+                self.assertEqual(st, 200)
+            q = "&".join("w=" + urllib.parse.quote(a) for a in asked + ["/chat/%s" % name, "/keep/someoneelse/bank"])
+            st, h, out = raw("GET", "/page/%s?%s" % (name, q))
+            self.assertEqual(st, 200, out)
+            answers = json.loads(out)["answers"]
+            self.assertEqual(sorted(answers), sorted(asked))
+            for a in asked:
+                st, h, body = raw("GET", a)
+                self.assertEqual((answers[a]["s"], answers[a]["b"]), (st, body.decode()), a)
 
 
 class OwnPage(Base):
