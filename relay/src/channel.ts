@@ -48,6 +48,7 @@ import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOT
 import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
 import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
+import { type Forecast, killsNow, makeForecast, outcome } from "./forecast";
 import { type PlayState, daysOff, fromFight, neighbours, readState, readTz, titlesOf, worn } from "./playstyle";
 import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, renamed, shownSet, triesLeft, unlinked } from "./link";
 
@@ -262,6 +263,10 @@ interface Meta {
   // (12/06/2026, playstyle.ts) the owner's time zone, minutes ahead of UTC, as their own browser said it while they
   // arranged their page: for the small hours' badge only; never shown or sent anywhere
   tz?: number;
+  // (12/06/2026, forecast.ts) this page's open forecast, settled here alone (only this object knows its kills and log),
+  // and whether its owner asked not to be forecast
+  forecast?: Forecast;
+  forecastOff?: boolean;
   // claimed by the Outside plugin from the Plugin Hub (11/15/2026, docs/protocol.md "Claiming a name"), nobody vouching
   // for it: the page marks the name unproven (GET /proof). A keeper's or an invite's key clears it. `account`: a hash
   // of the account hash the plugin sent with the claim, for the proof to come (never shown, never sent back).
@@ -799,6 +804,8 @@ export class Channel extends DurableObject<Env> {
       const no = await this.checkKey(q.get("key") || "", ip);
       return Response.json({ no, ...(no ? {} : await this.titleWorn()) });
     }
+    // (the owner, on the aether's socket: forecast me or not; forecast.ts, 12/06/2026)
+    if (role === "_forecastme") return this.forecastMe(request);
     if (role === "_dm") return this.takeDm(request);
     if (role === "_invites") return this.invites(request, q, ip);
     if (role === "_game") return this.readGame(q);
@@ -3740,6 +3747,7 @@ export class Channel extends DurableObject<Env> {
       const dryWas = rec.dry ? rec.dry.n : 0;
       if (raise(rec, facts, Date.now()) || unshared) await this.badgesSave();
       if ((rec.dry ? rec.dry.n : 0) !== dryWas) this.droughtTell(rec);
+      this.forecastCheck(dry, null);
     } catch { /* (never in a post's way) */ }
   }
 
@@ -3755,6 +3763,7 @@ export class Channel extends DurableObject<Env> {
       if (rose || got) await this.badgesSave();
       // (the drought: the Array's dry board, and a line in the aether when one breaks; 12/06/2026)
       if (rose || got) this.droughtTell(rec, got ? (rec.dry?.items || []).find((i) => i.got && was.includes(i.id)) : undefined);
+      this.forecastCheck(dry, hadSet(data));
     } catch { /* (never in a log's way) */ }
   }
 
@@ -3861,6 +3870,51 @@ export class Channel extends DurableObject<Env> {
   }
   /** The drought (12/06/2026): this page's driest told to the Directory's board (only a page on the open list, proven or
    *  vouched); and, when an item it was dry for came at last at its rate or past it, one line in the aether. */
+  /** On the drought's list: a page on the open list, proven or vouched. */
+  droughtable(): boolean {
+    return !!this.name && this.meta.keyHash !== null && !this.meta.code && !this.meta.pending && !this.meta.unproven;
+  }
+
+  /** Forecasts (12/06/2026, forecast.ts): this page's open one settled from its own game (the item in its log a HIT,
+   *  its kills past the mark a MISS) and told to the Directory; then, with none open, a new one from its driest now.
+   *  `had`: the log's items when the log just came (null: the game's counts came). A request only when one settles or
+   *  opens. */
+  forecastCheck(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true }[] } | null, had: Set<number> | null): void {
+    const f = this.meta.forecast, now = Date.now();
+    if (f) {
+      const kills = killsNow(this.game.kept.counts, f.from), side = outcome(f, kills, !!had && had.has(f.itemId));
+      if (!side) return;
+      delete this.meta.forecast;
+      this.saveMeta();
+      // (settled before the next is opened: the Directory takes them in order)
+      const settled = this.tellDirectory("/forecast", JSON.stringify({ channel: this.name, settle: { id: f.id, side, kills } })).then(() => undefined, () => undefined);
+      this.ctx.waitUntil(settled.then(() => this.forecastOpen(dry, had, now)));
+      return;
+    }
+    this.forecastOpen(dry, had, now);
+  }
+
+  forecastOpen(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true }[] } | null, had: Set<number> | null, now: number): void {
+    if (this.meta.forecast || this.meta.forecastOff || !this.droughtable() || !dry) return;
+    const item = dry.items.find((i) => !i.got && !(had && had.has(i.id)));
+    const made = item ? makeForecast(this.name, item, dry.n, now) : null;
+    if (!made) return;
+    this.meta.forecast = made;
+    this.saveMeta();
+    this.ctx.waitUntil(this.tellDirectory("/forecast", JSON.stringify({ channel: this.name, open: made })).then(() => undefined, () => undefined));
+  }
+
+  /** The owner asked (from the aether's socket, which knew them by their key) to be forecast or not: not, and the open
+   *  one's called off, every stake back. */
+  async forecastMe(request: Request): Promise<Response> {
+    const on = new URL(request.url).searchParams.get("on") === "1";
+    if (on === !this.meta.forecastOff) return json({ off: !on });
+    if (on) delete this.meta.forecastOff; else { this.meta.forecastOff = true; delete this.meta.forecast; }
+    this.saveMeta();
+    await this.tellDirectory("/forecast", JSON.stringify({ channel: this.name, off: !on })).catch(() => undefined);
+    return json({ off: !on });
+  }
+
   droughtTell(rec: BadgeRecord, broke?: { name: string }): void {
     if (!this.name || this.meta.keyHash === null || this.meta.code || this.meta.pending || this.meta.unproven || !rec.dry) return;
     const d = rec.dry, items = d.items || [], open = items.find((i) => !i.got);

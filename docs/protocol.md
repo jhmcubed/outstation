@@ -1987,3 +1987,20 @@ worn (shown only once it's had).
 
 The drought (`relay/src/drought.ts`): each open page's driest, told by its channel to the Directory (`PUT /drought`), the
 driest ten handed out with the globe's one read (`GET /globe`'s `"drought": [{channel, n, item, got?, at}]`).
+
+### Intel and forecasts (12/06/2026)
+
+`relay/src/forecast.ts` (its header has the rules). Each open page's channel object forecasts its driest item itself:
+"<page> gets <item> within <n> kills", n the kills by which it's an even chance at its rate, rounded. It keeps the forecast
+in its meta and settles it from its own game: the item in the log is a HIT, its kills past the mark a MISS. It tells the
+Directory `PUT /forecast {channel, open}`, then `{channel, settle: {id, side, kills}}` (or `{channel, off}` when its
+owner asks not to be forecast, the open one called off). The Directory keeps the open ones, the calls and the intel
+ledger, hands them out with the globe's one read (`"forecasts": {open: [{id, page, item, boss, start, target, odds,
+closes, hit, miss, callers}], settled: [...]}`), and says each settled one in the aether (a line `from: "forecast"`).
+
+Intel is earned only: 100 to begin, 1 a new fight put up (50 a day at most), and a right call. It's never bought or cashed
+out. On the aether's socket a page sends `{"call": {id, side: "hit"|"miss"}}` (10 staked a tap, one side, 100 at most, not
+its own, calls closed a day after it opens), answered `{"forecast_called": {id, side, staked, intel}}` or
+`{"forecast_refused": why}`; `{"intel": 1}` answered `{"aether_intel": {intel, off?, calls}}`; `{"forecast_me": bool}`.
+The right side shares the other side's stakes by what each staked, with its own back and 5 more. A visitor's socket is
+told `aether_read_only`. `{"gz": id}` and `{"o7": id}` cheer and salute a drought's or a forecast's line, each page once.

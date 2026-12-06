@@ -156,6 +156,7 @@ import { laneOf, tooMany, withinLimits } from "./limits";
 import { recapFor } from "./recap";
 import { type DroughtRow, droughtPut, droughtShown, readRow as droughtRow } from "./drought";
 import { NEAR_MS } from "./playstyle";
+import { type Book, type Ledger, type Side, call as forecastCall, earnFight, expire as forecastExpire, mine as forecastMine, openPut, purse, readForecast, settle as forecastSettle, settledLine, shown as forecastShown } from "./forecast";
 const RECAP_BODY = 4096; // (a recap's facts: about 700 bytes)
 import { type Support, FOUNDERS_MOST, founderNo, foundersFrom, supportList } from "./support";
 
@@ -401,6 +402,60 @@ export class Directory extends DurableObject<Env> {
     return manifest;
   }
 
+  // ---- intel and forecasts (12/06/2026; forecast.ts) ----
+
+  async book(): Promise<Book> { return (await this.ctx.storage.get<Book>("forecasts")) || { open: [], settled: [] }; }
+  async ledger(): Promise<Ledger> { return (await this.ctx.storage.get<Ledger>("intel")) || {}; }
+
+  /** PUT /forecast from a page's channel object ({channel, open} | {channel, settle: {id, side, kills}} | {channel, off});
+   *  POST /forecast/call {channel, id, side} and GET /intel?channel= from the aether's socket, which knew the page by its
+   *  key. A settled one (not called off) is a line in the aether. */
+  async forecastRoute(request: Request, url: URL): Promise<Response> {
+    const now = Date.now(), book = await this.book(), l = await this.ledger();
+    const save = async () => { await this.ctx.storage.put({ forecasts: book, intel: l }); };
+    if (url.pathname === "/intel" && request.method === "GET") {
+      const ch = url.searchParams.get("channel") || "";
+      if (!/^[A-Za-z0-9_.~-]{1,64}$/.test(ch)) return new Response(null, { status: 400 });
+      const had = !!l[ch], m = forecastMine(book, l, ch, now);
+      if (!had) await save();
+      return Response.json(m);
+    }
+    const b = (await request.json().catch(() => null)) as { channel?: unknown; open?: unknown; settle?: { id?: unknown; side?: unknown; kills?: unknown }; off?: unknown; id?: unknown; side?: unknown } | null;
+    const ch = typeof b?.channel === "string" && /^[A-Za-z0-9_.~-]{1,64}$/.test(b.channel) ? b.channel : "";
+    if (!b || !ch) return new Response(null, { status: 400 });
+    if (url.pathname === "/forecast/call" && request.method === "POST") {
+      const side = b.side === "hit" || b.side === "miss" ? (b.side as Side) : null;
+      if (typeof b.id !== "string" || !side) return new Response(null, { status: 400 });
+      const got = forecastCall(book, l, ch, b.id, side, now);
+      if (!("no" in got)) await save();
+      return Response.json(got);
+    }
+    if (url.pathname !== "/forecast" || request.method !== "PUT") return new Response(null, { status: 405 });
+    let line = "";
+    if (b.open !== undefined) {
+      const f = readForecast(b.open);
+      if (!f || f.channel !== ch) return new Response(null, { status: 400 });
+      openPut(book, l, f, now);
+    } else if (b.settle) {
+      const side = b.settle.side === "hit" || b.settle.side === "miss" ? (b.settle.side as Side) : null;
+      if (typeof b.settle.id !== "string" || !side || !book.open.some((o) => o.id === b.settle!.id && o.channel === ch)) return new Response(null, { status: 404 });
+      const s = forecastSettle(book, l, b.settle.id, side, now, typeof b.settle.kills === "number" ? b.settle.kills : undefined);
+      if (s) line = settledLine(s);
+    } else if (typeof b.off === "boolean") {
+      const p = purse(l, ch, now);
+      if (b.off) { p.off = true; for (const o of book.open.filter((x) => x.channel === ch)) forecastSettle(book, l, o.id, "off", now); }
+      else delete p.off;
+    } else return new Response(null, { status: 400 });
+    forecastExpire(book, l, now);
+    await save();
+    // (a line in the aether, only for a page on the open list)
+    if (line && (await this.openNames(false)).has(ch)) {
+      this.ctx.waitUntil(this.env.AETHER.get(this.env.AETHER.idFromName("aether")).fetch("https://aether/_forecast",
+        { method: "POST", body: JSON.stringify({ page: ch, text: line }) }).then(() => undefined, () => undefined));
+    }
+    return new Response(null, { status: 204 });
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url), name = url.searchParams.get("name") || "";
     if (url.pathname === "/channels") return this.openPortals();
@@ -415,6 +470,11 @@ export class Directory extends DurableObject<Env> {
         const rows = (await this.ctx.storage.get<DroughtRow[]>("drought")) || [];
         if (rows.length) out.drought = droughtShown(rows, new Set((await this.openNames(false)).keys()), Date.now());
       } catch { /* (the globe without it) */ }
+      // (the forecasts, 12/06/2026: the front page's forecasts stone; forecast.ts)
+      try {
+        const book = await this.book();
+        if (book.open.length || book.settled.length) out.forecasts = forecastShown(book, new Set((await this.openNames(false)).keys()), Date.now());
+      } catch { /* (the globe without them) */ }
       if (url.searchParams.get("stars") === "1") {
         const list = await this.starList(), read = list.read();
         await this.saveStars(list); // (as GET /stars: one gone past its time meanwhile, out of storage too)
@@ -488,6 +548,7 @@ export class Directory extends DurableObject<Env> {
       await this.ctx.storage.put("drought", droughtPut((await this.ctx.storage.get<DroughtRow[]>("drought")) || [], row, now));
       return new Response(null, { status: 204 });
     }
+    if (url.pathname.startsWith("/forecast") || url.pathname === "/intel") return this.forecastRoute(request, url);
     if (url.pathname === "/fights-feed") {
       // the Array's fights (fights.ts): a channel's telling (PUT {channel, fight} as it now stands, or {channel, gone,
       // taken_down}), or the read (GET ?limit=; index.ts's GET /array/fights). As the Array's events: the whole feed, one
@@ -496,8 +557,11 @@ export class Directory extends DurableObject<Env> {
         const b = (await request.json()) as { channel?: string; fight?: Fight; gone?: string[]; taken_down?: boolean };
         const feed = await this.fightFeed(), ch = typeof b.channel === "string" ? b.channel : "";
         if (!ch) return new Response(null, { status: 400 });
+        const isNew = !!b.fight && !b.fight.glimpse && !feed.list.some((e) => e.channel === ch && e.id === b.fight!.id);
         const changed = b.fight ? feed.put(ch, b.fight) : Array.isArray(b.gone) ? feed.gone(ch, b.gone, b.taken_down === true) : false;
         if (changed) await this.ctx.storage.put("fightFeed", feed.saved());
+        // (a new fight put up earns its page intel, up to a day's most: forecast.ts; 12/06/2026)
+        if (isNew) { const l = await this.ledger(); if (earnFight(l, ch, Date.now())) await this.ctx.storage.put("intel", l); }
         // (and every boss's still up: fights.ts, "every boss's encounters still up"; 12/05/2026)
         if (b.fight || Array.isArray(b.gone)) await this.upTell(ch, (row) => (b.fight ? upPut(row, ch, b.fight) : upGone(row, b.gone as string[])));
         // (and the hiscores and kill history in SQL, 12/05/2026: sql.ts; after everything above, which never waits on it)
@@ -1486,6 +1550,8 @@ export default {
       if (almanac) out.almanac = whole.almanac ?? null;
       // (the drought, 12/06/2026: the Array's dry board, the front page's chatbox; drought.ts)
       if ((whole as { drought?: unknown }).drought) out.drought = (whole as { drought?: unknown }).drought;
+      // (the forecasts, 12/06/2026: the front page's forecasts stone; forecast.ts)
+      if ((whole as { forecasts?: unknown }).forecasts) out.forecasts = (whole as { forecasts?: unknown }).forecasts;
       if (withAether) {
         let read: unknown = null;
         try {

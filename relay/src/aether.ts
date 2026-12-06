@@ -36,17 +36,17 @@ const NAME = /^[A-Za-z0-9_.~-]{1,64}$/; // a channel
 const DEVICE = /^[\x21-\x7e]{8,64}$/; // a visitor's device id: 8 to 64 characters, printable, no spaces
 const OPEN = 1; // WebSocket.OPEN
 
-type From = "outstation" | "visitor" | "drought";
+type From = "outstation" | "visitor" | "drought" | "forecast";
 // (page, 11/22/2026: an outstation's line, sent with its page's key, says which page: Outside marks its name with the ✼
 // and links it there, as it marks a note in the register signed with a page's key)
 // (title, 12/06/2026: the title its page wears, playstyle.ts's worn, as it was when the line was said; gz: a drought line's
 // cheers, each page once, gzBy whose)
-interface Line { id: number; name: string; text: string; from: From; at: number; who: string; page?: string; title?: { name: string; place: "pre" | "post" }; gz?: number; gzBy?: string[] }
+interface Line { id: number; name: string; text: string; from: From; at: number; who: string; page?: string; title?: { name: string; place: "pre" | "post" }; gz?: number; gzBy?: string[]; o7?: number; o7By?: string[] }
 interface Ban { who: string; name: string; at: number }
 interface Att { from: From; name: string; who: string; says: number[]; refused?: boolean; page?: string; title?: { name: string; place: "pre" | "post" }; read?: true }
 
 /** A line as everyone sees it: never who wrote it (a device or a channel's key), only the name, and an outstation's page. */
-const pub = (l: Line) => ({ id: l.id, name: l.name, text: l.text, from: l.from, at: l.at, ...(l.page ? { page: l.page } : {}), ...(l.title ? { title: l.title } : {}), ...(l.gz ? { gz: l.gz } : {}) });
+const pub = (l: Line) => ({ id: l.id, name: l.name, text: l.text, from: l.from, at: l.at, ...(l.page ? { page: l.page } : {}), ...(l.title ? { title: l.title } : {}), ...(l.gz ? { gz: l.gz } : {}), ...(l.o7 ? { o7: l.o7 } : {}) });
 
 // Only pages talk (12/06/2026, ghillie: "visitors without a page can only read"): a visitor's socket hears the room but
 // says nothing; one who brings their page's key (as before) is in as their page. A visitor may come in to read with no
@@ -98,6 +98,8 @@ export class Aether extends DurableObject<Env> {
     if (url.pathname === "/read") return this.read();
     // (a drought broke, 12/06/2026: from the page's own channel object, never a visitor's: index.ts routes nothing here)
     if (url.pathname === "/_drought" && request.method === "POST") return this.drought(request);
+    // (a forecast came in, 12/06/2026: from the Directory, never a visitor's: index.ts routes nothing here; forecast.ts)
+    if (url.pathname === "/_forecast" && request.method === "POST") return this.forecastLine(request);
     // (the day's backup, 12/05/2026; backup.ts: the Directory's, never a visitor's: index.ts routes nothing here)
     if (url.pathname === "/backup" && request.method === "POST") return Response.json(await backupStorage(this.ctx.storage, this.env, url.searchParams.get("day") || "", "aether.obk"));
     if (url.pathname === "/admin" || url.pathname.startsWith("/admin/")) return this.keeper(request, url.pathname.slice(6));
@@ -250,7 +252,13 @@ export class Aether extends DurableObject<Env> {
     if (!m || typeof m !== "object" || Array.isArray(m)) return;
     // (only pages talk, or cheer: a visitor's socket is told so again)
     if (a.from !== "outstation") { this.send(ws, pyjson({ aether_read_only: true })); return; }
-    if ("gz" in m) return this.cheer(a, m.gz);
+    if ("gz" in m) return this.cheer(a, m.gz, "gz");
+    if ("o7" in m) return this.cheer(a, m.o7, "o7");
+    // (forecasts, 12/06/2026; forecast.ts: a call, the page's own intel and calls, forecast me or not; the Directory's
+    // and the page's own object answer, and only this socket hears back)
+    if ("call" in m) return void this.ctx.waitUntil(this.forecastCall(ws, a, m.call));
+    if ("intel" in m) return void this.ctx.waitUntil(this.intel(ws, a));
+    if ("forecast_me" in m) return void this.ctx.waitUntil(this.forecastMe(ws, a, m.forecast_me === true));
     if (!("say" in m)) return;
     const text = aetherText(m.say);
     if (!text) return;
@@ -295,16 +303,67 @@ export class Aether extends DurableObject<Env> {
     return new Response(null, { status: 204 });
   }
 
-  /** {"gz": id} from a page's socket: one cheer for a drought line, each page once; everyone told {"aether_gz": {id, n}}. */
-  cheer(a: Att, id: unknown) {
+  /** {"gz": id} or {"o7": id} from a page's socket: one cheer (gz) or salute (o7) for a drought's or a forecast's line,
+   *  each page once each; everyone told {"aether_gz": {id, n}} or {"aether_o7": {id, n}}. */
+  cheer(a: Att, id: unknown, kind: "gz" | "o7") {
     const line = typeof id === "number" ? this.lines.find((l) => l.id === id) : undefined;
-    if (!line || line.from !== "drought") return;
-    const by = line.gzBy || [];
+    if (!line || (line.from !== "drought" && line.from !== "forecast")) return;
+    const by = (kind === "gz" ? line.gzBy : line.o7By) || [];
     if (by.includes(a.who) || by.length >= GZ_MOST) return;
-    line.gzBy = [...by, a.who];
-    line.gz = line.gzBy.length;
-    this.broadcast(pyjson({ aether_gz: { id: line.id, n: line.gz } }));
+    const now = [...by, a.who];
+    if (kind === "gz") { line.gzBy = now; line.gz = now.length; } else { line.o7By = now; line.o7 = now.length; }
+    this.broadcast(pyjson({ ["aether_" + kind]: { id: line.id, n: now.length } }));
     this.saveSoon();
+  }
+
+  /** A forecast came in (the Directory's POST /_forecast {page, text}): one line, from "forecast", for everyone. */
+  async forecastLine(request: Request): Promise<Response> {
+    const b = (await request.json().catch(() => null)) as { page?: unknown; text?: unknown } | null;
+    const page = typeof b?.page === "string" && NAME.test(b.page) ? b.page : "";
+    const text = typeof b?.text === "string" ? b.text.replace(/[\x00-\x1f\x7f]/g, " ").trim().slice(0, 240) : "";
+    if (!page || !text) return new Response(null, { status: 400 });
+    this.nextId++;
+    const line: Line = { id: this.nextId, name: page, text, from: "forecast", at: Date.now(), who: "forecast", page };
+    this.lines.push(line);
+    if (this.lines.length > AETHER_KEPT) this.lines = this.lines.slice(-AETHER_KEPT);
+    this.broadcast(pyjson({ aether: pub(line) }));
+    this.saveSoon();
+    return new Response(null, { status: 204 });
+  }
+
+  dir() { return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName("directory")); }
+
+  /** {"call": {id, side}}: a page's call, staked from its intel by the Directory; {"forecast_called": {id, side, staked,
+   *  intel}} back, or {"forecast_refused": why}. */
+  async forecastCall(ws: WebSocket, a: Att, c: unknown) {
+    const o = c && typeof c === "object" ? (c as { id?: unknown; side?: unknown }) : {};
+    if (typeof o.id !== "string" || (o.side !== "hit" && o.side !== "miss") || !a.page) return;
+    try {
+      const r = await this.dir().fetch("https://dir/forecast/call", { method: "POST", body: JSON.stringify({ channel: a.page, id: o.id, side: o.side }) });
+      const got = (await r.json()) as { no?: string };
+      this.send(ws, pyjson(got.no ? { forecast_refused: got.no } : { forecast_called: { id: o.id, ...got } }));
+    } catch {
+      this.send(ws, pyjson({ forecast_refused: "the relay couldn't take the call: try again" }));
+    }
+  }
+
+  /** {"intel": 1}: the page's own intel, whether it's forecast, and its calls on what's open: {"aether_intel": {...}}. */
+  async intel(ws: WebSocket, a: Att) {
+    if (!a.page) return;
+    try {
+      const r = await this.dir().fetch("https://dir/intel?channel=" + encodeURIComponent(a.page));
+      if (r.status === 200) this.send(ws, pyjson({ aether_intel: await r.json() }));
+    } catch { /* (asked again when the tab opens again) */ }
+  }
+
+  /** {"forecast_me": bool}: the page forecast or not (its own object keeps it); then its intel again. */
+  async forecastMe(ws: WebSocket, a: Att, on: boolean) {
+    if (!a.page) return;
+    try {
+      await this.env.CHANNEL.get(this.env.CHANNEL.idFromName(a.page)).fetch(new Request("https://channel/_forecastme?on=" + (on ? "1" : "0"),
+        { method: "POST", headers: { "x-channel": a.page } }));
+    } catch { /* (the intel says how it stands) */ }
+    await this.intel(ws, a);
   }
 
   /** Lines taken back off everyone's page (the keeper's), each told {"aether_unsay": id}. */

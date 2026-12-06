@@ -4321,6 +4321,48 @@ class LogLine(Base):
         self.assertEqual(st, 404)
         self.assertIn('"zzz"', got["error"])
 
+    async def test_a_forecast_opens_from_the_driest_is_called_and_settles_from_the_game(self):
+        # (12/06/2026, forecast.ts: the driest's item forecast within the kills that make it an even chance at its rate,
+        # on the globe's read; another page calls it on the aether's socket; the page's own kill counts settle it, a line
+        # in the aether; a new one opens; the item in the log is a HIT)
+        def forecasts():
+            return (globe_read()[2].get("forecasts") or {"open": [], "settled": []})
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"counts": {"kills": {"Nex": 1234}, "clues": {}}}})[0], 204)
+        await self.pause(3)
+        mine = [f for f in forecasts()["open"] if f["page"] == self.ch]
+        self.assertEqual(len(mine), 1)
+        f = mine[0]
+        # (Nex 1,234 at 1/516 for the hilt: an even chance by about 357 more, rounded to 500; 62% within them)
+        self.assertEqual((f["item"], f["boss"], f["start"], f["target"], f["hit"], f["miss"]), ("Ancient hilt", "Nex", 1234, 1734, 0, 0))
+        self.assertTrue(55 <= f["odds"] <= 70, f["odds"])
+        other = "t" + secrets.token_hex(5)
+        okey = admin("POST", "/admin/channels/" + other)[1]["key"]
+        c = await Client().open("%s/aether?channel=%s&key=%s" % (RELAY, other, okey))
+        self.clients.append(c)
+        await next_of(c, "aether_so_far")
+        await c.send(json.dumps({"call": {"id": f["id"], "side": "hit"}}))
+        self.assertEqual(await next_of(c, "forecast_called"), {"id": f["id"], "staked": 10, "side": "hit", "intel": 90})
+        self.assertEqual([x["hit"] for x in forecasts()["open"] if x["id"] == f["id"]], [10])
+        # (past the mark without it: a MISS, the call lost, a line in the aether; a new forecast from there)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"counts": {"kills": {"Nex": 1800}, "clues": {}}}})[0], 204)
+        line = await next_of(c, "aether")
+        self.assertEqual((line["from"], line["page"]), ("forecast", self.ch))
+        self.assertIn("MISS: %s passed 1734 kills without Ancient hilt" % self.ch, line["text"])
+        await self.pause(2)
+        got = forecasts()
+        self.assertEqual([(x["side"], x["right"]) for x in got["settled"] if x["id"] == f["id"]], [("miss", 0)])
+        again = [x for x in got["open"] if x["page"] == self.ch]
+        self.assertEqual((len(again), again[0]["start"] if again else None), (1, 1800))
+        await c.send(json.dumps({"intel": 1}))
+        self.assertEqual((await next_of(c, "aether_intel"))["intel"], 90)
+        # (the hilt at last: a HIT)
+        self.assertEqual(self.keep({"add": [[26370, 1]]})[0], 200)
+        line = await next_of(c, "aether")
+        if line["from"] == "drought":                                   # (the drought's own line may come first)
+            line = await next_of(c, "aether")
+        self.assertIn("HIT: %s got Ancient hilt at 1800 kills" % self.ch, line["text"])
+
     async def test_no_log_yet_or_only_the_chats_slots(self):
         st, got = self.log("nex")
         self.assertEqual(st, 404)
@@ -6199,6 +6241,24 @@ class Aether(Base):
         late = await self.visitor()
         self.assertNotIn(line["id"], [x["id"] for x in await next_of(late, "aether_so_far")])
         self.assertEqual(admin_json("POST", "/admin/aether/unsay", {"id": line["id"]})[0], 404)
+
+    async def test_a_page_has_intel_calls_forecasts_and_can_ask_not_to_be_forecast(self):
+        # (12/06/2026, forecast.ts: intel earned only, INTEL_START to begin; a call on a forecast that isn't open is turned
+        # away; a page asks not to be forecast, and back again; a visitor calls nothing)
+        a = await self.talker()
+        await next_of(a, "aether_so_far")
+        await a.send(json.dumps({"intel": 1}))
+        self.assertEqual(await next_of(a, "aether_intel"), {"intel": 100, "calls": {}})
+        await a.send(json.dumps({"call": {"id": "nobody-" + secrets.token_hex(3), "side": "hit"}}))
+        self.assertEqual(await next_of(a, "forecast_refused"), "that forecast is settled")
+        await a.send(json.dumps({"forecast_me": False}))
+        self.assertEqual(await next_of(a, "aether_intel"), {"intel": 100, "off": True, "calls": {}})
+        await a.send(json.dumps({"forecast_me": True}))
+        self.assertEqual(await next_of(a, "aether_intel"), {"intel": 100, "calls": {}})
+        v = await self.visitor()
+        await next_of(v, "aether_so_far")
+        await v.send(json.dumps({"call": {"id": "x", "side": "hit"}}))
+        self.assertIs(await next_of(v, "aether_read_only"), True)
 
     async def test_a_visitor_only_reads_and_its_words_reach_nobody(self):
         # (12/06/2026, ghillie: "visitors without a page can only read"; a reader may join with no name at all)
