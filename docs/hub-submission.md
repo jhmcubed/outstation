@@ -1373,6 +1373,11 @@ fix carries nothing of update 11's (`hub_cut.py --check` against 79183ad's tree 
   "yes" to that layout. A clue's casket window is laid over its moment and its big drop named (#131). All behind
   `kinds`; update 10's cut still matches 79183ad. `gradle test` (whole and cut), `hub_check.py` and `start_check.py`
   passed on the new cut; settings and labels only, so the stage set wasn't rerun.
+- 12/06/2026, Jace "sure": the side tab's cards show what else one caught as the page's tiles do (a glimpse's other
+  kinds as "+n", an encounter's purple first or its first mark, "+n" for the rest, each whole on the hover). A
+  raid's purple is no longer also marked as a big drop (the local world's raid read "a purple +1", the +1 the same
+  scroll). Every glimpse kind's GIF made in the local world (ghillie's `::stage glimpse`, `do loot`): project files
+  `update-11/glimpses/`.
 
 **Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,
 with these particulars: the code is 8 characters (no 0/O/1/I/L), typed with any case, spaces or dashes; it lives as its
