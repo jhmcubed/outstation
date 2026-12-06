@@ -1484,6 +1484,8 @@ export default {
       const out: Record<string, unknown> = { channels: whole.channels, pending: whole.pending, events: feedRead(whole.feed.events, whole.feed.last, since) };
       if (stars) out.stars = whole.stars ?? [];
       if (almanac) out.almanac = whole.almanac ?? null;
+      // (the drought, 12/06/2026: the Array's dry board, the front page's chatbox; drought.ts)
+      if ((whole as { drought?: unknown }).drought) out.drought = (whole as { drought?: unknown }).drought;
       if (withAether) {
         let read: unknown = null;
         try {
