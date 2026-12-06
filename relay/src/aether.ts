@@ -62,10 +62,14 @@ export const AETHER_BLOCK = new RegExp("\\b(" + [
 export const aetherBlocked = (text: string) => AETHER_BLOCK.test(text.replace(/[_.\-*]+/g, " "));
 /** a drought line's cheers kept, each page once, at most */
 export const GZ_MOST = 200;
+/** the drought board's rows still going, each saluted (o7) by pages, each page once (12/06/2026, ghillie said yes to
+ *  "an o7 on every row that's still dry"): rows kept at most, the oldest let go */
+export const DRY_KEPT = 200;
 
 export class Aether extends DurableObject<Env> {
   lines: Line[] = [];
   nextId = 0;
+  dry = new Map<string, string[]>(); // ("<page>|<item>" -> the pages that saluted it)
   bans = new Map<string, Ban>();
   atts = new WeakMap<WebSocket, Att>();
   here: WebSocket[] | null = null; // the sockets in the room, worked out again when someone comes or goes
@@ -87,6 +91,7 @@ export class Aether extends DurableObject<Env> {
       if (room) {
         this.lines = room.lines || [];
         this.nextId = Math.max(room.id || 0, ...this.lines.map((l) => l.id));
+        for (const [k, by] of (room as { dry?: [string, string[]][] }).dry || []) this.dry.set(k, by);
       }
       for (const b of (got.get("bans") as Ban[] | undefined) || []) this.bans.set(b.who, b);
     });
@@ -234,6 +239,7 @@ export class Aether extends DurableObject<Env> {
       this.keep(ws, { from, name, who, says: [], ...(from === "outstation" ? { page: who.slice("channel:".length), ...(title ? { title } : {}) } : { read: true as const }) });
       this.here = null;
       this.send(ws, pyjson({ aether_so_far: this.lines.map(pub) }));
+      if (this.dry.size) this.send(ws, pyjson({ aether_dry: Object.fromEntries([...this.dry].map(([k, by]) => [k, by.length])) }));
       if (from === "visitor") this.send(ws, pyjson({ aether_read_only: true }));
       this.hereChanged(ws);
     }
@@ -254,6 +260,7 @@ export class Aether extends DurableObject<Env> {
     if (a.from !== "outstation") { this.send(ws, pyjson({ aether_read_only: true })); return; }
     if ("gz" in m) return this.cheer(a, m.gz, "gz");
     if ("o7" in m) return this.cheer(a, m.o7, "o7");
+    if ("o7_dry" in m) return this.saluteDry(a, m.o7_dry);
     // (forecasts, 12/06/2026; forecast.ts: a call, the page's own intel and calls, forecast me or not; the Directory's
     // and the page's own object answer, and only this socket hears back)
     if ("call" in m) return void this.ctx.waitUntil(this.forecastCall(ws, a, m.call));
@@ -313,6 +320,22 @@ export class Aether extends DurableObject<Env> {
     const now = [...by, a.who];
     if (kind === "gz") { line.gzBy = now; line.gz = now.length; } else { line.o7By = now; line.o7 = now.length; }
     this.broadcast(pyjson({ ["aether_" + kind]: { id: line.id, n: now.length } }));
+    this.saveSoon();
+  }
+
+  /** {"o7_dry": {page, item}}: a salute for a row of the drought board still going, each page once; everyone told
+   *  {"aether_dry": {"<page>|<item>": n}}. (A broken row's gz is its aether line's: {"gz": id}.) */
+  saluteDry(a: Att, o: unknown) {
+    const b = o as { page?: unknown; item?: unknown } | null;
+    const page = typeof b?.page === "string" && NAME.test(b.page) ? b.page : "";
+    const item = typeof b?.item === "string" ? b.item.replace(/[\x00-\x1f\x7f|]/g, " ").trim().slice(0, 80) : "";
+    if (!page || !item) return;
+    const k = page + "|" + item, by = this.dry.get(k) || [];
+    if (by.includes(a.who) || by.length >= GZ_MOST) return;
+    this.dry.delete(k);
+    this.dry.set(k, [...by, a.who]);
+    while (this.dry.size > DRY_KEPT) this.dry.delete(this.dry.keys().next().value as string);
+    this.broadcast(pyjson({ aether_dry: { [k]: by.length + 1 } }));
     this.saveSoon();
   }
 
@@ -407,7 +430,7 @@ export class Aether extends DurableObject<Env> {
     if (!this.dirty) return;
     this.dirty = false;
     this.savedAt = Date.now();
-    this.ctx.storage.put("room", { id: this.nextId, lines: this.lines });
+    this.ctx.storage.put("room", { id: this.nextId, lines: this.lines, dry: [...this.dry] });
   }
 
   async saveBans() {

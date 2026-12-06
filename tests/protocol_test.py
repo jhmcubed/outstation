@@ -6260,6 +6260,22 @@ class Aether(Base):
         await v.send(json.dumps({"call": {"id": "x", "side": "hit"}}))
         self.assertIs(await next_of(v, "aether_read_only"), True)
 
+    async def test_a_dry_row_is_saluted_once_a_page_and_everyone_hears(self):
+        # (12/06/2026: the drought board's rows still going take an o7, each page once; a later socket hears the count)
+        a, b = await self.talker(), await self.talker()
+        await next_of(a, "aether_so_far"); await next_of(b, "aether_so_far")
+        row = {"page": "dry" + secrets.token_hex(3), "item": "Nihil horn"}
+        key = row["page"] + "|Nihil horn"
+        await a.send(json.dumps({"o7_dry": row}))
+        self.assertEqual((await next_of(b, "aether_dry"))[key], 1)
+        await a.send(json.dumps({"o7_dry": row}))
+        await b.send(json.dumps({"o7_dry": row}))
+        self.assertEqual((await next_of(a, "aether_dry"))[key], 1)   # (its own salute, heard by it too; the second one nothing)
+        self.assertEqual((await next_of(a, "aether_dry"))[key], 2)
+        c = await self.talker()
+        await next_of(c, "aether_so_far")
+        self.assertEqual((await next_of(c, "aether_dry"))[key], 2)
+
     async def test_a_visitor_only_reads_and_its_words_reach_nobody(self):
         # (12/06/2026, ghillie: "visitors without a page can only read"; a reader may join with no name at all)
         a, b = await self.visitor(), await self.visitor()

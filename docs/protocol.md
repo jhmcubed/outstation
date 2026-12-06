@@ -2003,4 +2003,4 @@ out. On the aether's socket a page sends `{"call": {id, side: "hit"|"miss"}}` (1
 its own, calls closed a day after it opens), answered `{"forecast_called": {id, side, staked, intel}}` or
 `{"forecast_refused": why}`; `{"intel": 1}` answered `{"aether_intel": {intel, off?, calls}}`; `{"forecast_me": bool}`.
 The right side shares the other side's stakes by what each staked, with its own back and 5 more. A visitor's socket is
-told `aether_read_only`. `{"gz": id}` and `{"o7": id}` cheer and salute a drought's or a forecast's line, each page once.
+told `aether_read_only`. `{"gz": id}` and `{"o7": id}` cheer and salute a drought's or a forecast's line, each page once. `{"o7_dry": {page, item}}` salutes a row of the drought board still going, each page once; everyone hears `{"aether_dry": {"<page>|<item>": n}}`, and a socket that joins hears every row's count (kept with the room, at most 200 rows).
