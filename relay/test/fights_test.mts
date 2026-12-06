@@ -721,7 +721,7 @@ test("every boss's encounters still up: a page's row, what it has of each boss, 
   strictEqual(feedBoss({ label: "Poison Waste", foe: "Zulrah" }), "Zulrah");
 });
 
-test("a fight's picture goes after its days, unless something still needs it (12/06/2026)", () => {
+test("a fight's picture goes after its days, unless something still needs it; one from before attaching goes now (12/06/2026)", () => {
   const D = 86_400_000, now = CARD_ATTACHED_FROM + 30 * D;
   const fight = (id: string, extra: object) => ({ id, foe: "Nex", label: "Nex", at: now - 20 * D, ticks: 100, died: false, taken: 0, dealt: 0, size: 1, public: true, up: now - 20 * D, ...extra });
   const old = fight("a".repeat(22), { card: { size: 1, at: now - 8 * D, type: "gif" } });
@@ -730,7 +730,7 @@ test("a fight's picture goes after its days, unless something still needs it (12
   const before = fight("d".repeat(22), { card: { size: 1, at: CARD_ATTACHED_FROM - D, type: "gif" } });
   const kept = fight("e".repeat(22), { card: { size: 1, at: now - 8 * D }, kept: true });
   const featured = fight("f".repeat(22), { card: { size: 1, at: now - 8 * D } });
-  deepStrictEqual(cardsToDrop([old, fresh, linked, before, kept, featured] as never, now, featured.id).map((f) => f.id), [old.id]);
+  deepStrictEqual(cardsToDrop([old, fresh, linked, before, kept, featured] as never, now, featured.id).map((f) => f.id), [old.id, before.id]);
 });
 
 for (const [name, f] of tests) {

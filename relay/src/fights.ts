@@ -281,15 +281,17 @@ export function momentKey(channel: string, id: string): string {
  *  optimal as possible"): a Discord post carries its own copy (channel.ts's discordSend attaches it), so ours is only
  *  outside.wiki's link preview for the fight, which falls back to the player's card once it's gone. 480 MB of the
  *  bucket's 1.8 GB on 12/06/2026 were these pictures, about 2.9 MB each. Kept for good: a kept, featured or best fight's,
- *  and one a Discord post links to (`linked`, every post from before 12/06/2026 and any whose attaching failed). */
+ *  and one a Discord post links to since attaching began (`linked`: a post whose attaching failed). The pictures drawn
+ *  before attaching began (every post until 12/06/2026, which linked ours) go now, kept, featured and best fights' aside
+ *  (12/06/2026, Jace: "i don't care to keep them"), so those old posts lose their picture. */
 export const CARD_DAYS = 7;
-/** Pictures drawn before this went to Discord by their address (every post until 12/06/2026): kept for good, as linked. */
-export const CARD_ATTACHED_FROM = Date.UTC(2026, 11, 6, 18);
+/** Pictures drawn before this went to Discord by their address (every post until 12/06/2026): dropped at once. */
+export const CARD_ATTACHED_FROM = Date.UTC(2026, 11, 6, 16, 45);
 
 /** The fights whose picture goes now (their pictures only: the fights, their moments and their files stay). */
 export function cardsToDrop(list: Fight[], now: number, featured: string | null, days = CARD_DAYS): Fight[] {
   const best = bestIds(list);
-  return list.filter((f) => f.card && !f.card.linked && f.card.at >= CARD_ATTACHED_FROM && !f.kept && f.id !== featured && !best.has(f.id) && now - f.card.at > days * 86_400_000);
+  return list.filter((f) => f.card && !f.kept && f.id !== featured && !best.has(f.id) && (f.card.at < CARD_ATTACHED_FROM || (!f.card.linked && now - f.card.at > days * 86_400_000)));
 }
 
 export function cardKey(channel: string, id: string, type: "png" | "gif" = "png"): string {
