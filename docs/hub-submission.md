@@ -1378,6 +1378,10 @@ fix carries nothing of update 11's (`hub_cut.py --check` against 79183ad's tree 
   raid's purple is no longer also marked as a big drop (the local world's raid read "a purple +1", the +1 the same
   scroll). Every glimpse kind's GIF made in the local world (ghillie's `::stage glimpse`, `do loot`): project files
   `update-11/glimpses/`.
+- 12/06/2026, his mass Nex: the GIF's ground labels only what fell at the kill (a UIM juggles items; #133), raids
+  captioned CoX/ToB/ToA/TFA, the cut-off a tick earlier (#134), then (#135) the drop only an item that's his (another
+  player's bolts a tile off had been taken for it), and a full scene buffer after the kill thins its frames instead of
+  stopping (his drop nine ticks after Nex died was never in the moment). Cut: outside-plugin 9b785a3.
 
 **Built 12/05/2026** (hub part `alts`; relay/src/link.ts, docs/protocol.md "Alts under one page"), as planned below,
 with these particulars: the code is 8 characters (no 0/O/1/I/L), typed with any case, spaces or dashes; it lives as its
