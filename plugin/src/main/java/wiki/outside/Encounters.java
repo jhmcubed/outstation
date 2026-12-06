@@ -3693,13 +3693,32 @@ final class Encounters
 	private void mark(String kind, String what)
 	{
 		if (recording == null || what == null || glimpse == null && (GLIMPSE_SLOT.equals(kind) || GLIMPSE_DEATH.equals(kind))
-			|| kind.equals(glimpse) && what.equals(glimpseWhat) || marks.size() >= MARKS_MOST || !marks.add(kind + "\n" + what))
+			|| kind.equals(glimpse) && what.equals(glimpseWhat) || GLIMPSE_DROP.equals(kind) && purpleAlready(marks, glimpse, glimpseWhat, what)
+			|| marks.size() >= MARKS_MOST || !marks.add(kind + "\n" + what))
 		{
 			return;
 		}
 		JsonObject line = emit("mark");
 		line.addProperty("kind", kind);
 		line.addProperty("what", what);
+	}
+
+	/** Whether a big drop is the purple already marked (or the purple glimpse's own): said once, as the purple
+	 *  (12/06/2026: the local world's raid read "a purple +1", the +1 the same scroll as a big drop). */
+	static boolean purpleAlready(java.util.Collection<String> marks, String glimpse, String glimpseWhat, String drop)
+	{
+		if (GLIMPSE_PURPLE.equals(glimpse) && glimpseWhat != null && drop.startsWith(glimpseWhat + " worth "))
+		{
+			return true;
+		}
+		for (String m : marks)
+		{
+			if (m.startsWith(GLIMPSE_PURPLE + "\n") && drop.startsWith(m.substring(GLIMPSE_PURPLE.length() + 1) + " worth "))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 	// hub:end kinds
 	// hub:end glimpses

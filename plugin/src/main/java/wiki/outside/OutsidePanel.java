@@ -2137,6 +2137,36 @@ public class OutsidePanel extends PluginPanel
 
 	// hub:cut glimpses
 	/** A glimpse's kind in words. */
+	// hub:cut kinds
+	/** A card's marks on its tag: a glimpse's other kinds as "+n" after its own words; an encounter's first (a purple
+	 *  first) and "+n" for the rest; each kind once, and every mark whole on the hover. */
+	static void marked(JLabel tag, EncounterShelf.Row r, boolean glimpse)
+	{
+		java.util.List<String> kinds = new java.util.ArrayList<>();
+		StringBuilder said = new StringBuilder();
+		for (String[] m : r.marks)
+		{
+			if (glimpse && m[0].equals(r.glimpse))
+			{
+				continue;
+			}
+			String word = glimpseWord(m[0]);
+			if (!kinds.contains(word))
+			{
+				kinds.add("purple".equals(m[0]) ? 0 : kinds.size(), word);
+			}
+			said.append(said.length() > 0 ? ", " : "").append(word).append(m[1] == null ? "" : ": " + m[1]);
+		}
+		if (kinds.isEmpty())
+		{
+			return;
+		}
+		int more = glimpse ? kinds.size() : kinds.size() - 1;
+		tag.setText((glimpse ? tag.getText() : kinds.get(0)) + (more > 0 ? " +" + more : ""));
+		tag.setToolTipText(tip("Also in it: " + said + "."));
+	}
+
+	// hub:end kinds
 	static String glimpseWord(String kind)
 	{
 		switch (kind)
@@ -2425,10 +2455,24 @@ public class OutsidePanel extends PluginPanel
 			// world's test of update 10)
 			glimpseMark = small("glimpse: " + glimpseWord(r.glimpse));
 			glimpseMark.setForeground(GLIMPSE);
+			// hub:cut kinds
+			marked(glimpseMark, r, true);
+			// hub:end kinds
 			box.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 2, 0, 0, GLIMPSE),
 				BorderFactory.createEmptyBorder(4, 4, 6, 6)));
 		}
-		else
+		// hub:cut kinds
+		else if (!r.marks.isEmpty())
+		{
+			// (an encounter's marks, as its tile on the page: a purple first, else the first, "+n" for the rest, every one
+			// whole on the hover; 12/06/2026, Jace: "sure")
+			glimpseMark = small("");
+			glimpseMark.setForeground(GLIMPSE);
+			marked(glimpseMark, r, false);
+		}
+		if (r.glimpse == null)
+		// hub:end kinds
+		// hub:else kinds else
 		// hub:end glimpses
 		if (r.died || r.killed)
 		{
