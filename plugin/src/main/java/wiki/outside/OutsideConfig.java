@@ -41,7 +41,15 @@ public interface OutsideConfig extends Config
 	// hub:end talk
 
 	// hub:cut encounters
-	@ConfigSection(name = "Encounters", description = "Your boss and raid fights, recorded on this computer.", position = 6)
+	// hub:cut kinds
+	// (12/06/2026, Jace: the space they share in a section of its own above Encounters and Glimpses, "yes" to the
+	// coordinator's layout; the key kept, so a value set before carries over)
+	@ConfigSection(name = "Recordings", description = "Your encounters and glimpses, kept on this computer.", position = 6)
+	String recordingsSection = "recordings";
+
+	@ConfigSection(name = "Encounters", description = "Your boss and raid fights, recorded on this computer.", position = 7)
+	// hub:end kinds
+	// hub:else kinds @ConfigSection(name = "Encounters", description = "Your boss and raid fights, recorded on this computer.", position = 6)
 	String encountersSection = "encounters";
 	// hub:end encounters
 
@@ -58,7 +66,10 @@ public interface OutsideConfig extends Config
 	@ConfigSection(name = "Glimpses", description = WRAP + "Moments outside a fight (" + GLIMPSE_KINDS + "), recorded and"
 	// hub:end kinds
 	// hub:else kinds @ConfigSection(name = "Glimpses", description = WRAP + "Moments outside a fight (a pet, a level, a log slot, a combat task), recorded and"
-		+ " put on your page as an encounter is.", position = 7)
+		// hub:cut kinds
+		+ " put on your page as an encounter is.", position = 8)
+		// hub:end kinds
+		// hub:else kinds + " put on your page as an encounter is.", position = 7)
 	String glimpsesSection = "glimpses";
 	// hub:end glimpses
 
@@ -667,7 +678,10 @@ public interface OutsideConfig extends Config
 		name = "Record my encounters",
 		description = WRAP + "On to begin with: your boss and raid fights are recorded on this computer by themselves, from the"
 			+ " start to the kill, your death or your leaving (a raid whole, to its treasure room). The side tab's"
-			+ " Encounters tab lists them and puts them on your page. Glimpses need this on. Kept in RuneLite's"
+			// hub:cut kinds
+			+ " Recordings tab lists them and puts them on your page. Glimpses need this on. Kept in RuneLite's"
+			// hub:end kinds
+			// hub:else kinds + " Encounters tab lists them and puts them on your page. Glimpses need this on. Kept in RuneLite's"
 			+ " folder, plugin-data/outside/encounters. Never in the Wilderness or PvP. Needs an Outside page.",
 		position = 0,
 		section = encountersSection
@@ -725,12 +739,20 @@ public interface OutsideConfig extends Config
 
 	@ConfigItem(
 		keyName = "encounterKeepMb",
-		name = "Keep up to (MB)",
-		description = WRAP + "How many megabytes of encounters this computer keeps. Past it, the oldest go first, never one your"
-			+ " page keeps (kept for good, featured, a best time, or a fight that filled a log slot). One deleted here stays on"
-			+ " your page.",
-		position = 4,
-		section = encountersSection
+		// hub:cut kinds
+		name = "Space for recordings (MB)",
+		description = WRAP + "How many megabytes of recordings this computer keeps: your encounters and your glimpses, together."
+			+ " Past it, the oldest go first, never one your page keeps (kept for good, featured, a best time, or a fight that"
+			+ " filled a log slot). One deleted here stays on your page.",
+		position = 0,
+		section = recordingsSection
+		// hub:end kinds
+		// hub:else kinds name = "Keep up to (MB)",
+		// hub:else kinds description = WRAP + "How many megabytes of encounters this computer keeps. Past it, the oldest go first, never one your"
+		// hub:else kinds 	+ " page keeps (kept for good, featured, a best time, or a fight that filled a log slot). One deleted here stays on"
+		// hub:else kinds 	+ " your page.",
+		// hub:else kinds position = 4,
+		// hub:else kinds section = encountersSection
 	)
 	@net.runelite.client.config.Range(min = 20, max = 10000)
 	default int encounterKeepMb()
