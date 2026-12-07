@@ -1805,3 +1805,21 @@ the next. Out of the cut, `this.spaced = 1` (`// hub:else spacing`), so update 1
 `spacing` in SUBMITTED, the local world's Nex stage (two kills in a row: the second's log line says "frames 8x apart"
 with a far smaller client thread share), and Jace's OK. Jace (12/06/2026): "shouldnt the plugins lighter capture be part of
 update 11?": it is, `spacing` in SUBMITTED.
+
+## The side tab's Discord and GitHub buttons (built 12/07/2026, hub part `links`, not in any update yet)
+
+Jace (12/07/2026): "we should add a discord button to the plugin and maybe a github button too like the runeprofile
+plugin has". Beside the side tab's title, as RuneProfile's `HeaderPanel` has its own: the Outside Discord
+(https://discord.gg/GCYzWYwawz, its never-expiring invite) and jhmcubed/outside-plugin, each a 16 px logo (Simple
+Icons' marks, white, in `src/main/resources/wiki/outside/`), dimmed till pointed at, with a tooltip; opened with
+`LinkBrowser.browse` through the panel's `openLink` hook. README.hub.md says so under The side tab, and Questions and
+problems names the Discord. Left out of `SUBMITTED`, so update 11's cut is unchanged (`hub_cut.py --check` against
+the cut before it: matches).
+
+- Checked: `gradle test` (whole); `hub_check.py` passed on the whole plugin and on a cut with `links` in, which
+  `gradle build` built and tested. The header drawn under RuneLite's look in a throwaway test: the title left, the two
+  logos right, the one pointed at lit.
+- Still to do before it goes: put `links` in `SUBMITTED` for the update Jace picks, then `start_check.py` on that
+  exact cut, and a look in the game (both buttons open the browser).
+- The Discord's own rules keep it plugin-only: the plugin now points players there, so nothing in it should point them
+  at the trail camera's .exe (the reviewer on runelite/plugin-hub#20811).

@@ -23,12 +23,19 @@ import javax.swing.JRadioButton;
 // hub:cut model,talk
 import javax.swing.JTextField;
 // hub:end model,talk
+// hub:cut links
+import javax.swing.ImageIcon;
+// hub:end links
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
 import net.runelite.client.ui.PluginPanel;
 import net.runelite.client.ui.components.materialtabs.MaterialTab;
 import net.runelite.client.ui.components.materialtabs.MaterialTabGroup;
+// hub:cut links
+import net.runelite.client.util.ImageUtil;
+import net.runelite.client.util.SwingUtil;
+// hub:end links
 
 /**
  * The plugin's side tab (11/15/2026). It shows:
@@ -83,6 +90,11 @@ public class OutsidePanel extends PluginPanel
 		// hub:end model
 
 		void openPage();
+
+		// hub:cut links
+		/** The header's buttons (12/07/2026): the Outside Discord, the plugin's code. */
+		void openLink(String url);
+		// hub:end links
 
 		// hub:cut arrange
 		/** "Edit my page" (11/21/2026, update 6; round nine): the page opened as its owner, as the register's button
@@ -248,6 +260,10 @@ public class OutsidePanel extends PluginPanel
 	// hub:end model
 
 	private static final Color LIME = new Color(0xb9, 0xff, 0x00);
+	// hub:cut links
+	/** The header's links (12/07/2026): the Outside Discord's invite (never expires), the plugin's code as the Hub builds it. */
+	static final String DISCORD = "https://discord.gg/GCYzWYwawz", CODE = "https://github.com/jhmcubed/outside-plugin";
+	// hub:end links
 	/** outside.wiki's teal (its pages' --p-teal, #0494aa): a trip's bar in Recent */
 	private static final Color TEAL = new Color(0x04, 0x94, 0xaa);
 	/** (12/03/2026) a best time's mark, and a collection log slot's (the game's own log's orange) */
@@ -416,7 +432,19 @@ public class OutsidePanel extends PluginPanel
 		JLabel title = new JLabel("Outside");
 		title.setFont(FontManager.getRunescapeBoldFont());
 		title.setForeground(LIME);
-		col.add(left(title));
+		// hub:cut links
+		// (12/07/2026, Jace: "a discord button… and maybe a github button too like the runeprofile plugin has": the title
+		// with the Outside Discord and the plugin's code beside it, as RuneProfile's header has its own)
+		JPanel titleRow = new JPanel(new BorderLayout());
+		titleRow.add(title, BorderLayout.WEST);
+		JPanel links = new JPanel(new GridLayout(1, 2, 4, 0));
+		links.add(linkButton("discord.png", "Help and the community: the Outside Discord", DISCORD));
+		links.add(linkButton("github.png", "Report an issue, or read every line of the plugin", CODE));
+		titleRow.add(links, BorderLayout.EAST);
+		titleRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, titleRow.getPreferredSize().height + 4));
+		col.add(titleRow);
+		// hub:end links
+		// hub:else links col.add(left(title));
 		who.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
 		col.add(left(who));
 		col.add(Box.createVerticalStrut(8));
@@ -2842,6 +2870,22 @@ public class OutsidePanel extends PluginPanel
 		b.addActionListener(e -> r.run());
 		return b;
 	}
+
+	// hub:cut links
+	/** A header button: its logo (white, 16 px, Simple Icons' mark), dimmed till it's pointed at, as RuneLite's own are. */
+	private JButton linkButton(String picture, String tip, String url)
+	{
+		java.awt.image.BufferedImage im = ImageUtil.loadImageResource(OutsidePanel.class, picture);
+		ImageIcon lit = new ImageIcon(im), dim = new ImageIcon(ImageUtil.alphaOffset(im, 0.55f));
+		JButton b = new JButton(dim);
+		SwingUtil.removeButtonDecorations(b);
+		b.setRolloverIcon(lit);
+		b.setToolTipText(tip);
+		b.setPreferredSize(new Dimension(22, 22));
+		b.addActionListener(e -> hooks.openLink(url));
+		return b;
+	}
+	// hub:end links
 
 	private static JPanel left(java.awt.Component c)
 	{
