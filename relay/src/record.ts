@@ -16,6 +16,7 @@
 // stored here: a chunk is checked to be sealed (its first byte the format, 1, and long enough for a nonce and a tag),
 // and a plaintext one (starting "{") is refused. relay-py/relay.py's, the same.
 
+import { dump, fromJson, restore, toJson } from "./backup";
 import { DurableObject } from "cloudflare:workers";
 import { ACTIVITY_BOSSES, ACTIVITY_MINIGAMES, ACTIVITY_RAIDS, ACTIVITY_SKILLS, WHERE_X, WHERE_Y, WHERE_ZANARIS, gameActivity, gameWhere } from "./game";
 import { arrayBackfill } from "./array";
@@ -393,6 +394,15 @@ export class Records extends DurableObject<RecordEnv> {
       const meta: Meta = { at: now, size: body.length };
       await this.ctx.storage.put({ ["m:" + id]: meta, ["d:" + id]: body });
       return answer({ id, at: meta.at, size: meta.size }, 201);
+    }
+
+    // (a page moved to a new name, 12/08/2026; move.ts: the year as it's kept, out and in, for the Worker's moveChannel)
+    if (what === "_export" && station) return answer({ entries: toJson(await dump(this.ctx.storage)) });
+    if (what === "_import" && station && request.method === "POST") {
+      const b = (await request.json().catch(() => null)) as { entries?: unknown } | null;
+      if (!b || !b.entries || typeof b.entries !== "object") return no(400, "what to put here?");
+      if ((await this.ctx.storage.list({ limit: 1 })).size) return no(409, "this name has a year already");
+      return answer({ written: await restore(this.ctx.storage, fromJson(b.entries) as Record<string, unknown>) });
     }
 
     if (what === "all") {

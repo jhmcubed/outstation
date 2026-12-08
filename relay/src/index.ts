@@ -132,6 +132,7 @@
 // Taking a channel back (DELETE /admin/channels/<channel>) deletes its record and summary too: nobody could manage them.
 
 import { DurableObject } from "cloudflare:workers";
+import { FILE_PREFIXES, foundersMoved } from "./move";
 import { Channel, CLAIMS_AN_ADDRESS, CLAIMS_A_DAY, PLAYER, type Env, type Listing } from "./channel";
 import { Aether } from "./aether";
 import { type ArrayEvent, ArrayFeed, type FeedWhole, type Lost, arrayAnswer, arrayBackfill, arraySince, feedRead, feedReadOf } from "./array";
@@ -624,6 +625,36 @@ export class Directory extends DurableObject<Env> {
       if (c.until < Date.now()) return Response.json({ error: "no such code" }, { status: 404 });
       return Response.json({ main: c.main });
     }
+    if (url.pathname === "/move" && request.method === "POST") {
+      // a page moved to a new name (12/08/2026; move.ts): its row (the earlier since), its founder number and its
+      // supporter mark go to the new name; the old name's row, open-list row, fights on the Array and SQL rows go
+      const from = url.searchParams.get("from") || "", to = url.searchParams.get("to") || "";
+      if (!NAME.test(from) || !NAME.test(to) || from === to) return Response.json({ error: "from and to" }, { status: 400 });
+      const was = await this.ctx.storage.get<{ since: number; by?: string | null; claimed?: boolean }>("c:" + from);
+      const had = await this.ctx.storage.get<{ since: number; by?: string | null; claimed?: boolean }>("c:" + to);
+      const row = had ? { ...had, since: Math.min(had.since || Infinity, was?.since || Infinity) } : (was || { since: Date.now(), by: null, claimed: true });
+      await this.ctx.storage.put("c:" + to, row);
+      await this.ctx.storage.delete("c:" + from);
+      this.given = null;
+      const list = await this.founders(), moved = foundersMoved(list, from, to);
+      if (moved !== list) await this.ctx.storage.put("founders", moved);
+      else if (!had) await this.founderAdd(to);
+      const sup = ((await this.ctx.storage.get("supporters")) as Record<string, Support> | undefined) || {};
+      if (from in sup) {
+        if (!(to in sup)) sup[to] = sup[from];
+        delete sup[from];
+        await this.ctx.storage.put("supporters", sup);
+      }
+      const rows = await this.listedRows();
+      const dropped = [rows.drop(from), rows.drop(to)];
+      if (dropped.some(Boolean)) await this.saveListed(rows);
+      const feed = await this.fightFeed();
+      if (feed.drop(from)) await this.ctx.storage.put("fightFeed", feed.saved());
+      await this.upTell(from, (r) => (r.length ? [] : null));
+      await this.sql((db) => dropPage(db, from));
+      await this.sqlPages();
+      return Response.json({ row, founder: founderNo(moved, to) });
+    }
     if (url.pathname === "/notice") {
       if (request.method === "PUT") {
         const { text } = (await request.json()) as { text: string };
@@ -1091,12 +1122,16 @@ async function pageRead(request: Request, env: Env, name: string, url: URL): Pro
     else if (p[0] === "year" && env.RECORD) year = w;
   }
   const answers: Record<string, PageAnswer> = {};
+  let moved: string | null = null; // (move.ts: the page went to a new name)
   const ip = request.headers.get("cf-connecting-ip") || "";
   const jobs: Promise<void>[] = [];
   if (toChan.length) {
     jobs.push(channelStub(env, name).fetch(new Request("https://channel/_page", { method: "POST", headers: { "x-channel": name, "cf-connecting-ip": ip, "content-type": "application/json" },
                                                                                    body: JSON.stringify(toChan) }))
-      .then((r) => (r.ok ? r.json() : {}) as Promise<Record<string, PageAnswer>>).then((got) => { Object.assign(answers, got); }, () => {}));
+      .then((r) => (r.ok ? r.json() : {}) as Promise<Record<string, PageAnswer>>).then((got) => {
+        if (typeof (got as { moved?: unknown }).moved === "string") moved = (got as unknown as { moved: string }).moved; // (move.ts)
+        else Object.assign(answers, got);
+      }, () => {}));
   }
   if (toLook.length && env.LOOKUPS) {
     jobs.push(env.LOOKUPS.get(env.LOOKUPS.idFromName("lookups")).fetch(new Request("https://lookups/batch", { method: "POST", body: JSON.stringify(toLook) }))
@@ -1110,7 +1145,7 @@ async function pageRead(request: Request, env: Env, name: string, url: URL): Pro
   await Promise.all(jobs);
   // (proof's own headers, as its route gives them)
   for (const [w, path] of toChan) if (path === "/_proof" && answers[w]) answers[w].h["cache-control"] = "public, max-age=60";
-  return Response.json({ answers }, { headers: cors });
+  return Response.json(moved ? { answers, moved } : { answers }, { headers: cors });
 }
 function plainLookupName(s: string | undefined): string {
   return String(s || "").toLowerCase().replace(/[\s_-]+/g, " ").trim();
@@ -1427,6 +1462,78 @@ async function admin(request: Request, env: Env, parts: string[]): Promise<Respo
   return new Response(null, { status: 405 });
 }
 
+// ---- a page moved to a new name (12/08/2026; move.ts) ----------------------------------------------------------------
+
+interface MoveWho { set: boolean; account: string | null; links: { main?: { channel: string }; alts: { channel: string }[] }; moved: string | null }
+
+async function moveWho(env: Env, name: string): Promise<MoveWho> {
+  const r = await channelStub(env, name).fetch(new Request("https://channel/_moveWho", { headers: { "x-channel": name } }));
+  return (await r.json()) as MoveWho;
+}
+
+/** The old page's storage, files, year, row and links moved to `to` (move.ts). `asOwner`: the plugin's ask, checked
+ *  against the old page's key and account, and only onto a name nobody has; null: the keeper's, which may merge onto a
+ *  page that's there (`confirm` false: only what it would do). */
+async function moveChannel(env: Env, from: string, to: string, asOwner: { key: string; account: string; ip: string } | null, confirm: boolean): Promise<Response> {
+  if (from === to) return Response.json({ error: "that's the same name" }, { status: 400 });
+  const who = await moveWho(env, from);
+  if (!who.set) return Response.json({ error: "no page called that here" }, { status: 404 });
+  const onto = await moveWho(env, to);
+  if (asOwner) {
+    const ok = await channelStub(env, from).fetch(new Request("https://channel/_keyok?key=" + encodeURIComponent(asOwner.key), { headers: { "x-channel": from, "cf-connecting-ip": asOwner.ip } }));
+    if (!((await ok.json()) as { ok: boolean }).ok) return Response.json({ error: "wrong key for this page" }, { status: 403 });
+    const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("account:" + asOwner.account)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (!who.account || who.account !== h) return Response.json({ error: "this account isn't the one that page was made with" }, { status: 403 });
+    if (onto.set) return Response.json({ error: "Outside.wiki/" + to + " is a page already" }, { status: 409 });
+  }
+  if (!asOwner && !confirm) return Response.json({ from, to, merge: onto.set, done: false, how: "POST again with &confirm=1 to move it" });
+  // the storage
+  const ex = await channelStub(env, from).fetch(new Request("https://channel/_moveExport", { method: "POST", headers: { "x-channel": from } }));
+  const { entries } = (await ex.json()) as { entries: unknown };
+  const im = await channelStub(env, to).fetch(new Request("https://channel/_moveImport", { method: "POST", headers: { "x-channel": to }, body: JSON.stringify({ entries }) }));
+  if (!im.ok) return new Response(im.body, { status: im.status, headers: { "content-type": "application/json" } });
+  await channelStub(env, to).fetch(new Request("https://channel/_reset", { method: "POST", headers: { "x-channel": to } })).catch(() => null);
+  // the files (a name's own already there stay: they're the newer page's)
+  let files = 0;
+  if (env.CLIPS) {
+    const gone: string[] = [];
+    for (const p of FILE_PREFIXES) {
+      let cursor: string | undefined;
+      do {
+        const page = await env.CLIPS.list({ prefix: p + from + "/", cursor, include: ["httpMetadata", "customMetadata"] });
+        for (const o of page.objects) {
+          const there = p + to + "/" + o.key.slice((p + from + "/").length);
+          if (!(await env.CLIPS.head(there))) {
+            const got = await env.CLIPS.get(o.key);
+            if (got) { await env.CLIPS.put(there, await got.arrayBuffer(), { httpMetadata: o.httpMetadata, customMetadata: o.customMetadata }); files++; }
+          }
+          gone.push(o.key);
+        }
+        cursor = page.truncated ? page.cursor : undefined;
+      } while (cursor);
+    }
+    for (let i = 0; i < gone.length; i += 1000) await env.CLIPS.delete(gone.slice(i, i + 1000));
+  }
+  // the year (kept as it is; a name with one of its own keeps its own)
+  if (env.RECORD) {
+    const st = { "x-station": "1" };
+    const y = await env.RECORD.get(env.RECORD.idFromName(from)).fetch(new Request("https://record/_export", { headers: st }));
+    const ye = y.ok ? ((await y.json()) as { entries: Record<string, unknown> }).entries : {};
+    if (Object.keys(ye).length) {
+      const put = await env.RECORD.get(env.RECORD.idFromName(to)).fetch(new Request("https://record/_import", { method: "POST", headers: st, body: JSON.stringify({ entries: ye }) }));
+      if (put.ok || put.status === 409) await env.RECORD.get(env.RECORD.idFromName(from)).fetch(new Request("https://record/all", { method: "DELETE", headers: st }));
+    }
+  }
+  // its row, founder number and supporter mark; its alts' links; and the old page left as a way to the new one
+  const dir = env.DIRECTORY.get(env.DIRECTORY.idFromName("directory"));
+  const row = (await (await dir.fetch("https://dir/move?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to), { method: "POST" })).json()) as { founder?: number };
+  for (const other of [...(who.links.main ? [who.links.main.channel] : []), ...who.links.alts.map((a) => a.channel)]) {
+    await channelStub(env, other).fetch(new Request("https://channel/_linked", { method: "POST", headers: { "x-channel": other }, body: JSON.stringify({ from, moved: to }) })).catch(() => null);
+  }
+  await channelStub(env, from).fetch(new Request("https://channel/_moveOut", { method: "POST", headers: { "x-channel": from }, body: JSON.stringify({ to }) }));
+  return Response.json({ from, to, merged: onto.set, files, founder: row.founder || 0, done: true });
+}
+
 /** The SQL copy's reads (sql.ts; the routes above the Array's fights). */
 async function sqlRead(request: Request, env: Env, url: URL, parts: string[]): Promise<Response> {
   const headers = { "access-control-allow-origin": "*", "cache-control": "public, max-age=60" };
@@ -1470,6 +1577,14 @@ export default {
     if (parts[0] === "admin" && parts[1] === "fights") return keeperMoment(request, env, parts);
     if (parts[0] === "admin" && (parts[1] === "channels" || parts[1] === "requests" || parts[1] === "notice" || parts[1] === "clips" || parts[1] === "reports" || parts[1] === "aether" || parts[1] === "almanac" || parts[1] === "array" || parts[1] === "supporters" || parts[1] === "researchers" || parts[1] === "founders" || parts[1] === "badges" || parts[1] === "trips")) return admin(request, env, parts);
     if (parts[0] === "admin" && parts[1] === "backups") return adminBackups(request, env, parts);
+    if (parts[0] === "admin" && parts[1] === "move" && parts.length === 3 && request.method === "POST") {
+      // the keeper's move (move.ts): POST /admin/move/<old>?to=<new>[&confirm=1], onto a page that's there too
+      const auth = request.headers.get("authorization") || "";
+      if (!env.ADMIN_TOKEN || env.ADMIN_TOKEN.length < 16 || !sameText(auth, "Bearer " + env.ADMIN_TOKEN)) return new Response("no", { status: 403 });
+      const from = parts[2], to = url.searchParams.get("to") || "";
+      if (!NAME.test(from) || !NAME.test(to)) return Response.json({ error: "which pages?" }, { status: 400 });
+      return moveChannel(env, from, to, null, url.searchParams.get("confirm") === "1");
+    }
     if (parts[0] === "admin" && parts[1] === "sql" && parts[2] === "seed" && parts.length === 3) {
       // (the SQL copy filled from the pages: sql.ts, the Directory's /sql-seed)
       const auth = request.headers.get("authorization") || "";
@@ -1697,6 +1812,22 @@ export default {
       h.set("access-control-allow-headers", "content-type");
       h.set("cache-control", "no-store");
       return new Response(answer.body, { status: answer.status, headers: h });
+    }
+
+    // a page moved to the name the game shows now (12/08/2026; move.ts): POST /move/<old>?key= {"to", "account"}
+    if (parts[0] === "move" && parts.length === 2) {
+      if (request.method !== "POST") return new Response(null, { status: 405 });
+      const from = parts[1], raw = await request.text();
+      if (!NAME.test(from) || raw.length > 1024) return Response.json({ error: "which page?" }, { status: 400 });
+      let body: { to?: unknown; account?: unknown } | null = null;
+      try { body = JSON.parse(raw); } catch { /* (below) */ }
+      const to = typeof body?.to === "string" ? body.to : "", account = typeof body?.account === "string" && /^-?[0-9]{1,20}$/.test(body.account) ? body.account : "";
+      if (!PLAYER.test(to)) return Response.json({ error: "a player's name: 1 to 12 letters, numbers and _, lower case" }, { status: 400 });
+      if (!account) return Response.json({ error: "the account's hash, as RuneLite gives it" }, { status: 400 });
+      const key = url.searchParams.get("key") || "";
+      const r = await moveChannel(env, from, to, { key, account, ip: request.headers.get("cf-connecting-ip") || "" }, true);
+      if (!r.ok) return r;
+      return Response.json({ ...((await r.json()) as object), channel: to, key, code: attachCode(relayOf(request.url), to, key) });
     }
 
     // claiming a name (11/15/2026, docs/protocol.md "Claiming a name"): the Outside plugin's own channel, for a player

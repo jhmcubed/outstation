@@ -110,6 +110,12 @@ export function renamed(l: Links, other: string, name: string): Links {
   return { ...l, alts: l.alts.map((a) => (a.channel === other ? { ...a, name } : a)) };
 }
 
+/** The other side moved to a new name (move.ts): its link follows it. */
+export function rechanneled(l: Links, from: string, to: string): Links {
+  if (l.main && l.main.channel === from) return { ...l, main: { ...l.main, channel: to } };
+  return { ...l, alts: l.alts.map((a) => (a.channel === from ? { ...a, channel: to } : a)) };
+}
+
 /** What anyone reading the page sees (GET /game): only the shown links. */
 export function linksPublic(l: Links): { alts?: { channel: string; name: string }[]; main?: { channel: string; name: string } } {
   if (l.main) return l.main.shown ? { main: { channel: l.main.channel, name: l.main.name } } : {};
