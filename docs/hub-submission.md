@@ -22,6 +22,10 @@ for RuneLite's event bus: "Update 5", below). So before any commit= goes on the 
    commit, `py run.py client` in a checkout of jhmcubed/outside-plugin at it (run.py starts RuneLite with `-ea`), from a
    list Claude writes (what to press, what should happen, what the client log mustn't show).
 4. Only then the commit= on jhmcubed/plugin-hub's branch, once he says to send it.
+5. The Outside Discord's announcement (12/08/2026, Jace: "generate an image that includes every new feature in each
+   update for me to post in the announcements channel"): ghillie's `tools/outside-announce/update-<n>.html`, every new
+   feature of the update a box, drawn by `node tools/outside-announce/shot.js <n>` into the project files'
+   `update-<n>/announcement/`, made with the update's notes and given to Jace with the send; he posts it himself.
 
 Keep an update small: a fix alone goes on its own, and a new feature waits for the next update once one is in review
 (update 4 grew from size-s to size-m while it waited, and took 18 hours to merge).
@@ -1823,6 +1827,10 @@ the cut before it: matches).
   exact cut, and a look in the game (both buttons open the browser).
 - The Discord's own rules keep it plugin-only: the plugin now points players there, so nothing in it should point them
   at the trail camera's .exe (the reviewer on runelite/plugin-hub#20811).
+
+Update 11's warning= (12/08/2026): `rename` sends the account hash again when the name changes; when update 11 is sent,
+the file's warning should read "...your character's name and account hash when you make your page or change your
+name, ..." (Jace's OK with the send).
 
 ## A fix: the friends' link carries the relay's code (12/07/2026, outstation#143, not behind a hub part)
 
