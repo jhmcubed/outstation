@@ -107,6 +107,11 @@ Outside records your fights at bosses and raids on your computer, tick by tick, 
 <!-- hub:end encounters -->
 ## The side tab
 
+<!-- hub:cut links -->
+Beside its title, two buttons: the Outside Discord (help, and everyone else who uses it) and this plugin's code on
+GitHub.
+
+<!-- hub:end links -->
 At the top: your page's address, a box with whether it's proven yours, who sees it and when it was last updated, and
 three buttons: **Update my page** (it counts down if you press it within a minute of the last), **Open my page**
 <!-- hub:cut arrange -->
@@ -270,7 +275,13 @@ Your page shows what was sent to anyone who opens it, unless you make it friends
 
 ## Questions and problems
 
+<!-- hub:cut links -->
+Ask in the Outside Discord, https://discord.gg/GCYzWYwawz (the side tab's Discord button), or open an issue at
+https://github.com/jhmcubed/outside-plugin/issues.
+<!-- hub:end links -->
+<!-- hub:else links
 Open an issue at https://github.com/jhmcubed/outside-plugin/issues.
+-->
 
 ## Credits
 

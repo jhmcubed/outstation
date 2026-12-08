@@ -98,7 +98,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing"]
+PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing", "links"]
 SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing"]   # (12/06/2026, update 11: "spacing", Jace: "shouldnt the plugins lighter capture be part of update 11?"; 12/05/2026, update 11: "kinds", "relabel", "webhooks" and "alts", Jace: "let's get update 11 going"; 12/04/2026, update 10: "discord" and "glimpses", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
@@ -125,6 +125,8 @@ PART_FILES = {
                    # (the boss audit's table, its test and write-up, 11/22/2026)
                    J + "EncounterBosses.java", T + "EncounterBossesTest.java", "docs/encounter-bosses.md"],
     "glimpses": [T + "GlimpsesTest.java"],
+    # (the side tab's Discord and GitHub buttons, 12/07/2026: their two logos are the only pictures it ships)
+    "links": ["src/main/resources"],
 }
 # never copied: what's built, and what only this repository needs
 SKIP = {"build", ".gradle", ".git", "hub_cut.py", "discord_areas.py", "__pycache__", "README.md"}

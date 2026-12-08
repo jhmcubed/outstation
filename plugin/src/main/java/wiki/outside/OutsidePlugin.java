@@ -3456,6 +3456,14 @@ public class OutsidePlugin extends Plugin
 				}
 			}
 
+			// hub:cut links
+			@Override
+			public void openLink(String url)
+			{
+				net.runelite.client.util.LinkBrowser.browse(url);
+			}
+			// hub:end links
+
 			@Override
 			public void friendsOnly(boolean on)
 			{
