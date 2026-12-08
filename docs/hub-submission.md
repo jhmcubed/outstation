@@ -1846,3 +1846,9 @@ not behind a part) rides in update 11's new cut rather than going alone; and "pu
   name; refused, the side tab says as before that the key is another page's. README.hub.md says so (A new name; what's
   sent, When your name changes). The relay's half: outstation#146. dru's two pages were merged by the keeper's
   `/admin/move`.
+- Checked 12/08/2026 on the new cut (with `links`, `rename` and #143): `gradle build` (tests), `hub_check.py` and
+  `start_check.py` passed. The local world: the stage set 16 of 16 (mole a–d, vorkath a–e, cox, inferno, colosseum,
+  corp, kbd, Nex trip a–b); with the whole plugin against a local relay, a character whose account kept a page under
+  another name logged in and its page moved (`POST /move` 200, the side tab and the chat naming the new page, the old
+  name's one read `{moved}`); both side tab buttons drawn beside the title. Still to do: Jace's try in the real game
+  (`update-11/in-game-test.md`, plus: both buttons open the browser) and his OK to send.
