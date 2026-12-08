@@ -1823,3 +1823,12 @@ the cut before it: matches).
   exact cut, and a look in the game (both buttons open the browser).
 - The Discord's own rules keep it plugin-only: the plugin now points players there, so nothing in it should point them
   at the trail camera's .exe (the reviewer on runelite/plugin-hub#20811).
+## A fix: the friends' link carries the relay's code (12/07/2026, outstation#143, not behind a hub part)
+
+A player on Discord: a friends-only page opened with the plugin's friends' link showed the public view. Copy the
+friends' link built the link from the watch code kept with the RuneLite profile, never the relay's, so a code set
+elsewhere (another RuneLite, a page made again) left the link refused (403). `readAccess` and `copyFriendsLink` now
+read `GET /code/<channel>?key=` and keep its code; if the relay can't say, as before. Its site half: outside.wiki
+takes `?code=` without `?channel=` (ghillie #197, revision 126, live). Not behind a part, so it's in update 11's cut
+unless Jace wants it sent on its own first (a fix goes on its own); either way `start_check.py` and the local-world test
+on that cut before it's sent.
