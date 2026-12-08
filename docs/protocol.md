@@ -432,6 +432,28 @@ the player logged in; the answer is a station key like any other, which the plug
 - Like an invite's, the channel isn't on the open outstations' list till its key's first used.
 - relay.py: the same, from its own side only (its public side refuses every POST); GET /proof from either.
 
+## A page moved to a new name (12/08/2026)
+
+A player's name changed in the game: their page follows it (relay/src/move.ts; the plugin asks once a session when the
+character logged in isn't the page its key is for, update 11's hub part `rename`).
+
+    POST /move/<old>?key=<the old page's key>   {"to": "<the new name, a channel's form>", "account": "<the account hash>"}
+         200 {"channel", "key", "code", "from", "to", "files", "founder", "done": true}: the same key, now the new page's
+         403 the wrong key, or not the account the old page was claimed or proven with; 404 no page; 409 the new name
+         is a page already; 400 a bad name or no account
+    POST /admin/move/<old>?to=<new>[&confirm=1]  (the keeper's token) without confirm, {"merge", "done": false}; with it,
+         moved, onto a page that's there too (merged: its key, proof, kept page and game stay; the fights of both, each
+         badge the higher, the old arrangement, register and sessions)
+
+- **Only the same account.** RuneLite's account hash survives a name change; the old page keeps a hash of the one it
+  was claimed or proven with, and the move needs it to match. A page with no account kept (the keeper's, an invite's)
+  is moved by the keeper.
+- **What moves**: the channel's whole storage, its files in R2 (fights/, clips/, emotes/, keep/), its year, its row
+  (the earlier `since`), its founder number (a number the new name had is left empty), its supporter mark, and its
+  alts' and main's links. The new name is unproven till its next logout's look.
+- **The old name** is free to claim again. Till it is, its one read (`GET /page/<old>`) answers `{"moved": "<new>"}`,
+  and outside.wiki/<old> goes to the new page.
+
 ## Proving a name (11/15/2026)
 
 An unproven page (a claim's, above) proves itself while its player plays, with nothing for them to do but gain some

@@ -4480,6 +4480,49 @@ class Claims(Base):
         """A name handed out by the keeper."""
         self.assertEqual(admin("POST", "/admin/channels/" + name)[0], 200)
 
+    async def test_a_page_moves_to_its_players_new_name(self):
+        # (12/08/2026; relay/src/move.ts: a name changed in the game, the page follows it, for the same account only)
+        old, new, acct = "m" + secrets.token_hex(5), "n" + secrets.token_hex(5), "-4242424242"
+        st, got = self.claim({"player": old, "account": acct})
+        self.assertEqual(st, 200, got)
+        key = got["key"]
+        clog = LogLine.CLOG
+        self.assertEqual(http("POST", "/keep/%s/clog?key=%s" % (old, urllib.parse.quote(key)), clog)[0], 200)
+        founder = json.loads(raw("GET", "/proof/" + old)[2]).get("founder")
+        mv = lambda frm, body, k=key: http("POST", "/move/%s?key=%s" % (frm, urllib.parse.quote(k)), body)
+        # (refused: the wrong key, another account, a bad name, onto a page that's there)
+        self.assertEqual(mv(old, {"to": new, "account": acct}, "x" * 24)[0], 403)
+        self.assertEqual(mv(old, {"to": new, "account": "-1"})[0], 403)
+        self.assertEqual(mv(old, {"to": "Not A Name", "account": acct})[0], 400)
+        other = "o" + secrets.token_hex(5)
+        await self.given(other)
+        self.assertEqual(mv(old, {"to": other, "account": acct})[0], 409)
+        # (moved: the same key, now the new page's, unproven till its next logout's look; the log, the founder number)
+        st, got = mv(old, {"to": new, "account": acct})
+        self.assertEqual(st, 200, got)
+        self.assertEqual((got["channel"], got["key"], got["done"]), (new, key, True))
+        self.assertEqual(http("GET", "/keep/%s/clog?key=%s" % (new, urllib.parse.quote(key)))[0], 200)
+        p = json.loads(raw("GET", "/proof/" + new)[2])
+        self.assertEqual(p["proof"], "unproven")
+        if founder:
+            self.assertEqual(p.get("founder"), founder)
+        # (the old name: no page, its one read says where it went, and it can be claimed again)
+        self.assertEqual(raw("GET", "/proof/" + old)[0], 404)
+        st, got = http("GET", "/page/%s?w=%s&w=%s" % (old, urllib.parse.quote("/proof/" + old), urllib.parse.quote("/game/" + old)))
+        self.assertEqual((st, got.get("moved")), (200, new))
+        self.assertEqual(self.claim({"player": old})[0], 200)
+        st, got = http("GET", "/page/%s?w=%s&w=%s" % (old, urllib.parse.quote("/proof/" + old), urllib.parse.quote("/game/" + old)))
+        self.assertNotIn("moved", got)
+        # (the keeper's: onto a page that's there, merged, after saying what it would do)
+        a, b = "k" + secrets.token_hex(5), "l" + secrets.token_hex(5)
+        await self.given(a)
+        await self.given(b)
+        st, got = admin("POST", "/admin/move/%s?to=%s" % (a, b))
+        self.assertEqual((st, got["merge"], got["done"]), (200, True, False))
+        st, got = admin("POST", "/admin/move/%s?to=%s&confirm=1" % (a, b))
+        self.assertEqual((st, got["done"]), (200, True))
+        self.assertNotIn(a, [r["channel"] for r in admin("GET", "/admin/channels")[1]])
+
     async def test_the_supporter_mark_is_the_keepers_shown_on_proof(self):
         # (12/03/2026; relay/src/support.ts, docs/protocol.md "Supporters": thanks set by hand, unlocking nothing)
         name = "c" + secrets.token_hex(5)
