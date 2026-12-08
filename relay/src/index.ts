@@ -280,6 +280,31 @@ export class Directory extends DurableObject<Env> {
     return this.sqlChain;
   }
 
+  /** The first page to put up a kill of each boss ({boss, lowercased: {channel, at}}; the pathfinder badge, 12/08/2026).
+   *  The first time it's asked for, from the SQL copy's kills (the earliest of each boss), and each of those pages told
+   *  how many are theirs (POST /_badges {first: n}); with no SQL copy, from now on. */
+  async firstsSeeded(): Promise<Record<string, { channel: string; at: number }>> {
+    const had = await this.ctx.storage.get<Record<string, { channel: string; at: number }>>("firsts");
+    if (had) return had;
+    const firsts: Record<string, { channel: string; at: number }> = {};
+    const db = this.env.DB;
+    if (db) {
+      try {
+        await ready(db, MIGRATIONS);
+        const r = await db.prepare("SELECT f.boss AS boss, f.channel AS channel, MIN(f.started_at) AS at FROM fights f JOIN kill_times t ON t.channel = f.channel AND t.fight_id = f.id WHERE f.died = 0 GROUP BY f.boss_key").all<{ boss: string; channel: string; at: number }>();
+        for (const row of r.results || []) if (row && row.boss && row.channel) firsts[String(row.boss).toLowerCase()] = { channel: row.channel, at: row.at };
+      } catch (e) { console.warn("firsts:", String(e)); }
+    }
+    await this.ctx.storage.put("firsts", firsts);
+    const per: Record<string, number> = {};
+    for (const v of Object.values(firsts)) per[v.channel] = (per[v.channel] || 0) + 1;
+    for (const [ch, n] of Object.entries(per)) {
+      this.ctx.waitUntil(this.env.CHANNEL.get(this.env.CHANNEL.idFromName(ch)).fetch(new Request("https://channel/_badges",
+        { method: "POST", headers: { "x-channel": ch, "content-type": "application/json" }, body: JSON.stringify({ first: n }) })).then(() => undefined, () => undefined));
+    }
+    return firsts;
+  }
+
   /** The SQL copy's pages brought to the open list as it stands (nothing asked of any channel: one with no row yet is
    *  left closed till it tells its row). Writes only a change. */
   sqlPages(): Promise<void> {
@@ -577,7 +602,14 @@ export class Directory extends DurableObject<Env> {
           const f = b.fight, boss = feedBoss(f);
           const near = feed.list.filter((e) => e.channel !== ch && Math.abs(e.at - f.at) <= NEAR_MS && feedBoss(e) === boss)
             .slice(0, 20).map((e) => ({ channel: e.channel, at: e.at, boss }));
-          if (near.length) return Response.json({ near });
+          // (the first on the Array to put up a kill of this boss: the pathfinder badge, 12/08/2026; a kill is a fight
+          // with a kill time)
+          let first = false;
+          if (isNew && f.public && Array.isArray(f.times) && f.times.length) {
+            const firsts = await this.firstsSeeded(), k = boss.toLowerCase();
+            if (!firsts[k]) { firsts[k] = { channel: ch, at: f.at }; await this.ctx.storage.put("firsts", firsts); first = true; }
+          }
+          if (near.length || first) return Response.json({ ...(near.length ? { near } : {}), ...(first ? { first } : {}) });
         }
         return new Response(null, { status: 204 });
       }

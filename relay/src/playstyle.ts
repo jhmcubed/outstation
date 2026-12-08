@@ -23,13 +23,24 @@
 // taken out of TITLES stops being offered (a page wearing it shows the name alone). Imports nothing, so node runs its tests
 // (test/playstyle_test.mts).
 
-export const PLAY_IDS = ["night", "second", "metro", "fresh", "away", "neighbour", "stars"] as const;
+// More (12/08/2026, ghillie picked them: "i think collecting badges is fun"):
+//   purple     raid purples: a glimpse of one, or a fight's purple marks (update 11)
+//   jackpot    the big drops' worth, added up in coins: a drop glimpse's, or a fight's drop marks' ("… worth 12.6M")
+//   trip       the most kills in one trip (the trip's kill number, at its highest)
+//   early      kills begun from EARLY_FROM to EARLY_TO in the morning, the owner's own time (night shift's other end)
+//   regular    sessions logged, each one as it's archived
+//   globe      the worlds played on, each once (the game's "world", as the plugin sends it with following)
+export const PLAY_IDS = ["night", "second", "metro", "fresh", "away", "neighbour", "stars", "purple", "jackpot", "trip", "early", "regular", "globe"] as const;
 export type PlayId = (typeof PLAY_IDS)[number];
 
 /** the small hours: a kill begun from midnight to this hour, the owner's own time */
 export const NIGHT_END = 5;
 /** a trip's kill past this one that beats every kill before it is its second wind */
 export const SECOND_AFTER = 5;
+/** the early hours: a kill begun from EARLY_FROM to EARLY_TO, the owner's own time */
+export const EARLY_FROM = 5, EARLY_TO = 9;
+/** the worlds remembered for the globetrotter */
+export const WORLDS_KEPT = 400;
 /** kills in a row within this many seconds of the one before are steady */
 export const METRO_S = 3;
 /** a neighbour's fight: the same boss begun within this long */
@@ -44,6 +55,7 @@ export interface PlayState {
   trips: { id: string; best: number; wind?: true }[];
   metro?: { foe: string; last: number; run: number };
   near: string[];
+  worlds?: number[];
 }
 export const freshState = (): PlayState => ({ trips: [], near: [] });
 
@@ -57,7 +69,26 @@ export function readState(v: unknown): PlayState {
     if (m && typeof m.foe === "string" && typeof m.last === "number" && typeof m.run === "number") s.metro = m;
   }
   if (Array.isArray(o.near)) s.near = (o.near as unknown[]).filter((k): k is string => typeof k === "string").slice(-NEAR_KEPT);
+  if (Array.isArray(o.worlds)) s.worlds = (o.worlds as unknown[]).filter((w): w is number => Number.isInteger(w)).slice(-WORLDS_KEPT);
   return s;
+}
+
+/** A world played on (the game's, as the plugin sends it): true if it's one not had before. */
+export function playWorld(s: PlayState, world: unknown): boolean {
+  if (!Number.isInteger(world) || (world as number) < 1 || (world as number) > 5000) return false;
+  const w = (s.worlds = s.worlds || []);
+  if (w.includes(world as number)) return false;
+  w.push(world as number);
+  if (w.length > WORLDS_KEPT) w.shift();
+  return true;
+}
+
+/** A drop's worth from its words ("Twisted bow worth 1.2B", "Rune arrow x 2,000 worth 380K"), in coins; 0 if none. */
+export function worth(words: unknown): number {
+  const m = typeof words === "string" ? /worth\s+([\d.,]+)\s*([KMB]?)/i.exec(words) : null;
+  if (!m) return 0;
+  const n = parseFloat(m[1].replace(/,/g, "")), x = { "": 1, K: 1e3, M: 1e6, B: 1e9 }[m[2].toUpperCase() as "" | "K" | "M" | "B"];
+  return Number.isFinite(n) && n > 0 ? Math.round(n * x) : 0;
 }
 
 /** A game time as written ("1:48", "28:28.80", "1:02:03") in seconds; NaN if it isn't one. */
@@ -85,14 +116,23 @@ export interface PlayFight {
   glimpse?: unknown;
   times?: { time: string; by?: string }[];
   trip?: { id: string; no: number };
+  marks?: { kind: string; what: string }[];
 }
 
 /** A fight put up: what it adds. `bump`: badges one more each; `raise`: badges to at least these. The state's changed in
  *  place. A glimpse or a death counts for nothing here. */
-export function fromFight(s: PlayState, f: PlayFight, tz: number | null): { bump: PlayId[]; raise: Partial<Record<PlayId, number>> } {
-  const out: { bump: PlayId[]; raise: Partial<Record<PlayId, number>> } = { bump: [], raise: {} };
+export function fromFight(s: PlayState, f: PlayFight, tz: number | null): { bump: PlayId[]; raise: Partial<Record<PlayId, number>>; by?: Partial<Record<PlayId, number>> } {
+  const out: { bump: PlayId[]; raise: Partial<Record<PlayId, number>>; by?: Partial<Record<PlayId, number>> } = { bump: [], raise: {} };
+  // (the purples and the big drops' worth: a glimpse of one, and each mark of one on a fight; 12/08/2026)
+  const marks = Array.isArray(f.marks) ? f.marks : [];
+  const purples = (f.glimpse === "purple" ? 1 : 0) + marks.filter((m) => m && m.kind === "purple").length;
+  const gp = (f.glimpse === "drop" ? worth(f.label) : 0) + marks.filter((m) => m && m.kind === "drop").reduce((a, m) => a + worth(m.what), 0);
+  if (purples || gp) out.by = { ...(purples ? { purple: purples } : {}), ...(gp ? { jackpot: gp } : {}) };
   if (f.glimpse || f.died || !Number.isFinite(f.at)) return out;
   if (tz !== null && localHour(f.at, tz) < NIGHT_END) out.bump.push("night");
+  if (tz !== null) { const h = localHour(f.at, tz); if (h >= EARLY_FROM && h < EARLY_TO) out.bump.push("early"); }
+  // (the long trip: its kill number, the highest kept)
+  if (f.trip && Number.isInteger(f.trip.no) && f.trip.no > 1) out.raise.trip = f.trip.no;
   const k = f.times && f.times.length ? f.times[f.times.length - 1] : null, t = k ? seconds(k.time) : NaN;
   const foe = String(f.label || f.foe || "").trim().toLowerCase();
   // (the second wind: a trip's kill past the 5th faster than every kill before it in the trip; each trip once)

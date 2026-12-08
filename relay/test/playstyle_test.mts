@@ -1,7 +1,7 @@
 // How someone plays (src/playstyle.ts): the new badges and the titles; and the Array's dry board (src/drought.ts).
 //   node test/playstyle_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { METRO_S, NEAR_MS, PLAY_IDS, TITLES, TITLE_IDS, daysOff, freshState, fromFight, localHour, neighbours, readState, readTz, seconds, titlesOf, worn } from "../src/playstyle.ts";
+import { METRO_S, NEAR_MS, PLAY_IDS, TITLES, TITLE_IDS, daysOff, freshState, fromFight, localHour, neighbours, playWorld, readState, readTz, seconds, titlesOf, worn, worth } from "../src/playstyle.ts";
 import { BADGE_IDS } from "../src/badges.ts";
 import { TITLE_LAYOUT_IDS, layoutShape } from "../src/keep.ts";
 import { DROUGHT_BROKE_DAYS, droughtPut, droughtShown, readRow } from "../src/drought.ts";
@@ -31,7 +31,7 @@ test("the small hours count only with a time zone, and never a death or a glimps
   const s = freshState();
   deepStrictEqual(fromFight(s, { foe: "Vorkath", at: T }, null).bump, []);
   deepStrictEqual(fromFight(s, { foe: "Vorkath", at: T }, -420).bump, ["night"]);
-  deepStrictEqual(fromFight(s, { foe: "Vorkath", at: T }, 0).bump, []); // (07:30 in London)
+  deepStrictEqual(fromFight(s, { foe: "Vorkath", at: T }, 0).bump, ["early"]); // (07:30 in London: the early hours, 12/08/2026)
   deepStrictEqual(fromFight(s, { foe: "Vorkath", at: T, died: true }, -420).bump, []);
   deepStrictEqual(fromFight(s, { foe: "Vorkath", at: T, glimpse: "pet" }, -420).bump, []);
 });
@@ -110,6 +110,29 @@ test("the drought: driest first, one row a page, the broken ones gone after thei
   ok(list[0].got);
   deepStrictEqual(droughtShown(list, new Set(["sburb"]), T).map((r) => r.channel), ["sburb"]);
   deepStrictEqual(droughtShown(list, new Set(["sburb", "mossy"]), T + (DROUGHT_BROKE_DAYS + 1) * 86_400_000).map((r) => r.channel), ["sburb"]);
+});
+
+
+test("the purples and the big drops' worth: a glimpse of one, and a fight's marks (12/08/2026)", () => {
+  strictEqual(worth("Twisted bow worth 1.2B"), 1_200_000_000);
+  strictEqual(worth("Rune arrow x 2,000 worth 380K"), 380_000);
+  strictEqual(worth("a drop"), 0);
+  const s = freshState();
+  deepStrictEqual(fromFight(s, { foe: "Great Olm", at: T, glimpse: "purple" }, null).by, { purple: 1 });
+  deepStrictEqual(fromFight(s, { foe: "a drop", label: "Dragon warhammer worth 39.6M", at: T, glimpse: "drop" }, null).by, { jackpot: 39_600_000 });
+  deepStrictEqual(fromFight(s, { foe: "Nex", at: T, times: [{ time: "2:00" }], marks: [{ kind: "purple", what: "Torva full helm" }, { kind: "drop", what: "Nihil horn worth 5.1M" }] }, null).by, { purple: 1, jackpot: 5_100_000 });
+});
+
+test("the early hours, the long trip and the worlds (12/08/2026)", () => {
+  const s = freshState();
+  // (UTC 13:00, the owner seven hours behind: 6 in the morning)
+  const at = Date.UTC(2026, 11, 8, 13, 0);
+  ok(fromFight(s, { foe: "Vorkath", at, times: [{ time: "1:40" }] }, -420).bump.includes("early"));
+  strictEqual(fromFight(s, { foe: "Nex", at: T, times: [{ time: "2:00" }], trip: { id: "tripBBBBBB", no: 14 } }, null).raise.trip, 14);
+  ok(playWorld(s, 330));
+  ok(!playWorld(s, 330));
+  ok(!playWorld(s, "w330"));
+  deepStrictEqual(s.worlds, [330]);
 });
 
 for (const [name, f] of tests) { f(); passed++; console.log("ok -", name); }

@@ -49,7 +49,7 @@ import { type Research, type Support, researchShape, researchShown, supportShape
 import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
 import { type Forecast, killsNow, makeForecast, outcome } from "./forecast";
-import { type PlayState, daysOff, fromFight, neighbours, readState, readTz, titlesOf, worn } from "./playstyle";
+import { type PlayState, daysOff, fromFight, neighbours, playWorld, readState, readTz, titlesOf, worn } from "./playstyle";
 import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, renamed, shownSet, triesLeft, unlinked } from "./link";
 
 export interface Env {
@@ -1799,6 +1799,9 @@ export class Channel extends DurableObject<Env> {
     this.keepSession(got.archived);
     // (a new session after a break: the days off, playstyle.ts; 12/06/2026)
     if (got.archived && got.archived.ended) this.ctx.waitUntil(this.playSession(got.archived.ended, now));
+    // (the worlds played on, each once: the globetrotter, 12/08/2026)
+    const w = (this.game.kept as { world?: unknown }).world;
+    if (w !== undefined && (!this.playRec || !(this.playRec.worlds || []).includes(w as number))) this.ctx.waitUntil(this.playWorlds(w));
     if (got.save) this.saveMeta();
     if (got.tell) this.tellSummary(!!got.archived);
   }
@@ -2675,8 +2678,10 @@ export class Channel extends DurableObject<Env> {
     // (a new fight's answer names the Array's other pages that fought its boss within the hour: playstyle.ts's neighbours)
     this.ctx.waitUntil(this.tellDirectory("/fights-feed", JSON.stringify({ channel: this.name, ...body })).then(async (r) => {
       if (!("fight" in body) || !r || r.status !== 200) return;
-      const near = ((await r.json().catch(() => null)) as { near?: unknown } | null)?.near;
+      const got = (await r.json().catch(() => null)) as { near?: unknown; first?: unknown } | null, near = got?.near;
       if (Array.isArray(near) && near.length) await this.playNear(body.fight, near);
+      // (the first on the Array to put up a kill of this boss: the pathfinder's, 12/08/2026)
+      if (got?.first === true) await this.badgesBump("first" as BadgeId);
     }, () => undefined));
   }
 
@@ -3846,7 +3851,7 @@ export class Channel extends DurableObject<Env> {
   async badgesTold(request: Request): Promise<Response> {
     if (request.method === "PUT" && this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
     if ((request.method !== "POST" && request.method !== "PUT") || this.meta.keyHash === null) return new Response(null, { status: 405 });
-    const b = (await request.json().catch(() => null)) as { year?: unknown; record?: unknown } | null;
+    const b = (await request.json().catch(() => null)) as { year?: unknown; record?: unknown; cheer?: unknown; salute?: unknown; first?: unknown } | null;
     const [rec] = await this.badgesRecord();
     const now = Date.now();
     if (request.method === "PUT") {
@@ -3856,6 +3861,9 @@ export class Channel extends DurableObject<Env> {
       return Response.json({ record: rec.record ? rec.record.n : 0 });
     }
     if (b && b.year === true && yearPosted(rec, new Date(now).getUTCFullYear(), now)) await this.badgesSave();
+    // (12/08/2026: the aether's, a gz or o7 from another page; the Directory's, the firsts it found before it kept them)
+    if (b && (b.cheer === true || b.salute === true)) { bump(rec, (b.cheer === true ? "cheer" : "salute") as BadgeId, now); await this.badgesSave(); }
+    if (b && typeof b.first === "number" && Number.isInteger(b.first) && b.first > 0 && b.first < 1000 && raise(rec, { first: b.first } as Facts, now)) await this.badgesSave();
     return new Response(null, { status: 204 });
   }
 
@@ -3882,9 +3890,10 @@ export class Channel extends DurableObject<Env> {
     try {
       const s = await this.playState(), got = fromFight(s, fight, readTz(this.meta.tz));
       await this.ctx.storage.put("play", s);
-      if (!got.bump.length && !Object.keys(got.raise).length) return;
+      if (!got.bump.length && !Object.keys(got.raise).length && !got.by) return;
       const [rec] = await this.badgesRecord(), now = Date.now();
       for (const id of got.bump) bump(rec, id as BadgeId, now);
+      for (const [id, n] of Object.entries(got.by || {})) bump(rec, id as BadgeId, now, n as number);
       raise(rec, got.raise as Facts, now);
       await this.badgesSave();
     } catch { /* (never in a fight's way) */ }
@@ -3906,12 +3915,24 @@ export class Channel extends DurableObject<Env> {
   async playSession(ended: number, now: number): Promise<void> {
     try {
       const days = daysOff(ended, now);
-      if (!days) return;
       const [rec] = await this.badgesRecord();
+      // (a session logged: the regular's, 12/08/2026)
+      bump(rec, "regular" as BadgeId, now);
+      if (!days) { await this.badgesSave(); return; }
       bump(rec, "fresh" as BadgeId, now, days);
       raise(rec, { away: days } as Facts, now);
       await this.badgesSave();
     } catch { /* (never in a login's way) */ }
+  }
+  /** A world played on: one more for the globetrotter if it's new. */
+  async playWorlds(world: unknown): Promise<void> {
+    try {
+      const s = await this.playState();
+      if (!playWorld(s, world)) return;
+      await this.ctx.storage.put("play", s);
+      const [rec] = await this.badgesRecord();
+      if (raise(rec, { globe: (s.worlds || []).length } as Facts, Date.now())) await this.badgesSave();
+    } catch { /* (never in a message's way) */ }
   }
   /** The title the page wears, for the aether ({title: {name, place}}), if it's earned one and chosen it. */
   async titleWorn(): Promise<{ title?: { name: string; place: "pre" | "post" } }> {

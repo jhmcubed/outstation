@@ -321,6 +321,12 @@ export class Aether extends DurableObject<Env> {
     if (kind === "gz") { line.gzBy = now; line.gz = now.length; } else { line.o7By = now; line.o7 = now.length; }
     this.broadcast(pyjson({ ["aether_" + kind]: { id: line.id, n: now.length } }));
     this.saveSoon();
+    if (line.page && line.page !== a.page) this.badgeTo(line.page, kind === "gz" ? "cheer" : "salute");
+  }
+  /** One more cheered or saluted on a page's badges (badges.ts; 12/08/2026): its own object counts it. */
+  badgeTo(page: string, what: "cheer" | "salute") {
+    this.ctx.waitUntil(this.env.CHANNEL.get(this.env.CHANNEL.idFromName(page)).fetch(new Request("https://channel/_badges",
+      { method: "POST", headers: { "x-channel": page, "content-type": "application/json" }, body: JSON.stringify({ [what]: true }) })).then(() => undefined, () => undefined));
   }
 
   /** {"o7_dry": {page, item}}: a salute for a row of the drought board still going, each page once; everyone told
@@ -337,6 +343,7 @@ export class Aether extends DurableObject<Env> {
     while (this.dry.size > DRY_KEPT) this.dry.delete(this.dry.keys().next().value as string);
     this.broadcast(pyjson({ aether_dry: { [k]: by.length + 1 } }));
     this.saveSoon();
+    if (page !== a.page) this.badgeTo(page, "salute");
   }
 
   /** A forecast came in (the Directory's POST /_forecast {page, text}): one line, from "forecast", for everyone. */
