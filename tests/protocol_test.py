@@ -236,7 +236,7 @@ def setUpModule():
          "--show-interactive-dev-session=false", "--var", "ADMIN_TOKEN:" + ADMIN, "--var", "CARD_TOKEN:" + CARD_TOKEN,
          "--var", "POLL_MIN_SECONDS:1", "--var", "POLL_KEPT_SECONDS:1", "--var", "MIN_CLIENT:" + MIN_CLIENT, "--var", "ASKS_AN_HOUR:" + str(ASKS_AN_HOUR), "--var", "REPORTS_AN_HOUR:" + str(REPORTS_AN_HOUR),
          "--var", "WHERE_FRESH_SECONDS:%g" % WHERE_FRESH_S, "--var", "PRESENCE_FRESH_SECONDS:%g" % PRESENCE_FRESH_S,
-         "--var", "ALMANAC_UPSTREAM:" + UPSTREAM.base, "--var", "TEST_FORGET:1", "--test-scheduled",
+         "--var", "ALMANAC_UPSTREAM:" + UPSTREAM.base, "--var", "TEST_FORGET:1", "--var", "FORECASTS:1", "--test-scheduled",
          "--var", "LOOKUP_UPSTREAM:" + UPSTREAM.base, "--var", "WITNESS_WAIT_S:1", "--var", "WITNESS_LOOK_S:1", "--var", "NOTES_PAGE:4",
          "--var", "LISTING_CHECK_SECONDS:%g" % LISTING_CHECK_S, "--var", "FIGHTS:on", "--var", "RECORD_CHUNKS:%d" % RECORD_CHUNKS,
          "--var", "FIGHTS_MOST:%d" % FIGHTS_MOST, "--var", "FIGHTS_KEPT:%d" % FIGHTS_KEPT,

@@ -2014,6 +2014,10 @@ driest ten handed out with the globe's one read (`GET /globe`'s `"drought": [{ch
 
 ### Intel and forecasts (12/06/2026)
 
+Off for now (12/08/2026, ghillie: not until they're more fleshed out): the Worker's `FORECASTS` var is "0", so nothing
+opens, settles, earns intel or shows on the globe, and the Directory's `/forecast` and `/intel` answer 404. "1" turns
+them on; the protocol tests run with it on.
+
 `relay/src/forecast.ts` (its header has the rules). Each open page's channel object forecasts its driest item itself:
 "<page> gets <item> within <n> kills", n the kills by which it's an even chance at its rate, rounded. It keeps the forecast
 in its meta and settles it from its own game: the item in the log is a HIT, its kills past the mark a MISS. It tells the

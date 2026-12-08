@@ -412,6 +412,7 @@ export class Directory extends DurableObject<Env> {
    *  POST /forecast/call {channel, id, side} and GET /intel?channel= from the aether's socket, which knew the page by its
    *  key. A settled one (not called off) is a line in the aether. */
   async forecastRoute(request: Request, url: URL): Promise<Response> {
+    if (this.env.FORECASTS !== "1") return new Response(null, { status: 404 });
     const now = Date.now(), book = await this.book(), l = await this.ledger();
     const save = async () => { await this.ctx.storage.put({ forecasts: book, intel: l }); };
     if (url.pathname === "/intel" && request.method === "GET") {
@@ -474,7 +475,7 @@ export class Directory extends DurableObject<Env> {
       // (the forecasts, 12/06/2026: the front page's forecasts stone; forecast.ts)
       try {
         const book = await this.book();
-        if (book.open.length || book.settled.length) out.forecasts = forecastShown(book, new Set((await this.openNames(false)).keys()), Date.now());
+        if (this.env.FORECASTS === "1" && (book.open.length || book.settled.length)) out.forecasts = forecastShown(book, new Set((await this.openNames(false)).keys()), Date.now());
       } catch { /* (the globe without them) */ }
       if (url.searchParams.get("stars") === "1") {
         const list = await this.starList(), read = list.read();
@@ -562,7 +563,7 @@ export class Directory extends DurableObject<Env> {
         const changed = b.fight ? feed.put(ch, b.fight) : Array.isArray(b.gone) ? feed.gone(ch, b.gone, b.taken_down === true) : false;
         if (changed) await this.ctx.storage.put("fightFeed", feed.saved());
         // (a new fight put up earns its page intel, up to a day's most: forecast.ts; 12/06/2026)
-        if (isNew) { const l = await this.ledger(); if (earnFight(l, ch, Date.now())) await this.ctx.storage.put("intel", l); }
+        if (isNew && this.env.FORECASTS === "1") { const l = await this.ledger(); if (earnFight(l, ch, Date.now())) await this.ctx.storage.put("intel", l); }
         // (and every boss's still up: fights.ts, "every boss's encounters still up"; 12/05/2026)
         if (b.fight || Array.isArray(b.gone)) await this.upTell(ch, (row) => (b.fight ? upPut(row, ch, b.fight) : upGone(row, b.gone as string[])));
         // (and the hiscores and kill history in SQL, 12/05/2026: sql.ts; after everything above, which never waits on it)

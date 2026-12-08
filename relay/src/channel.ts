@@ -53,6 +53,9 @@ import { type PlayState, daysOff, fromFight, neighbours, readState, readTz, titl
 import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, renamed, shownSet, triesLeft, unlinked } from "./link";
 
 export interface Env {
+  // the forecasts and intel (forecast.ts) are on only when "1" (ghillie 12/08/2026: "i don't think we should add titles or
+  // intel yet (and therefore no forecast either yet)"); off, nothing opens, earns or shows
+  FORECASTS?: string;
   CHANNEL: DurableObjectNamespace<Channel>;
   DIRECTORY: DurableObjectNamespace;
   AETHER: DurableObjectNamespace; // the aether (aether.ts, 11/07/2026): one room for every outstation and visitor
@@ -3931,6 +3934,7 @@ export class Channel extends DurableObject<Env> {
    *  `had`: the log's items when the log just came (null: the game's counts came). A request only when one settles or
    *  opens. */
   forecastCheck(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true }[] } | null, had: Set<number> | null): void {
+    if (this.env.FORECASTS !== "1") return;
     const f = this.meta.forecast, now = Date.now();
     if (f) {
       const kills = killsNow(this.game.kept.counts, f.from), side = outcome(f, kills, !!had && had.has(f.itemId));
