@@ -1805,3 +1805,13 @@ the next. Out of the cut, `this.spaced = 1` (`// hub:else spacing`), so update 1
 `spacing` in SUBMITTED, the local world's Nex stage (two kills in a row: the second's log line says "frames 8x apart"
 with a far smaller client thread share), and Jace's OK. Jace (12/06/2026): "shouldnt the plugins lighter capture be part of
 update 11?": it is, `spacing` in SUBMITTED.
+
+## A fix: the friends' link carries the relay's code (12/07/2026, outstation#143, not behind a hub part)
+
+A player on Discord: a friends-only page opened with the plugin's friends' link showed the public view. Copy the
+friends' link built the link from the watch code kept with the RuneLite profile, never the relay's, so a code set
+elsewhere (another RuneLite, a page made again) left the link refused (403). `readAccess` and `copyFriendsLink` now
+read `GET /code/<channel>?key=` and keep its code; if the relay can't say, as before. Its site half: outside.wiki
+takes `?code=` without `?channel=` (ghillie #197, revision 126, live). Not behind a part, so it's in update 11's cut
+unless Jace wants it sent on its own first (a fix goes on its own); either way `start_check.py` and the local-world test
+on that cut before it's sent.
