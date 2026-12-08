@@ -377,6 +377,10 @@ public class OutsidePlugin extends Plugin
 	private volatile boolean readyStale = false;
 	/** movePage tried this session (a page under the name's old form) */
 	private boolean movedThisSession = false;
+	// hub:cut rename
+	/** renamePage tried this session (the character's name changed in the game) */
+	private boolean renameTried = false;
+	// hub:end rename
 	// hub:cut live
 	private int ticksSinceSent;
 	// hub:end live
@@ -4040,6 +4044,20 @@ public class OutsidePlugin extends Plugin
 			long hash = client.getAccountHash();
 			movePage(a, character, hash == -1 ? null : Long.toString(hash));
 		}
+		// hub:cut rename
+		// (the character's name changed in the game: the page the key kept with this account is for moves to the name
+		// as it is now, once a session; the relay checks it's the same account: relay/src/move.ts)
+		Attach kept = Attach.parse(configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "stationKey"), gson);
+		if (a == null && kept != null && character != null && !isOwn(kept.getChannel(), character) && !renameTried)
+		{
+			renameTried = true;
+			long hash = client.getAccountHash();
+			if (hash != -1)
+			{
+				renamePage(kept, character, Long.toString(hash));
+			}
+		}
+		// hub:end rename
 		if (panel != null)
 		{
 			panel.who(a == null ? null : a.getChannel());
@@ -4159,6 +4177,64 @@ public class OutsidePlugin extends Plugin
 			}
 		});
 	}
+
+	// hub:cut rename
+	/** The page the key kept with this account is for, moved to the character's name as the game shows it now (a name
+	 *  changed in the game; docs/protocol.md "A page moved to a new name", 12/08/2026): POST /move/<old>?key= with the
+	 *  account hash, which the relay checks against the one the page was made with. The same key comes back for the new
+	 *  name. Refused (another account, the new name a page already, the relay out of reach): left as it was, and the
+	 *  side tab says, as before, that the key is another page's. */
+	private void renamePage(Attach old, String name, String account)
+	{
+		JsonObject body = new JsonObject();
+		body.addProperty("to", name);
+		body.addProperty("account", account);
+		http.newCall(new Request.Builder().url(old.moveUrl()).header("User-Agent", "outside-plugin/" + VERSION)
+			.post(RequestBody.create(JSON, gson.toJson(body))).build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				try (Response res = r)
+				{
+					JsonObject o = null;
+					try
+					{
+						o = gson.fromJson(res.body() != null ? res.body().string() : "", JsonObject.class);
+					}
+					catch (RuntimeException ignored)
+					{
+					}
+					if (res.code() != 200 || o == null || !o.has("code") || Attach.parse(o.get("code").getAsString(), gson) == null)
+					{
+						return;
+					}
+					String gone = configManager.getRSProfileConfiguration(OutsideConfig.GROUP, "stationKey");
+					configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "stationKey", o.get("code").getAsString());
+					if (gone != null && gone.trim().equals(config.stationKey().trim()))
+					{
+						configManager.unsetConfiguration(OutsideConfig.GROUP, "stationKey");
+					}
+					syncDue = true;
+					if (panel != null)
+					{
+						panel.who(name);
+						panel.otherKey(null, name);
+					}
+					say("your Outside page moved to Outside.wiki/" + name + ", your name as the game has it now");
+				}
+				catch (IOException ignored)
+				{
+				}
+			}
+		});
+	}
+	// hub:end rename
 
 	/** Claims a page for the name (docs/protocol.md "Claiming a name"): the key that comes back goes in the settings,
 	 *  which connects as any key does (onConfigChanged). */

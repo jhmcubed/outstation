@@ -1806,7 +1806,7 @@ the next. Out of the cut, `this.spaced = 1` (`// hub:else spacing`), so update 1
 with a far smaller client thread share), and Jace's OK. Jace (12/06/2026): "shouldnt the plugins lighter capture be part of
 update 11?": it is, `spacing` in SUBMITTED.
 
-## The side tab's Discord and GitHub buttons (built 12/07/2026, hub part `links`, not in any update yet)
+## The side tab's Discord and GitHub buttons (built 12/07/2026, hub part `links`, in update 11 since 12/08/2026)
 
 Jace (12/07/2026): "we should add a discord button to the plugin and maybe a github button too like the runeprofile
 plugin has". Beside the side tab's title, as RuneProfile's `HeaderPanel` has its own: the Outside Discord
@@ -1833,3 +1833,16 @@ read `GET /code/<channel>?key=` and keep its code; if the relay can't say, as be
 takes `?code=` without `?channel=` (ghillie #197, revision 126, live). Not behind a part, so it's in update 11's cut
 unless Jace wants it sent on its own first (a fix goes on its own); either way `start_check.py` and the local-world test
 on that cut before it's sent.
+
+## Update 11 also: the buttons, the friends' link fix, and a page moved to a new name (12/08/2026)
+
+Jace (12/08/2026): "add the discord and github buttons too" (`links` in SUBMITTED); the friends' link fix (outstation#143,
+not behind a part) rides in update 11's new cut rather than going alone; and "put it into update 11" for name changes:
+
+- **A page moved to a new name** (hub part `rename`, in SUBMITTED): once a session, when the key kept with the account
+  (the RuneLite profile's, never a pasted one) is for another name than the game shows, the plugin asks the relay's
+  `POST /move/<old>?key=` with the new name and the account hash (docs/protocol.md "A page moved to a new name"), and
+  keeps the code that comes back. The relay moves it only for the account the page was made with, and only onto a free
+  name; refused, the side tab says as before that the key is another page's. README.hub.md says so (A new name; what's
+  sent, When your name changes). The relay's half: outstation#146. dru's two pages were merged by the keeper's
+  `/admin/move`.
