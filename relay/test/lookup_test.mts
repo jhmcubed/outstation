@@ -5,7 +5,7 @@
 //
 // Nothing here asks a real host. relay-py/test_lookup.py is the same for the Python relay.
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { type Entry, type Fetched, FAIL_BASE, HOSTS, MISS_FRESH, PER_MINUTE, PER_MINUTE_WOM_KEYED, Shelf, type Source, USER_AGENT, lookupHeaders,
+import { type Entry, type Fetched, FAIL_BASE, HOSTS, MISS_FRESH, PER_MINUTE, PER_MINUTE_WOM_KEYED, Shelf, type Source, USER_AGENT, iconKey, lookupHeaders,
   perMinute, plainName, pruned, want }
   from "../src/lookup.ts";
 
@@ -253,6 +253,12 @@ test("the prune", () => {
                           ["metric:x.png", now - 91 * DAY]], now).sort(), ["metric:x.png", "wom:a"]);
   const many: [string, number][] = Array.from({ length: 5003 }, (_, i) => ["rp:p" + i, now - i]);
   deepStrictEqual(pruned(many, now).sort(), ["rp:p5000", "rp:p5001", "rp:p5002"]);
+});
+
+test("an icon's place in the bucket (12/06/2026): items by their plain id, metrics by name, never a record", () => {
+  strictEqual(iconKey(want(["icon", "item", "04151.png"])!), "icons/item/4151.png");
+  strictEqual(iconKey(want(["icon", "metric", "zulrah.png"])!), "icons/metric/zulrah.png");
+  strictEqual(iconKey(want(["lookup", "wom", "sburb"])!), null);
 });
 
 for (const [name, f] of tests) {

@@ -3456,6 +3456,14 @@ public class OutsidePlugin extends Plugin
 				}
 			}
 
+			// hub:cut links
+			@Override
+			public void openLink(String url)
+			{
+				net.runelite.client.util.LinkBrowser.browse(url);
+			}
+			// hub:end links
+
 			@Override
 			public void friendsOnly(boolean on)
 			{
@@ -3503,15 +3511,19 @@ public class OutsidePlugin extends Plugin
 				{
 					return;
 				}
-				try
+				// (the code the relay checks, read as it's pressed: kept here by relayCode, else this one's own)
+				relayCode(a, code -> javax.swing.SwingUtilities.invokeLater(() ->
 				{
-					java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(a.page(watchCode(true))), null);
-					panel.accessStatus("copied: give it only to friends");
-				}
-				catch (IllegalStateException | java.awt.HeadlessException ex)
-				{
-					panel.accessStatus("the clipboard's busy: try again");
-				}
+					try
+					{
+						java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new java.awt.datatransfer.StringSelection(a.page(watchCode(true))), null);
+						panel.accessStatus("copied: give it only to friends");
+					}
+					catch (IllegalStateException | java.awt.HeadlessException ex)
+					{
+						panel.accessStatus("the clipboard's busy: try again");
+					}
+				}));
 			}
 
 			// hub:cut alts
@@ -3876,8 +3888,10 @@ public class OutsidePlugin extends Plugin
 		return c == null ? "" : c;
 	}
 
-	/** Who sees the page, read as anyone would: the kept game refused without a code is friends only (an outstation
-	 *  transmitting sets its own watch code, so this reads what's true now, not what was set here). */
+	/** Who sees the page, as the relay has it: GET /code with the key answers the page's watch code ("" for anyone), and
+	 *  that code is kept as this character's, so the friends' link and Open my page carry the one the relay checks
+	 *  (12/07/2026: another RuneLite, a page made again or an old outstation had set a code of its own, and the copied
+	 *  link opened only the public view). A key the relay won't take for it: read as anyone would (readAccessOpen). */
 	private void readAccess()
 	{
 		Attach a = key();
@@ -3885,6 +3899,61 @@ public class OutsidePlugin extends Plugin
 		{
 			return;
 		}
+		relayCode(a, code ->
+		{
+			if (code == null)
+			{
+				readAccessOpen(a);
+				return;
+			}
+			friendsOnly = !code.isEmpty();
+			panel.access(friendsOnly);
+		});
+	}
+
+	/** The page's watch code as the relay has it (GET /code with the key; "" for anyone), kept as this character's when
+	 *  there is one; null when the relay couldn't say (out of reach, or a key it won't take). */
+	private void relayCode(Attach a, java.util.function.Consumer<String> then)
+	{
+		http.newCall(new Request.Builder().url(a.codeUrl()).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
+		{
+			@Override
+			public void onFailure(Call call, IOException ex)
+			{
+				then.accept(null);
+			}
+
+			@Override
+			public void onResponse(Call call, Response r)
+			{
+				String code = null;
+				try (Response res = r)
+				{
+					if (res.code() == 200 && res.body() != null)
+					{
+						JsonObject o = gson.fromJson(res.body().string(), JsonObject.class);
+						if (o != null && o.has("code") && o.get("code").isJsonPrimitive())
+						{
+							code = o.get("code").getAsString();
+						}
+					}
+				}
+				catch (IOException | RuntimeException ex)
+				{
+					code = null;
+				}
+				if (code != null && !code.isEmpty() && !code.equals(watchCode(false)))
+				{
+					configManager.setRSProfileConfiguration(OutsideConfig.GROUP, "watchCode", code);
+				}
+				then.accept(code);
+			}
+		});
+	}
+
+	/** Who sees the page, read as anyone would: the kept game refused without a code is friends only. */
+	private void readAccessOpen(Attach a)
+	{
 		http.newCall(new Request.Builder().url(a.gameReadUrl()).header("User-Agent", "outside-plugin/" + VERSION).build()).enqueue(new Callback()
 		{
 			@Override

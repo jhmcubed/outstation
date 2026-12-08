@@ -4,7 +4,7 @@
 //   node test/fights_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { gzipSync } from "node:zlib";
-import { everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "../src/fights.ts";
+import { CARD_ATTACHED_FROM, cardsToDrop, everyBoss, upBoss, upGone, upPagesWith, upPut, upSumFrom, upSummary } from "../src/fights.ts";
 import { BEST_SHOW_GONE, FEED_DAYS, FEED_KEPT, FEED_LATEST, FightFeed, feedBoss, feedOf, bestIds, bossKey, firstLine, fightNumbers, fightsOn, historyCap, historyGone, historyOf, historyPublic, historyPut, historyShown, isHeader, isMoment, keptAsked, linkedBy, listed, markBest, openedBy, outsideBests, setShown, shownAsked, momentKey, momentTick, newFightId, readFight, readMoment, readTimes, readTimesBody, timeSeconds, timesRefused, trimFights, fightGroups, tripsTold, FIGHT_ID, FIGHT_SLOTS_MOST, MAX_MOMENT, MAX_TIMES, type Fight, type FightTime, type TimeEntry } from "../src/fights.ts";
 
 let passed = 0;
@@ -719,6 +719,18 @@ test("every boss's encounters still up: a page's row, what it has of each boss, 
   strictEqual(feedBoss({ label: "Sisterhood Sanctuary", foe: "Phosani's Nightmare, Totem" }), "Phosani's Nightmare");
   strictEqual(bossKey(feedBoss({ label: "Sisterhood Sanctuary", foe: "The Nightmare" })), "nightmare");
   strictEqual(feedBoss({ label: "Poison Waste", foe: "Zulrah" }), "Zulrah");
+});
+
+test("a fight's picture goes after its days, unless something still needs it; one from before attaching goes now (12/06/2026)", () => {
+  const D = 86_400_000, now = CARD_ATTACHED_FROM + 30 * D;
+  const fight = (id: string, extra: object) => ({ id, foe: "Nex", label: "Nex", at: now - 20 * D, ticks: 100, died: false, taken: 0, dealt: 0, size: 1, public: true, up: now - 20 * D, ...extra });
+  const old = fight("a".repeat(22), { card: { size: 1, at: now - 8 * D, type: "gif" } });
+  const fresh = fight("b".repeat(22), { card: { size: 1, at: now - 2 * D, type: "gif" } });
+  const linked = fight("c".repeat(22), { card: { size: 1, at: now - 8 * D, type: "gif", linked: true } });
+  const before = fight("d".repeat(22), { card: { size: 1, at: CARD_ATTACHED_FROM - D, type: "gif" } });
+  const kept = fight("e".repeat(22), { card: { size: 1, at: now - 8 * D }, kept: true });
+  const featured = fight("f".repeat(22), { card: { size: 1, at: now - 8 * D } });
+  deepStrictEqual(cardsToDrop([old, fresh, linked, before, kept, featured] as never, now, featured.id).map((f) => f.id), [old.id, before.id]);
 });
 
 for (const [name, f] of tests) {

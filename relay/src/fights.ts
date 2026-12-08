@@ -127,7 +127,7 @@ export interface Fight {
   unlisted?: true; // (with public false) opened by anyone with its link, listed for no one but its owner (12/02/2026)
   up: number; // when it was put up (unix ms)
   moment?: { tick: number; size: number; at: number }; // its scene moment, if its owner kept one (at: when, unix ms)
-  card?: { size: number; at: number; type?: "gif" }; // (12/05/2026, discord.ts's "The picture") its moment drawn for a link's preview: a turning GIF from the plugin, else a still PNG
+  card?: { size: number; at: number; type?: "gif"; linked?: true }; // (12/05/2026, discord.ts's "The picture") its moment drawn for a link's preview: a turning GIF from the plugin, else a still PNG
   kept?: true; // kept for good: never trimmed by days or the most (11/21/2026)
   featured?: true; // (in a list only: the one the page features)
   moment_missing?: string; // why the plugin sent it with no moment, in its own words (11/21/2026; the page may make one)
@@ -275,6 +275,23 @@ export function fightKey(channel: string, id: string): string {
 
 export function momentKey(channel: string, id: string): string {
   return `fights/${channel}/${id}.moment.bin`;
+}
+
+/** How long a fight's picture is kept once drawn (12/06/2026, Jace: "make everything in the ecosystem as efficient and
+ *  optimal as possible"): a Discord post carries its own copy (channel.ts's discordSend attaches it), so ours is only
+ *  outside.wiki's link preview for the fight, which falls back to the player's card once it's gone. 480 MB of the
+ *  bucket's 1.8 GB on 12/06/2026 were these pictures, about 2.9 MB each. Kept for good: a kept, featured or best fight's,
+ *  and one a Discord post links to since attaching began (`linked`: a post whose attaching failed). The pictures drawn
+ *  before attaching began (every post until 12/06/2026, which linked ours) go now, kept, featured and best fights' aside
+ *  (12/06/2026, Jace: "i don't care to keep them"), so those old posts lose their picture. */
+export const CARD_DAYS = 7;
+/** Pictures drawn before this went to Discord by their address (every post until 12/06/2026): dropped at once. */
+export const CARD_ATTACHED_FROM = Date.UTC(2026, 11, 6, 16, 45);
+
+/** The fights whose picture goes now (their pictures only: the fights, their moments and their files stay). */
+export function cardsToDrop(list: Fight[], now: number, featured: string | null, days = CARD_DAYS): Fight[] {
+  const best = bestIds(list);
+  return list.filter((f) => f.card && !f.kept && f.id !== featured && !best.has(f.id) && (f.card.at < CARD_ATTACHED_FROM || (!f.card.linked && now - f.card.at > days * 86_400_000)));
 }
 
 export function cardKey(channel: string, id: string, type: "png" | "gif" = "png"): string {

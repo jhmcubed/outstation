@@ -53,6 +53,8 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
   logcmd  (update 9, 12/03/2026) the chat's !outside: a page of the typer's collection log, its kill counts
           and what they've had, written over the line in each Outside player's chat, as RuneProfile's !log
   arrange (update 6, 11/21/2026) "Edit my page": the page opened with a link that arranges it and sets its theme song
+  spacing (update 11, 12/06/2026) a fight's scene frames taken as far apart as its last moment of that kind was
+          built at (EncounterScene.SPACED): out, every frame taken every 2 cycles as before
           (a SoundCloud, YouTube or Spotify link), for 2 hours; Jace: "Build it, they should be a part of update 6"
   clog    (update 7, 11/22/2026) "Send my collection log", off to begin with: the log's slots read when the player
           presses Outside in its header (the log's search, as WikiSync's button presses it), and the slots the chat
@@ -96,8 +98,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts"]
-SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts"]   # (12/05/2026, update 11: "kinds", "relabel", "webhooks" and "alts", Jace: "let's get update 11 going"; 12/04/2026, update 10: "discord" and "glimpses", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
+PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing", "links"]
+SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing"]   # (12/06/2026, update 11: "spacing", Jace: "shouldnt the plugins lighter capture be part of update 11?"; 12/05/2026, update 11: "kinds", "relabel", "webhooks" and "alts", Jace: "let's get update 11 going"; 12/04/2026, update 10: "discord" and "glimpses", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
 J = "src/main/java/wiki/outside/"
@@ -123,6 +125,8 @@ PART_FILES = {
                    # (the boss audit's table, its test and write-up, 11/22/2026)
                    J + "EncounterBosses.java", T + "EncounterBossesTest.java", "docs/encounter-bosses.md"],
     "glimpses": [T + "GlimpsesTest.java"],
+    # (the side tab's Discord and GitHub buttons, 12/07/2026: their two logos are the only pictures it ships)
+    "links": ["src/main/resources"],
 }
 # never copied: what's built, and what only this repository needs
 SKIP = {"build", ".gradle", ".git", "hub_cut.py", "discord_areas.py", "__pycache__", "README.md"}

@@ -1789,3 +1789,47 @@ the loot tracker's and Dude Where's My Stuff's. Then the Hub README's theme song
 YouTube, SoundCloud or Spotify; they went 11/21): outside-plugin 6bed558, its only difference from 8b4e3f7 the README;
 hub_cut --check, hub_check, gradle test and start_check passed on it. The fork's `outside-update-6`: commit=
 6bed5584623c (jhmcubed/plugin-hub 5332153). Jace opened it 11/22/2026: runelite/plugin-hub#21147, "Update Outside: encounters, more than one goal, Edit my page". **Merged 11/22/2026**, within the hour, size-xl and all. The page's `ON_THE_HUB.goals` on and the revision log's entry 37 (outside-wiki#164). After it merges: the page's `ON_THE_HUB.goals` on, the revision log's plugin entry, the update 6 image for Discord.
+
+## The scene's frames taken as far apart as needed (built 12/06/2026, hub part `spacing`, in update 11)
+
+Jace (12/06/2026): "make everything in the ecosystem as efficient and optimal as possible". His client log of a Nex
+trip (12/06, kills 258 to 269): each kill's scene took a frame every 2 cycles for the whole fight, about 1 ms of the
+client's thread each (about 3 s over a 2-minute kill), held a 64 MB buffer, and its moment was built from one frame in 8
+(or 4) of them, for the tracks' budget. Now `EncounterScene.SPACED` remembers, for this run of the client, how far apart
+each kind of fight's (its recording's name) last moment was built, and the next one's frames are taken that far apart
+from its start, its build beginning there: about an eighth of the client's time and of the buffer at Nex. The first of
+each kind is taken as ever; a build with room to spare (its tracks under a quarter of the budget) halves the spacing for
+the next. Out of the cut, `this.spaced = 1` (`// hub:else spacing`), so update 10's and 11's cuts don't change.
+`EncounterMemoryTest.aFightsFramesAreTakenAsFarApartAsItsLastMomentNeeded`. Checks: `gradle test` 283 (whole) and 227
+(the cut), `hub_check.py` passed on the cut. Still to do before it goes: `start_check.py` on the exact cut with
+`spacing` in SUBMITTED, the local world's Nex stage (two kills in a row: the second's log line says "frames 8x apart"
+with a far smaller client thread share), and Jace's OK. Jace (12/06/2026): "shouldnt the plugins lighter capture be part of
+update 11?": it is, `spacing` in SUBMITTED.
+
+## The side tab's Discord and GitHub buttons (built 12/07/2026, hub part `links`, not in any update yet)
+
+Jace (12/07/2026): "we should add a discord button to the plugin and maybe a github button too like the runeprofile
+plugin has". Beside the side tab's title, as RuneProfile's `HeaderPanel` has its own: the Outside Discord
+(https://discord.gg/GCYzWYwawz, its never-expiring invite) and jhmcubed/outside-plugin, each a 16 px logo (Simple
+Icons' marks, white, in `src/main/resources/wiki/outside/`), dimmed till pointed at, with a tooltip; opened with
+`LinkBrowser.browse` through the panel's `openLink` hook. README.hub.md says so under The side tab, and Questions and
+problems names the Discord. Left out of `SUBMITTED`, so update 11's cut is unchanged (`hub_cut.py --check` against
+the cut before it: matches).
+
+- Checked: `gradle test` (whole); `hub_check.py` passed on the whole plugin and on a cut with `links` in, which
+  `gradle build` built and tested. The header drawn under RuneLite's look in a throwaway test: the title left, the two
+  logos right, the one pointed at lit.
+- Still to do before it goes: put `links` in `SUBMITTED` for the update Jace picks, then `start_check.py` on that
+  exact cut, and a look in the game (both buttons open the browser).
+- The Discord's own rules keep it plugin-only: the plugin now points players there, so nothing in it should point them
+  at the trail camera's .exe (the reviewer on runelite/plugin-hub#20811).
+
+## A fix: the friends' link carries the relay's code (12/07/2026, outstation#143, not behind a hub part)
+
+A player on Discord: a friends-only page opened with the plugin's friends' link showed the public view. Copy the
+friends' link built the link from the watch code kept with the RuneLite profile, never the relay's, so a code set
+elsewhere (another RuneLite, a page made again) left the link refused (403). `readAccess` and `copyFriendsLink` now
+read `GET /code/<channel>?key=` and keep its code; if the relay can't say, as before. Its site half: outside.wiki
+takes `?code=` without `?channel=` (ghillie #197, revision 126, live). Not behind a part, so it's in update 11's cut
+unless Jace wants it sent on its own first (a fix goes on its own); either way `start_check.py` and the local-world test
+on that cut before it's sent.
