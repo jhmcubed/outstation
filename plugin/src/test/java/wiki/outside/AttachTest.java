@@ -37,6 +37,15 @@ public class AttachTest
 		assertEquals("https://outside.wiki/jhmcubed", a.page(""));
 	}
 
+	// hub:cut rename
+	@Test
+	public void movedToANewName()
+	{
+		Attach a = new Attach("wss://relay.ghillie.workers.dev", "kingdruuu", "k3y-k3y-k3y");
+		assertEquals("https://relay.ghillie.workers.dev/move/kingdruuu?key=k3y-k3y-k3y", a.moveUrl());
+	}
+	// hub:end rename
+
 	// hub:cut encounters
 	@Test
 	public void theEncountersRoutes()

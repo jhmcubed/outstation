@@ -50,6 +50,10 @@ It also records your fights at bosses and raids, tick by tick, and puts each on 
 
 **A name someone else took:** if someone made a page under your name but never proved it, the side tab says so, and proving it the same way (gain experience, stop, Update my page, log out once the side tab says ready) makes the page yours. A proven name can't be taken.
 
+<!-- hub:cut rename -->
+**A new name:** change your name in the game and your page follows it. The first time you log in under the new name, Outside moves your page to Outside.wiki/&lt;your new name&gt; with everything on it (only for the same account; it's proven again the same way), and the old address leads there until someone takes that name.
+<!-- hub:end rename -->
+
 <!-- hub:cut encounters -->
 ## Recording your encounters
 
@@ -205,6 +209,10 @@ Under four headings, each switch on to begin with:
 Everything goes to the Outside relay, a server on Cloudflare run by the plugin's author. As with any website, the relay sees your IP address.
 
 **When you make your page** (only when you press Make my Outside page): your character's name and your account hash (the number RuneLite gives plugins for your account), once. The relay keeps only a hash of it, to prove the page is yours, and shows it to nobody.
+<!-- hub:cut rename -->
+
+**When your name changes in the game:** your new name and your account hash again, once, so the relay can check it's the same account before it moves your page.
+<!-- hub:end rename -->
 
 **With each update** (when you press Update my page, a minute after you log in, once an hour while you're logged in, and once as your page is made), whatever is switched on:
 
