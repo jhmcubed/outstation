@@ -1999,7 +1999,7 @@ reads now.
 
 More badges, from what the relay already has (`relay/src/playstyle.ts`, its header for each): `night` (kills begun
 between midnight and 5, the owner's time: their own browser sends `{"tz": minutes ahead of UTC}` beside a layout post,
-kept in the channel's meta, never shown), `second` (a trip whose fastest kill came after its 25th), `metro` (the longest
+kept in the channel's meta, never shown), `second` (a trip whose fastest kill came after its 5th; its 25th until 12/08/2026), `metro` (the longest
 run of one boss's kills each within 3 s of the last), `fresh` (days off between sessions, added up), `away` (the longest
 break, for the titles), `neighbour` (another open page fought the same boss within the hour: the Directory's answer to
 `PUT /fights-feed` names them, `{"near": [{channel, at, boss}]}`), `stars` (crashed stars found first with the credit:

@@ -36,13 +36,13 @@ test("the small hours count only with a time zone, and never a death or a glimps
   deepStrictEqual(fromFight(s, { foe: "Vorkath", at: T, glimpse: "pet" }, -420).bump, []);
 });
 
-test("a second wind: a trip's kill past the 25th that beats every kill before it, once a trip", () => {
+test("a second wind: a trip's kill past the 5th that beats every kill before it, once a trip", () => {
   const s = freshState(), trip = (no: number, time: string) => fromFight(s, { foe: "Nex", at: T, times: [{ time }], trip: { id: "tripAAAAAA", no } }, null).bump;
   deepStrictEqual(trip(1, "2:10"), []);
-  deepStrictEqual(trip(10, "2:00"), []);
-  deepStrictEqual(trip(26, "2:01"), []);
-  deepStrictEqual(trip(30, "1:58"), ["second"]);
-  deepStrictEqual(trip(31, "1:50"), []); // (each trip once)
+  deepStrictEqual(trip(4, "2:00"), []);
+  deepStrictEqual(trip(6, "2:01"), []);
+  deepStrictEqual(trip(8, "1:58"), ["second"]);
+  deepStrictEqual(trip(9, "1:50"), []); // (each trip once)
 });
 
 test("steadiness: the run of one boss's kills within METRO_S of the one before", () => {

@@ -8,7 +8,8 @@
 // The badges (badges.ts keeps them, only ever raised; the page draws each on its ladder of the game's own items):
 //   night      kills begun between midnight and 5 in the morning, the owner's own time (counted once their page has
 //              told the relay its time zone)
-//   second     trips whose fastest kill came after the 25th (warming up instead of wearing out)
+//   second     trips whose fastest kill came after the 5th (warming up instead of wearing out; 25th until 12/08/2026,
+//              when ghillie: "a lot of people log in to do a boss but don't do 25 kills in one sitting")
 //   metro      the longest run of kills in a row, one boss, each within METRO_S of the one before (steady, not fast)
 //   fresh      days off between sessions, added up (a break is something you collect)
 //   away       the longest break between two sessions, in days (for the titles; not drawn)
@@ -28,7 +29,7 @@ export type PlayId = (typeof PLAY_IDS)[number];
 /** the small hours: a kill begun from midnight to this hour, the owner's own time */
 export const NIGHT_END = 5;
 /** a trip's kill past this one that beats every kill before it is its second wind */
-export const SECOND_AFTER = 25;
+export const SECOND_AFTER = 5;
 /** kills in a row within this many seconds of the one before are steady */
 export const METRO_S = 3;
 /** a neighbour's fight: the same boss begun within this long */
@@ -94,7 +95,7 @@ export function fromFight(s: PlayState, f: PlayFight, tz: number | null): { bump
   if (tz !== null && localHour(f.at, tz) < NIGHT_END) out.bump.push("night");
   const k = f.times && f.times.length ? f.times[f.times.length - 1] : null, t = k ? seconds(k.time) : NaN;
   const foe = String(f.label || f.foe || "").trim().toLowerCase();
-  // (the second wind: a trip's kill past the 25th faster than every kill before it in the trip; each trip once)
+  // (the second wind: a trip's kill past the 5th faster than every kill before it in the trip; each trip once)
   if (f.trip && Number.isFinite(t)) {
     let trip = s.trips.find((x) => x.id === f.trip!.id);
     if (!trip) {
@@ -146,7 +147,7 @@ export const TITLES: Title[] = [
   { id: "patient", name: "the Patient", place: "post", badge: "dry", need: 2, how: "a drop at last, past twice its rate" },
   // (Stargazer, first to find 10 crashed stars: left out, 12/06/2026: the Plugin Hub's plugin doesn't report stars, so
   // nobody on the Hub could earn it; the stars badge still counts for the whole plugin's players)
-  { id: "second", name: "Second Wind", place: "pre", badge: "second", need: 1, how: "a trip's fastest kill, after its 25th" },
+  { id: "second", name: "Second Wind", place: "pre", badge: "second", need: 1, how: "a trip's fastest kill, after its 5th" },
   { id: "metro", name: "the Metronome", place: "post", badge: "metro", need: 10, how: "10 kills in a row within 3 s of each other" },
   { id: "rested", name: "the Well Rested", place: "post", badge: "away", need: 7, how: "a week away, then back" },
   { id: "home", name: "Homecoming", place: "pre", badge: "away", need: 30, how: "back after a month away" },
