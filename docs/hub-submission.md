@@ -22,6 +22,10 @@ for RuneLite's event bus: "Update 5", below). So before any commit= goes on the 
    commit, `py run.py client` in a checkout of jhmcubed/outside-plugin at it (run.py starts RuneLite with `-ea`), from a
    list Claude writes (what to press, what should happen, what the client log mustn't show).
 4. Only then the commit= on jhmcubed/plugin-hub's branch, once he says to send it.
+5. The Outside Discord's announcement (12/08/2026, Jace: "generate an image that includes every new feature in each
+   update for me to post in the announcements channel"): ghillie's `tools/outside-announce/update-<n>.html`, every new
+   feature of the update a box, drawn by `node tools/outside-announce/shot.js <n>` into the project files'
+   `update-<n>/announcement/`, made with the update's notes and given to Jace with the send; he posts it himself.
 
 Keep an update small: a fix alone goes on its own, and a new feature waits for the next update once one is in review
 (update 4 grew from size-s to size-m while it waited, and took 18 hours to merge).
@@ -1806,7 +1810,7 @@ the next. Out of the cut, `this.spaced = 1` (`// hub:else spacing`), so update 1
 with a far smaller client thread share), and Jace's OK. Jace (12/06/2026): "shouldnt the plugins lighter capture be part of
 update 11?": it is, `spacing` in SUBMITTED.
 
-## The side tab's Discord and GitHub buttons (built 12/07/2026, hub part `links`, not in any update yet)
+## The side tab's Discord and GitHub buttons (built 12/07/2026, hub part `links`, in update 11 since 12/08/2026)
 
 Jace (12/07/2026): "we should add a discord button to the plugin and maybe a github button too like the runeprofile
 plugin has". Beside the side tab's title, as RuneProfile's `HeaderPanel` has its own: the Outside Discord
@@ -1824,6 +1828,10 @@ the cut before it: matches).
 - The Discord's own rules keep it plugin-only: the plugin now points players there, so nothing in it should point them
   at the trail camera's .exe (the reviewer on runelite/plugin-hub#20811).
 
+Update 11's warning= (12/08/2026): `rename` sends the account hash again when the name changes; when update 11 is sent,
+the file's warning should read "...your character's name and account hash when you make your page or change your
+name, ..." (Jace's OK with the send).
+
 ## A fix: the friends' link carries the relay's code (12/07/2026, outstation#143, not behind a hub part)
 
 A player on Discord: a friends-only page opened with the plugin's friends' link showed the public view. Copy the
@@ -1833,3 +1841,22 @@ read `GET /code/<channel>?key=` and keep its code; if the relay can't say, as be
 takes `?code=` without `?channel=` (ghillie #197, revision 126, live). Not behind a part, so it's in update 11's cut
 unless Jace wants it sent on its own first (a fix goes on its own); either way `start_check.py` and the local-world test
 on that cut before it's sent.
+
+## Update 11 also: the buttons, the friends' link fix, and a page moved to a new name (12/08/2026)
+
+Jace (12/08/2026): "add the discord and github buttons too" (`links` in SUBMITTED); the friends' link fix (outstation#143,
+not behind a part) rides in update 11's new cut rather than going alone; and "put it into update 11" for name changes:
+
+- **A page moved to a new name** (hub part `rename`, in SUBMITTED): once a session, when the key kept with the account
+  (the RuneLite profile's, never a pasted one) is for another name than the game shows, the plugin asks the relay's
+  `POST /move/<old>?key=` with the new name and the account hash (docs/protocol.md "A page moved to a new name"), and
+  keeps the code that comes back. The relay moves it only for the account the page was made with, and only onto a free
+  name; refused, the side tab says as before that the key is another page's. README.hub.md says so (A new name; what's
+  sent, When your name changes). The relay's half: outstation#146. dru's two pages were merged by the keeper's
+  `/admin/move`.
+- Checked 12/08/2026 on the new cut (with `links`, `rename` and #143): `gradle build` (tests), `hub_check.py` and
+  `start_check.py` passed. The local world: the stage set 16 of 16 (mole a–d, vorkath a–e, cox, inferno, colosseum,
+  corp, kbd, Nex trip a–b); with the whole plugin against a local relay, a character whose account kept a page under
+  another name logged in and its page moved (`POST /move` 200, the side tab and the chat naming the new page, the old
+  name's one read `{moved}`); both side tab buttons drawn beside the title. Still to do: Jace's try in the real game
+  (`update-11/in-game-test.md`, plus: both buttons open the browser) and his OK to send.

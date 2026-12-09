@@ -230,6 +230,14 @@ public final class Attach
 		return keepUrl("x").replaceFirst("/keep/[^?]*\\?", "/channels/" + enc(channel) + "?");
 	}
 
+	// hub:cut rename
+	/** The page moved to the player's new name by its own key (12/08/2026): http(s)://…/move/<channel>?key=…. */
+	public String moveUrl()
+	{
+		return keepUrl("x").replaceFirst("/keep/[^?]*\\?", "/move/" + enc(channel) + "?");
+	}
+	// hub:end rename
+
 	/** A token to tend the page's chat from the page, handed in by its own key (11/16/2026): http(s)://…/tend/<channel>?key=…. */
 	public String tendUrl()
 	{

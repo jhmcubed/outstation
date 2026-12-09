@@ -32,7 +32,8 @@ import { DurableObject } from "cloudflare:workers";
 import { aetherText, attachCode, channelForm, dinkReport, dinkSafe, oneLine, pyjson, relayOf } from "./text";
 import { mendNotes } from "./mends";
 import { type Clip, fileKey, json, newId, readUpload, serveFile, trim, ID, KEPT_MOST } from "./clips";
-import { backupRead, backupStorage, restore as restoreStorage } from "./backup";
+import { backupRead, backupStorage, dump, fromJson, restore as restoreStorage, toJson } from "./backup";
+import { accountOf, movedStorage } from "./move";
 import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordHook, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, hookId, hooksOf, postedPut } from "./discord";
 import { recapKey } from "./recap"; // (its recap, recap.ts, goes with a fight: 12/05/2026)
 import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardsToDrop, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
@@ -50,7 +51,7 @@ import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump
 import { DROP_RATES } from "./drop-rates";
 import { type Forecast, killsNow, makeForecast, outcome } from "./forecast";
 import { type PlayState, daysOff, fromFight, neighbours, playWorld, readState, readTz, titlesOf, worn } from "./playstyle";
-import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, renamed, shownSet, triesLeft, unlinked } from "./link";
+import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, rechanneled, renamed, shownSet, triesLeft, unlinked } from "./link";
 
 export interface Env {
   // the forecasts and intel (forecast.ts) are on only when "1" (ghillie 12/08/2026: "i don't think we should add titles or
@@ -397,8 +398,9 @@ export class Channel extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "sessions", "guess", "game", "witness", "cwit", "presence", "links"]);
+      const got = await ctx.storage.get(["name", "meta", "chat", "notes", "poll", "reports", "sessions", "guess", "game", "witness", "cwit", "presence", "links", "movedTo"]);
       this.links = (got.get("links") as Links) || LINKS_NONE;
+      this.movedTo = (got.get("movedTo") as { to: string } | undefined)?.to || "";
       const pr = got.get("presence") as { presence: Presence | null; at: number; seen: number } | undefined;
       if (pr) { this.presence = pr.presence; this.presenceAt = pr.at || 0; this.seenAt = pr.seen || 0; }
       this.wit = (got.get("witness") as Wit) || {};
@@ -433,6 +435,8 @@ export class Channel extends DurableObject<Env> {
   saveMeta() { this.ctx.storage.put("meta", this.meta); }
   /** (update 11, link.ts) the alts linked to this page, or its main */
   links: Links = LINKS_NONE;
+  /** (move.ts) the name this page moved to, while nobody's claimed the old one again ("" none) */
+  movedTo = "";
   linkTries: number[] = []; // (wrong codes lately: in memory, as discordTests)
   saveLinks() { this.links.main || this.links.alts.length ? this.ctx.storage.put("links", this.links) : this.ctx.storage.delete("links"); }
   saveChat() { this.ctx.storage.put("chat", this.chat); }
@@ -834,6 +838,11 @@ export class Channel extends DurableObject<Env> {
     if (role === "_backup" && request.method === "POST") return json(await backupStorage(this.ctx.storage, this.env, q.get("day") || "", "channels/" + this.name + ".obk"));
     if (role === "_restore" && request.method === "POST") return this.restoreFrom(q.get("day") || "", q.get("confirm") === "1");
     if (role === "_reset" && request.method === "POST") this.ctx.abort("restored from a backup");
+    // (a page moved to a new name, 12/08/2026; move.ts: the Worker's moveChannel only, reached by no public address)
+    if (role === "_moveWho") return json({ set: this.meta.keyHash !== null, account: accountOf(this.meta), links: this.links, moved: this.movedTo || null });
+    if (role === "_moveExport" && request.method === "POST") return json({ entries: toJson(await dump(this.ctx.storage)) });
+    if (role === "_moveImport" && request.method === "POST") return this.moveImport(request);
+    if (role === "_moveOut" && request.method === "POST") return this.moveOut(request);
 
     // the client's version, then the key, so a refused socket never counts as the channel's, even for a moment
     // (a version turned away isn't a wrong key: it doesn't count towards the wrong-key limit). The game's v= is the
@@ -1565,6 +1574,12 @@ export class Channel extends DurableObject<Env> {
     const b = (await request.json().catch(() => null)) as { from?: string; name?: string; alt?: boolean; unlink?: boolean; shown?: boolean } | null;
     if (!b || typeof b.from !== "string" || !b.from) return json({ error: "from which channel?" }, 400);
     const name = typeof b.name === "string" ? b.name.slice(0, 64) : b.from;
+    if (typeof (b as { moved?: unknown }).moved === "string") {
+      // (the other side moved to a new name: move.ts)
+      this.links = rechanneled(this.links, b.from, (b as { moved: string }).moved);
+      this.saveLinks();
+      return json({ name: this.shownName() || this.name });
+    }
     if (b.alt) {
       const why = mayLink(this.links, this.name, b.from);
       if (why) return json({ error: why }, 409);
@@ -2688,6 +2703,7 @@ export class Channel extends DurableObject<Env> {
   /** A profile's one read (index.ts's pageRead): each [address, path, query] answered by this object's own fetch, its
    *  text kept; a body that isn't text is left out, for the page to ask itself. */
   async pageRead(name: string, ip: string, asked: unknown): Promise<Response> {
+    if (this.movedTo && this.meta.keyHash === null) return json({ moved: this.movedTo }); // (move.ts: the page went there)
     const out: Record<string, { s: number; h: Record<string, string>; b: string }> = {};
     const allowed = new Set(["/_keep", "/_game", "/_emotes", "/_fights", "/_clips", "/_proof"]);
     for (const a of Array.isArray(asked) ? asked.slice(0, 40) : []) {
@@ -3203,6 +3219,7 @@ export class Channel extends DurableObject<Env> {
   // (claim: the plugin's own, unproven; anything else (the keeper's, an invite's) is vouched for and clears it)
   async mint(onlyNew = false, claim = false, account = ""): Promise<Response> {
     if (onlyNew && this.meta.keyHash !== null) return json({ error: "that name has an outstation already" }, 409);
+    if (this.movedTo) { this.movedTo = ""; this.ctx.storage.delete("movedTo"); } // (the old name claimed again: no longer a way to the moved page)
     const bytes = crypto.getRandomValues(new Uint8Array(18));
     const key = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
     this.meta.keyHash = await this.hash(key);
@@ -3611,6 +3628,45 @@ export class Channel extends DurableObject<Env> {
    *  take their own page down): everything the channel holds goes, as taking it back does, and with it what taking it
    *  back leaves for the keeper (its clips, chat, reports, summary, time on air, proof). The name is free again
    *  (index.ts drops its row and its year). */
+  /** (move.ts) The old page's storage put here, merged with what this name held; the Worker then restarts this object
+   *  (_reset), so nothing in memory writes the old state back over it. */
+  async moveImport(request: Request): Promise<Response> {
+    const b = (await request.json().catch(() => null)) as { entries?: unknown } | null;
+    if (!b || !b.entries || typeof b.entries !== "object") return json({ error: "what to put here?" }, 400);
+    const from = fromJson(b.entries) as Record<string, unknown>;
+    const onto = this.meta.keyHash !== null ? await dump(this.ctx.storage) : null;
+    const n = await restoreStorage(this.ctx.storage, movedStorage(from, onto, this.name));
+    return json({ written: n, merged: onto !== null });
+  }
+
+  /** (move.ts) The old page, once its storage and files are the new name's: everyone on it let go, its storage gone, and
+   *  a way to the new page kept till the name's claimed again. */
+  async moveOut(request: Request): Promise<Response> {
+    const b = (await request.json().catch(() => null)) as { to?: unknown } | null;
+    const to = typeof b?.to === "string" ? b.to : "";
+    if (!to) return json({ error: "moved where?" }, 400);
+    for (const role of ["transmit", "desk", "sound", "game", "tend", "watch", "look", "prove"] as Role[]) {
+      for (const ws of this.sockets(role)) this.close(ws, 4003, "this page moved to Outside.wiki/" + to);
+    }
+    this.clearGame();
+    this.offAir();
+    await this.ctx.storage.deleteAll();
+    this.meta = { keyHash: null, code: "", cap: 0, chatId: 0, pollId: 0, nextWho: 0, seq: 0,
+                  hostNames: [], blocked: [], soundInfo: null, state: "open" };
+    this.chat = [];
+    this.notes = [];
+    this.poll = null;
+    this.reports = [];
+    this.sessions = [];
+    this.guess = null;
+    this.wit = {};
+    this.cwit = {};
+    this.links = LINKS_NONE;
+    this.movedTo = to;
+    await this.ctx.storage.put({ name: this.name, movedTo: { to, at: Date.now() } });
+    return json({ moved: to });
+  }
+
   async takedown(request: Request, q: URLSearchParams, ip: string): Promise<Response> {
     if (request.method !== "DELETE") return new Response(null, { status: 405 });
     if (this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
