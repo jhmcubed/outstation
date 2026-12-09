@@ -37,6 +37,13 @@
 // (12/03/2026, Jace: the badges as the game's own items, each badge on a ladder of them; ghillie's badge-ladder.html.)
 // The page dims a cape the game has taken back for now (a new quest, a new skill), from what it reads now; kept here,
 // the badge is never lost.
+//   night, second, metro, fresh, away, neighbour, stars: how they play (12/06/2026), playstyle.ts says each; and
+//   purple, jackpot, trip, early, regular, globe (12/08/2026), the same.
+//   bestiary  the bosses with a kill count in the game's own counts (12/08/2026)
+//   devoted   the most kills at any one of them
+//   first     bosses this page was the first on the Array to put up a kill of (the Directory's "firsts", index.ts)
+//   cheer     gz said under this page's lines in the aether (a drought broken, a forecast), by other pages
+//   salute    o7 said to this page's dry rows and lines, by other pages
 //   dry     the driest the player has been for an item: for each item in their log they haven't had, the drops the
 //           wiki's chance per kill says their kills so far would bring on average (expected drops, "λ"), over every
 //           boss it drops from (drop-rates.ts); the highest, to a tenth, rounded down, with the items at it (more
@@ -50,7 +57,8 @@
 // reads it with its proof (index.ts's GET /proof/<page>: "badges"), so no request more; badgesShown is that form.
 // Imports nothing, so node runs its tests (test/badges_test.mts).
 
-export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music"] as const;
+export const BADGE_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music", "night", "second", "metro", "fresh", "away", "neighbour", "stars",
+  "purple", "jackpot", "trip", "early", "regular", "globe", "bestiary", "devoted", "first", "cheer", "salute"] as const;
 export type BadgeId = (typeof BADGE_IDS)[number];
 /** At most this many shown on the card, the player's own choice of them in their layout (keep.ts, "badges"). */
 export const BADGES_SHOWN = 8;
@@ -178,6 +186,11 @@ export function progressFacts(g: { quests?: unknown; diaries?: unknown; combat?:
     if (isObj(counts.clues)) out.clues = Object.values(counts.clues).reduce((a: number, n) => a + (typeof n === "number" && n > 0 ? n : 0), 0);
     // (only a kill says it: no kill leaves the log's quiver standing, clogFacts)
     if (killsFor(counts, "sol_heredit")) out.quiver = 1;
+    // (the bosses killed and the most at one, from the game's own counts; 12/08/2026)
+    if (isObj(counts.kills)) {
+      const ks = Object.values(counts.kills).filter((n): n is number => typeof n === "number" && n > 0);
+      if (ks.length) { out.bestiary = ks.length; out.devoted = Math.max(...ks); }
+    }
   }
   const m = g.music;
   if (Array.isArray(m) && m.length === 2 && Number.isInteger(m[0]) && Number.isInteger(m[1]) && m[1] > 0) out.music = m[0] >= m[1] ? 1 : 0;

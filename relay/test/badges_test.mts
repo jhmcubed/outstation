@@ -105,9 +105,9 @@ test("every quest (the miniquests aside), every diary, the combat achievements t
   strictEqual(progressFacts({ combat }).ca, 4); // (elite)
   strictEqual(progressFacts({ combat: { ...combat, points: 2565 } }).ca, 6);
   strictEqual(progressFacts({ combat: { ...combat, points: 10 } }).ca, 0);
-  deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3 }, clues: { easy: 10, hard: 32, master: 1 } } }), { caves: 1, clues: 43 });
-  deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3, "TzKal-Zuk": 1 }, clues: {} } }), { caves: 2, clues: 0 });
-  deepStrictEqual(progressFacts({ counts: { kills: { "Sol Heredit": 1 }, clues: {} } }), { caves: 0, clues: 0, quiver: 1 });
+  deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3 }, clues: { easy: 10, hard: 32, master: 1 } } }), { caves: 1, clues: 43, bestiary: 1, devoted: 3 });
+  deepStrictEqual(progressFacts({ counts: { kills: { "TzTok-Jad": 3, "TzKal-Zuk": 1 }, clues: {} } }), { caves: 2, clues: 0, bestiary: 2, devoted: 3 });
+  deepStrictEqual(progressFacts({ counts: { kills: { "Sol Heredit": 1 }, clues: {} } }), { caves: 0, clues: 0, quiver: 1, bestiary: 1, devoted: 1 });
   strictEqual(progressFacts({ music: [780, 780] }).music, 1);
   strictEqual(progressFacts({ music: [779, 780] }).music, 0);
   deepStrictEqual(progressFacts({ music: [3, 0] }), {}); // (nothing it asks for: nothing said)
@@ -243,6 +243,9 @@ test("the layout's choice: the badges shown, in order, each once, a few at most"
   deepStrictEqual(layoutShape({ badges: { show: ["dry", "max", "record"] } }), { badges: { show: ["dry", "max", "record"] } });
   deepStrictEqual(layoutShape({ badges: { show: [] } }), { badges: { show: [] } });
   deepStrictEqual(layoutShape({ badges: null }), { badges: null });
+  // (12/08/2026: a badge hung off another card of the hero, its fifth part; BADGES_HUNG on each card)
+  deepStrictEqual(layoutShape({ badges: { show: [], hang: [["dry", "b", 0.5, 0.5, "kit"], ["max", "t", 0.2, 0.3]] } }), { badges: { show: [], hang: [["dry", "b", 0.5, 0.5, "kit"], ["max", "t", 0.2, 0.3]] } });
+  ok(typeof layoutShape({ badges: { show: [], hang: [["dry", "b", 0.5, 0.5, "nowhere"]] } }) === "string");
   deepStrictEqual(layoutShape({ badges: { show: ["ca", "caves", "quest"] } }), { badges: { show: ["ca", "caves", "quest"] } });
   // (hung off the card's edges: each badge in one place, a known edge, where along it and how long, 0 to 1)
   deepStrictEqual(layoutShape({ badges: { show: ["max"], hang: [["caves", "r", 0.25, 0.5], ["quiver", "b", 0.81234, 0]] } }),

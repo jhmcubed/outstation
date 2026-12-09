@@ -1319,12 +1319,21 @@ desk next connects. Both outstations must be on the same relay.
 
 ## The aether (11/07/2026)
 
+**Only pages talk (12/06/2026, ghillie: "visitors without a page can only read").** A visitor's socket hears the room
+and is told `{"aether_read_only": true}`; anything it sends is answered the same and goes nowhere. A visitor who brings
+their page's key (as below) is in as their page and talks. A line with a word the ASCII maker turns away is answered
+`{"aether_refused": why}` and never shown. A page's line carries the title it wears (`"title": {"name", "place"}`, Badges,
+below). When a page's drought breaks, its channel adds one line `from: "drought"` ("the drought broke over <page>: <item>
+at <x>x rate"); a page's socket may cheer it once with `{"gz": <line id>}`, and everyone hears `{"aether_gz": {"id",
+"n"}}` (a line's `gz` is its count).
+
 One room for every outstation and every visitor on the relay, as IRC's channels were (Jace: "a global chat… seeing people
 spam ascii art and stuff. reminds me of IRC and AOL Instant Messenger. i want this to feel like a real network people are
 joining"). Both relays: the Worker's `relay/src/aether.ts`, one Durable Object for the whole relay; relay-py's `Aether`
 and `Relay.aether_socket`. Outside shows it as a tab beside a transmission's chat, the client as a tab of its own
 (client/src/aether.rs).
 
+    ws(s)://<relay>/aether?read=1&device=<random id>                      a reader, no name (12/06/2026)
     ws(s)://<relay>/aether?name=<name>&device=<random id>                 a visitor
     ws(s)://<relay>/aether?channel=<channel>&key=<key>&v=<its version>    an outstation, under its channel's name
     GET <relay>/aether                                                     the room before joining: {"lines", "here"}
@@ -2007,3 +2016,41 @@ The units changed once (12/03/2026, `BADGES_V` 2, kept at `badges-v`): `log` fro
 what's kept, and its `year` given `years` from when it was reached; the rest stay. The quest, diary, max and music badges
 stay once reached when the game takes them back (a new quest, diary, skill or track): the page dims them from what it
 reads now.
+
+### How they play, and the titles (12/06/2026)
+
+More badges, from what the relay already has (`relay/src/playstyle.ts`, its header for each): `night` (kills begun
+between midnight and 5, the owner's time: their own browser sends `{"tz": minutes ahead of UTC}` beside a layout post,
+kept in the channel's meta, never shown), `second` (a trip whose fastest kill came after its 5th; its 25th until 12/08/2026), `metro` (the longest
+run of one boss's kills each within 3 s of the last), `fresh` (days off between sessions, added up), `away` (the longest
+break, for the titles), `neighbour` (another open page fought the same boss within the hour: the Directory's answer to
+`PUT /fights-feed` names them, `{"near": [{channel, at, boss}]}`), `stars` (crashed stars found first with the credit:
+the Directory's answer to `PUT /stars`, `{"first": true}`).
+
+The titles (playstyle.ts's `TITLES`) each come from one badge's kept count, so one had is never lost. `GET /proof` carries
+`"titles": [{id, have, need, got?}]` beside the badges; the layout's `"title": {id, place: "pre" | "post"}` is the one
+worn (shown only once it's had).
+
+The drought (`relay/src/drought.ts`): each open page's driest, told by its channel to the Directory (`PUT /drought`), the
+driest ten handed out with the globe's one read (`GET /globe`'s `"drought": [{channel, n, item, got?, at}]`).
+
+### Intel and forecasts (12/06/2026)
+
+Off for now (12/08/2026, ghillie: not until they're more fleshed out): the Worker's `FORECASTS` var is "0", so nothing
+opens, settles, earns intel or shows on the globe, and the Directory's `/forecast` and `/intel` answer 404. "1" turns
+them on; the protocol tests run with it on.
+
+`relay/src/forecast.ts` (its header has the rules). Each open page's channel object forecasts its driest item itself:
+"<page> gets <item> within <n> kills", n the kills by which it's an even chance at its rate, rounded. It keeps the forecast
+in its meta and settles it from its own game: the item in the log is a HIT, its kills past the mark a MISS. It tells the
+Directory `PUT /forecast {channel, open}`, then `{channel, settle: {id, side, kills}}` (or `{channel, off}` when its
+owner asks not to be forecast, the open one called off). The Directory keeps the open ones, the calls and the intel
+ledger, hands them out with the globe's one read (`"forecasts": {open: [{id, page, item, boss, start, target, odds,
+closes, hit, miss, callers}], settled: [...]}`), and says each settled one in the aether (a line `from: "forecast"`).
+
+Intel is earned only: 100 to begin, 1 a new fight put up (50 a day at most), and a right call. It's never bought or cashed
+out. On the aether's socket a page sends `{"call": {id, side: "hit"|"miss"}}` (10 staked a tap, one side, 100 at most, not
+its own, calls closed a day after it opens), answered `{"forecast_called": {id, side, staked, intel}}` or
+`{"forecast_refused": why}`; `{"intel": 1}` answered `{"aether_intel": {intel, off?, calls}}`; `{"forecast_me": bool}`.
+The right side shares the other side's stakes by what each staked, with its own back and 5 more. A visitor's socket is
+told `aether_read_only`. `{"gz": id}` and `{"o7": id}` cheer and salute a drought's or a forecast's line, each page once. `{"o7_dry": {page, item}}` salutes a row of the drought board still going, each page once; everyone hears `{"aether_dry": {"<page>|<item>": n}}`, and a socket that joins hears every row's count (kept with the room, at most 200 rows).

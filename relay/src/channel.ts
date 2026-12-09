@@ -49,9 +49,14 @@ import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOT
 import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
 import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
+import { type Forecast, killsNow, makeForecast, outcome } from "./forecast";
+import { type PlayState, daysOff, fromFight, neighbours, playWorld, readState, readTz, titlesOf, worn } from "./playstyle";
 import { LINKS_NONE, LINK_MINUTES, type Links, codeOf, linked, linksOwn, linksPublic, mayClaim, mayGiveCode, mayLink, newCode, rechanneled, renamed, shownSet, triesLeft, unlinked } from "./link";
 
 export interface Env {
+  // the forecasts and intel (forecast.ts) are on only when "1" (ghillie 12/08/2026: "i don't think we should add titles or
+  // intel yet (and therefore no forecast either yet)"); off, nothing opens, earns or shows
+  FORECASTS?: string;
   CHANNEL: DurableObjectNamespace<Channel>;
   DIRECTORY: DurableObjectNamespace;
   AETHER: DurableObjectNamespace; // the aether (aether.ts, 11/07/2026): one room for every outstation and visitor
@@ -259,6 +264,13 @@ interface Poll {
 
 interface Meta {
   keyHash: string | null;
+  // (12/06/2026, playstyle.ts) the owner's time zone, minutes ahead of UTC, as their own browser said it while they
+  // arranged their page: for the small hours' badge only; never shown or sent anywhere
+  tz?: number;
+  // (12/06/2026, forecast.ts) this page's open forecast, settled here alone (only this object knows its kills and log),
+  // and whether its owner asked not to be forecast
+  forecast?: Forecast;
+  forecastOff?: boolean;
   // claimed by the Outside plugin from the Plugin Hub (11/15/2026, docs/protocol.md "Claiming a name"), nobody vouching
   // for it: the page marks the name unproven (GET /proof). A keeper's or an invite's key clears it. `account`: a hash
   // of the account hash the plugin sent with the claim, for the proof to come (never shown, never sent back).
@@ -796,7 +808,13 @@ export class Channel extends DurableObject<Env> {
     // (an anomaly report's channel and key, checked: index.ts's /reports)
     if (role === "_keyok") return Response.json({ ok: this.meta.keyHash !== null && (await this.checkKey(q.get("key") || "", ip)) === null });
     // (an outstation joining the aether, aether.ts: its key checked as its desk's would be, and why not if not)
-    if (role === "_key") return Response.json({ no: await this.checkKey(q.get("key") || "", ip) });
+    if (role === "_key") {
+      // (and, let in, the title its page wears, for its lines in the aether: playstyle.ts's worn; 12/06/2026)
+      const no = await this.checkKey(q.get("key") || "", ip);
+      return Response.json({ no, ...(no ? {} : await this.titleWorn()) });
+    }
+    // (the owner, on the aether's socket: forecast me or not; forecast.ts, 12/06/2026)
+    if (role === "_forecastme") return this.forecastMe(request);
     if (role === "_dm") return this.takeDm(request);
     if (role === "_invites") return this.invites(request, q, ip);
     if (role === "_game") return this.readGame(q);
@@ -1352,7 +1370,10 @@ export class Channel extends DurableObject<Env> {
     if (!star || !this.name || fields.off === true || typeof fields.paused === "string") return;
     const listed = this.meta.keyHash !== null && !this.meta.code && !this.meta.pending;
     this.ctx.waitUntil(this.tellDirectory("/stars", JSON.stringify({ channel: this.name, star, listed }))
-      .then(() => undefined, () => undefined)); // (one lost: the next outstation to see it tells of it)
+      .then(async (r) => { // (one lost: the next outstation to see it tells of it)
+        // (found first, with the credit: the stars badge, playstyle.ts; 12/06/2026)
+        if (r && r.status === 200 && ((await r.json().catch(() => null)) as { first?: unknown } | null)?.first === true) await this.badgesBump("stars" as BadgeId);
+      }, () => undefined));
   }
 
   /** The game state into storage, at most once every GAME_SAVE while messages come: soon after the first, then a minute
@@ -1791,6 +1812,11 @@ export class Channel extends DurableObject<Env> {
     const got = sessionHeard(this.meta.summary, now, this.game.kept as any, off, this.sessions);
     this.meta.summary = got.summary;
     this.keepSession(got.archived);
+    // (a new session after a break: the days off, playstyle.ts; 12/06/2026)
+    if (got.archived && got.archived.ended) this.ctx.waitUntil(this.playSession(got.archived.ended, now));
+    // (the worlds played on, each once: the globetrotter, 12/08/2026)
+    const w = (this.game.kept as { world?: unknown }).world;
+    if (w !== undefined && (!this.playRec || !(this.playRec.worlds || []).includes(w as number))) this.ctx.waitUntil(this.playWorlds(w));
     if (got.save) this.saveMeta();
     if (got.tell) this.tellSummary(!!got.archived);
   }
@@ -2664,7 +2690,14 @@ export class Channel extends DurableObject<Env> {
     if (!this.name) return;
     // (a glimpse isn't a boss fight: the front page's newest fights and each boss's counts leave it out; update 10)
     if ("fight" in body && body.fight.glimpse) return;
-    this.ctx.waitUntil(this.tellDirectory("/fights-feed", JSON.stringify({ channel: this.name, ...body })).then(() => undefined, () => undefined));
+    // (a new fight's answer names the Array's other pages that fought its boss within the hour: playstyle.ts's neighbours)
+    this.ctx.waitUntil(this.tellDirectory("/fights-feed", JSON.stringify({ channel: this.name, ...body })).then(async (r) => {
+      if (!("fight" in body) || !r || r.status !== 200) return;
+      const got = (await r.json().catch(() => null)) as { near?: unknown; first?: unknown } | null, near = got?.near;
+      if (Array.isArray(near) && near.length) await this.playNear(body.fight, near);
+      // (the first on the Array to put up a kill of this boss: the pathfinder's, 12/08/2026)
+      if (got?.first === true) await this.badgesBump("first" as BadgeId);
+    }, () => undefined));
   }
 
   /** A profile's one read (index.ts's pageRead): each [address, path, query] answered by this object's own fetch, its
@@ -3075,6 +3108,8 @@ export class Channel extends DurableObject<Env> {
     if (!fight.died && !fight.glimpse && foughtIn(this.meta.summary, String(fight.label || fight.foe || ""), fight.kc, fight.at || now)) { this.saveMeta(); this.tellSummary(); }
     // (badges.ts: a fight recorded, ever; one died in; one with a personal best)
     await this.badgesBump("record", ...(fight.died ? ["fell" as BadgeId] : []), ...(fight.times?.some((t) => t.best) ? ["best" as BadgeId] : []));
+    // (how they play: the small hours, a second wind, steadiness; playstyle.ts, 12/06/2026)
+    await this.playFight(fight);
     // (its kill times, if its meta carried them, into the times' history)
     if (fight.times?.length) await this.ctx.storage.put("fightTimes", historyPut(await this.fightTimes(), fight));
     // (the oldest past the most go; then the new one told to the Array's fights, if it's still here)
@@ -3388,6 +3423,14 @@ export class Channel extends DurableObject<Env> {
     if (raw.length > LAYOUT_MOST) return json({ error: `at most ${LAYOUT_MOST} bytes` }, 413);
     let d: unknown;
     try { d = JSON.parse(raw); } catch { return json({ error: "not JSON" }, 400); }
+    // (the owner's time zone, 12/06/2026: sent beside the layout by their own browser, kept in the meta for the small
+    // hours' badge, never in the layout anyone reads; playstyle.ts)
+    if (d && typeof d === "object" && !Array.isArray(d) && "tz" in d) {
+      const o = d as Record<string, unknown>, tz = readTz(o.tz);
+      delete o.tz;
+      if (tz !== null && tz !== this.meta.tz) { this.meta.tz = tz; this.saveMeta(); }
+      if (!Object.keys(o).length) return json({ tz: true });
+    }
     const shaped = layoutShape(d);
     if (typeof shaped === "string") return json({ error: shaped }, 400);
     this.layoutUploads.push(now);
@@ -3816,7 +3859,10 @@ export class Channel extends DurableObject<Env> {
       const unshared = retireUnshared(rec, k.counts);
       const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
       if (dry) facts.dry = dry;
+      const dryWas = rec.dry ? rec.dry.n : 0;
       if (raise(rec, facts, Date.now()) || unshared) await this.badgesSave();
+      if ((rec.dry ? rec.dry.n : 0) !== dryWas) this.droughtTell(rec);
+      this.forecastCheck(dry, null);
     } catch { /* (never in a post's way) */ }
   }
 
@@ -3827,8 +3873,12 @@ export class Channel extends DurableObject<Env> {
       const [rec] = await this.badgesRecord();
       const facts = clogFacts(data), dry = dryFact(this.game.kept.counts, data, DROP_RATES);
       if (dry) facts.dry = dry;
+      const was = (rec.dry?.items || []).filter((i) => !i.got).map((i) => i.id);
       const rose = raise(rec, facts, Date.now()), got = markGot(rec, hadSet(data));
       if (rose || got) await this.badgesSave();
+      // (the drought: the Array's dry board, and a line in the aether when one breaks; 12/06/2026)
+      if (rose || got) this.droughtTell(rec, got ? (rec.dry?.items || []).find((i) => i.got && was.includes(i.id)) : undefined);
+      this.forecastCheck(dry, hadSet(data));
     } catch { /* (never in a log's way) */ }
   }
 
@@ -3857,7 +3907,7 @@ export class Channel extends DurableObject<Env> {
   async badgesTold(request: Request): Promise<Response> {
     if (request.method === "PUT" && this.meta.keyHash === null) return json({ error: "no outstation called that here" }, 404);
     if ((request.method !== "POST" && request.method !== "PUT") || this.meta.keyHash === null) return new Response(null, { status: 405 });
-    const b = (await request.json().catch(() => null)) as { year?: unknown; record?: unknown } | null;
+    const b = (await request.json().catch(() => null)) as { year?: unknown; record?: unknown; cheer?: unknown; salute?: unknown; first?: unknown } | null;
     const [rec] = await this.badgesRecord();
     const now = Date.now();
     if (request.method === "PUT") {
@@ -3867,18 +3917,145 @@ export class Channel extends DurableObject<Env> {
       return Response.json({ record: rec.record ? rec.record.n : 0 });
     }
     if (b && b.year === true && yearPosted(rec, new Date(now).getUTCFullYear(), now)) await this.badgesSave();
+    // (12/08/2026: the aether's, a gz or o7 from another page; the Directory's, the firsts it found before it kept them)
+    if (b && (b.cheer === true || b.salute === true)) { bump(rec, (b.cheer === true ? "cheer" : "salute") as BadgeId, now); await this.badgesSave(); }
+    if (b && typeof b.first === "number" && Number.isInteger(b.first) && b.first > 0 && b.first < 1000 && raise(rec, { first: b.first } as Facts, now)) await this.badgesSave();
     return new Response(null, { status: 204 });
   }
 
   /** The badges as the page's proof carries them (badges.ts's badgesShown): to anyone for a page open to anyone and not
    *  marked unproven (as the chat's !outside: a name claimed by someone else, never proven, would show their game under
    *  the player's name); to the page's own key always. */
-  async badgesField(own: boolean): Promise<{ badges?: ReturnType<typeof badgesShown> }> {
+  async badgesField(own: boolean): Promise<{ badges?: ReturnType<typeof badgesShown>; titles?: ReturnType<typeof titlesOf> }> {
     if (!own && (this.meta.code || this.meta.unproven)) return {};
     try {
-      const shown = badgesShown((await this.badgesRecord())[0]);
-      return Object.keys(shown).length ? { badges: shown } : {};
+      const rec = (await this.badgesRecord())[0], shown = badgesShown(rec);
+      // (and the titles, each with how far along: playstyle.ts, 12/06/2026)
+      return { ...(Object.keys(shown).length ? { badges: shown } : {}), titles: titlesOf(rec as never) };
     } catch { return {}; }
+  }
+
+  // ---- how they play (playstyle.ts, 12/06/2026): the new badges and the titles ----
+  playRec: PlayState | null = null;
+  async playState(): Promise<PlayState> {
+    if (!this.playRec) this.playRec = readState(await this.ctx.storage.get("play"));
+    return this.playRec;
+  }
+  /** A fight put up: the small hours (by the owner's time zone, once known), a trip's second wind, the steady run. */
+  async playFight(fight: Fight): Promise<void> {
+    try {
+      const s = await this.playState(), got = fromFight(s, fight, readTz(this.meta.tz));
+      await this.ctx.storage.put("play", s);
+      if (!got.bump.length && !Object.keys(got.raise).length && !got.by) return;
+      const [rec] = await this.badgesRecord(), now = Date.now();
+      for (const id of got.bump) bump(rec, id as BadgeId, now);
+      for (const [id, n] of Object.entries(got.by || {})) bump(rec, id as BadgeId, now, n as number);
+      raise(rec, got.raise as Facts, now);
+      await this.badgesSave();
+    } catch { /* (never in a fight's way) */ }
+  }
+  /** The Directory's answer to a fight told: the other pages that fought its boss within the hour; each new one counts. */
+  async playNear(fight: Fight, near: unknown[]): Promise<void> {
+    try {
+      const feed = near.filter((e): e is { channel: string; at: number; boss: string } => !!e && typeof e === "object" && typeof (e as any).channel === "string" && typeof (e as any).at === "number" && typeof (e as any).boss === "string");
+      if (!feed.length) return;
+      const s = await this.playState(), got = neighbours(s, this.name, { at: fight.at, boss: feed[0].boss }, feed);
+      await this.ctx.storage.put("play", s);
+      if (!got.length) return;
+      const [rec] = await this.badgesRecord();
+      bump(rec, "neighbour" as BadgeId, Date.now(), got.length);
+      await this.badgesSave();
+    } catch { /* (never in a fight's way) */ }
+  }
+  /** A new session after one that ended `ended`: the days off added up (fresh), the longest break kept (away). */
+  async playSession(ended: number, now: number): Promise<void> {
+    try {
+      const days = daysOff(ended, now);
+      const [rec] = await this.badgesRecord();
+      // (a session logged: the regular's, 12/08/2026)
+      bump(rec, "regular" as BadgeId, now);
+      if (!days) { await this.badgesSave(); return; }
+      bump(rec, "fresh" as BadgeId, now, days);
+      raise(rec, { away: days } as Facts, now);
+      await this.badgesSave();
+    } catch { /* (never in a login's way) */ }
+  }
+  /** A world played on: one more for the globetrotter if it's new. */
+  async playWorlds(world: unknown): Promise<void> {
+    try {
+      const s = await this.playState();
+      if (!playWorld(s, world)) return;
+      await this.ctx.storage.put("play", s);
+      const [rec] = await this.badgesRecord();
+      if (raise(rec, { globe: (s.worlds || []).length } as Facts, Date.now())) await this.badgesSave();
+    } catch { /* (never in a message's way) */ }
+  }
+  /** The title the page wears, for the aether ({title: {name, place}}), if it's earned one and chosen it. */
+  async titleWorn(): Promise<{ title?: { name: string; place: "pre" | "post" } }> {
+    try {
+      const layout = (await this.ctx.storage.get<{ data?: Record<string, unknown> }>("keep:layout"))?.data;
+      if (!layout || !layout.title) return {};
+      const t = worn((await this.badgesRecord())[0] as never, layout.title);
+      return t ? { title: t } : {};
+    } catch { return {}; }
+  }
+  /** The drought (12/06/2026): this page's driest told to the Directory's board (only a page on the open list, proven or
+   *  vouched); and, when an item it was dry for came at last at its rate or past it, one line in the aether. */
+  /** On the drought's list: a page on the open list, proven or vouched. */
+  droughtable(): boolean {
+    return !!this.name && this.meta.keyHash !== null && !this.meta.code && !this.meta.pending && !this.meta.unproven;
+  }
+
+  /** Forecasts (12/06/2026, forecast.ts): this page's open one settled from its own game (the item in its log a HIT,
+   *  its kills past the mark a MISS) and told to the Directory; then, with none open, a new one from its driest now.
+   *  `had`: the log's items when the log just came (null: the game's counts came). A request only when one settles or
+   *  opens. */
+  forecastCheck(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true }[] } | null, had: Set<number> | null): void {
+    if (this.env.FORECASTS !== "1") return;
+    const f = this.meta.forecast, now = Date.now();
+    if (f) {
+      const kills = killsNow(this.game.kept.counts, f.from), side = outcome(f, kills, !!had && had.has(f.itemId));
+      if (!side) return;
+      delete this.meta.forecast;
+      this.saveMeta();
+      // (settled before the next is opened: the Directory takes them in order)
+      const settled = this.tellDirectory("/forecast", JSON.stringify({ channel: this.name, settle: { id: f.id, side, kills } })).then(() => undefined, () => undefined);
+      this.ctx.waitUntil(settled.then(() => this.forecastOpen(dry, had, now)));
+      return;
+    }
+    this.forecastOpen(dry, had, now);
+  }
+
+  forecastOpen(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true }[] } | null, had: Set<number> | null, now: number): void {
+    if (this.meta.forecast || this.meta.forecastOff || !this.droughtable() || !dry) return;
+    const item = dry.items.find((i) => !i.got && !(had && had.has(i.id)));
+    const made = item ? makeForecast(this.name, item, dry.n, now) : null;
+    if (!made) return;
+    this.meta.forecast = made;
+    this.saveMeta();
+    this.ctx.waitUntil(this.tellDirectory("/forecast", JSON.stringify({ channel: this.name, open: made })).then(() => undefined, () => undefined));
+  }
+
+  /** The owner asked (from the aether's socket, which knew them by their key) to be forecast or not: not, and the open
+   *  one's called off, every stake back. */
+  async forecastMe(request: Request): Promise<Response> {
+    const on = new URL(request.url).searchParams.get("on") === "1";
+    if (on === !this.meta.forecastOff) return json({ off: !on });
+    if (on) delete this.meta.forecastOff; else { this.meta.forecastOff = true; delete this.meta.forecast; }
+    this.saveMeta();
+    await this.tellDirectory("/forecast", JSON.stringify({ channel: this.name, off: !on })).catch(() => undefined);
+    return json({ off: !on });
+  }
+
+  droughtTell(rec: BadgeRecord, broke?: { name: string }): void {
+    if (!this.name || this.meta.keyHash === null || this.meta.code || this.meta.pending || this.meta.unproven || !rec.dry) return;
+    const d = rec.dry, items = d.items || [], open = items.find((i) => !i.got);
+    const row = { channel: this.name, n: d.n, item: (open || items[0])?.name || "", got: !open && items.length > 0 };
+    this.ctx.waitUntil(this.tellDirectory("/drought", JSON.stringify(row)).then(() => undefined, () => undefined));
+    if (broke && d.n >= 1) {
+      this.ctx.waitUntil(this.env.AETHER.get(this.env.AETHER.idFromName("aether")).fetch("https://aether/_drought",
+        { method: "POST", body: JSON.stringify({ page: this.name, item: broke.name, x: d.n }) }).then(() => undefined, () => undefined));
+    }
   }
 
   async revoke(): Promise<Response> {
