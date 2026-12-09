@@ -869,6 +869,15 @@ export function feedBoss(e: { label?: string; foe?: string }): string {
 }
 const NIGHTMARE = new Set(["nightmare", "nightmare of ashihama", "sisterhood sanctuary", "phosani s nightmare"]);
 
+/** A fight's name as the pages show it (ghillie's replay/strip.js, name; 12/09/2026, Jace of a Fortis Colosseum run
+ *  titled "Serpent shaman, Jaguar warrior and 2 more"): where the foes are several and the recording has a label, the
+ *  activity's own name, as feedBoss counts it; a lone foe keeps its own name (a label is often only a place). */
+export function fightName(f: { label?: string; foe?: string }): string {
+  const foe = (f.foe || "").trim(), label = (f.label || "").trim();
+  if (!foe) return label ? feedBoss(f) : "a fight";
+  return label && /, | and \d+ more$/.test(foe) ? feedBoss(f) : foe;
+}
+
 /** A place or a part the plugin names an encounter by, counted under the boss or raid it belongs to (12/05/2026,
  *  Jace: "shouldn't archive guardian be part of the TFA entry given its a boss from that raid?"): by bossKey. */
 export const FEED_AS: Record<string, string> = {
