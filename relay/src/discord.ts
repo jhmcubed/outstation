@@ -47,6 +47,7 @@
 // about which fights go, or when they're uploaded, changes.
 
 import type { Fight, Glimpse } from "./fights";
+import { fightName } from "./fights";
 
 export const WEBHOOK = /^https:\/\/(?:(?:ptb|canary)\.)?discord(?:app)?\.com\/api\/webhooks\/(\d{15,22})\/([A-Za-z0-9_-]{30,100})$/;
 export const POSTED_MOST = 200;
@@ -222,7 +223,7 @@ export const AVATAR = "https://outside.wiki/discord-avatar.png?v=4"; // (?v= whe
 
 export function discordMessage(name: string, channel: string, f: Fight, reason: "fight" | "best" | "slots" | "kept" | "glimpse" | "test"): Record<string, unknown> {
   const clean = (s: string) => s.replace(/[\\*_~`|>#@<[\]()]/g, "").slice(0, 60);
-  const who = clean(name || channel), foe = clean(raidShort(f.label) || f.foe || f.label || "a fight");
+  const who = clean(name || channel), foe = clean(raidShort(f.label) || fightName(f));
   const link = "https://outside.wiki/" + encodeURIComponent(channel) + "/fight/" + f.id;
   let line: string;
   if (reason === "test") line = `✼ **${who}**'s fights will be posted here, from outside.wiki`;
@@ -298,7 +299,7 @@ export interface CardWaiting {
  *  time or the item), each at most 60 characters; the ✼ is drawn in the game's own glyph. */
 export function cardWords(name: string, channel: string, f: Fight, reason: CardWaiting["reason"]): { what: string; line: string } {
   const clean = (s: string) => s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
-  const who = clean(name || channel), foe = clean(raidShort(f.label) || f.foe || f.label || "a fight");
+  const who = clean(name || channel), foe = clean(raidShort(f.label) || fightName(f));
   const line = (...parts: string[]) => clean(parts.filter(Boolean).join(" ✼ "));
   if (reason === "glimpse") {
     if (f.glimpse === "pet") return { what: "a pet", line: line(who, foe !== "a pet" ? foe : "") };
