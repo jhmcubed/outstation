@@ -4,7 +4,7 @@
 //   node test/discord_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
 import { DISCORD_NONE, HOOKS_MOST, POSTED_MOST, WEBHOOK, cardWords, hookId, hookShort, hooksOf, discordAsked, discordMessage, discordReason, discordShown, fightLength, postedPut, raidShort } from "../src/discord.ts";
-import { type Fight, cardType, isCard } from "../src/fights.ts";
+import { type Fight, cardType, fightName, isCard } from "../src/fights.ts";
 
 let passed = 0;
 const tests: [string, () => void][] = [];
@@ -22,6 +22,17 @@ test("only Discord's webhooks", () => {
   ok(!WEBHOOK.test("https://evil.example/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyzABCDEF"));
   ok(!WEBHOOK.test(HOOK + "/../x"));
   ok(!WEBHOOK.test("https://discord.com.evil.example/api/webhooks/123456789012345678/abcdefghijklmnopqrstuvwxyzABCDEF"));
+});
+
+test("an activity's name over the foes inside it (12/09/2026: the Colosseum); a lone foe keeps its own", () => {
+  strictEqual(fightName({ foe: "Serpent shaman, Jaguar warrior and 2 more", label: "Fortis Colosseum" }), "Fortis Colosseum");
+  strictEqual(fightName({ foe: "Dawn, Dusk", label: "Grotesque Guardians" }), "Grotesque Guardians");
+  strictEqual(fightName({ foe: "Archive Guardian, Ezekiel and 5 more", label: "Archive Guardian" }), "The Fractured Archive");
+  strictEqual(fightName({ foe: "Phosani's Nightmare, Totem", label: "Sisterhood Sanctuary" }), "Phosani's Nightmare");
+  strictEqual(fightName({ foe: "Zulrah", label: "Zul-Andra" }), "Zulrah");
+  strictEqual(fightName({ foe: "Verzik Vitur", label: "Theatre of Blood" }), "Verzik Vitur");
+  strictEqual(fightName({ foe: "Blue Moon, Blood Moon", label: "" }), "Blue Moon, Blood Moon");
+  ok(discordMessage("x", "x", fight({ foe: "Serpent shaman, Javelin Colossus and 2 more", label: "Fortis Colosseum" }), "fight").content!.toString().includes("Fortis Colosseum"));
 });
 
 test("asked: a webhook and ticks; what's left out stays; a bad one refused; a new one clears broken", () => {
