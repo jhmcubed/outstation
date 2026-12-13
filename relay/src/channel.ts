@@ -3003,7 +3003,9 @@ export class Channel extends DurableObject<Env> {
         await this.ctx.storage.put("fight:" + id, f);
         if (newBest) await this.badgesBump("best");
         this.tellFeed({ fight: f });
-        this.discordMaybe(f, "times");
+        // (12/13/2026, ghillie: two months-old CoX bests posted at 4:19 when his page read them: a page reading an old
+        // fight's times isn't news, so only a best newly read in a fight put up within the day goes)
+        if (newBest && Date.now() - (f.up || 0) < 24 * 3600 * 1000) this.discordMaybe(f, "times");
         await this.ctx.storage.put("fightTimes", historyPut(await this.fightTimes(), f, times));
         return json({ id, times });
       }
