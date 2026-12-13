@@ -18,7 +18,8 @@
 // themselves nor an unlisted one, whose link the owner keeps to themselves):
 //   - put up: with "all"; with "slots" when it filled a collection log slot; with "best" when its meta carried a
 //     personal best;
-//   - its times read (?times=1, the owner's page reading the recording): with "best" when they hold a personal best.
+//   - its times read (?times=1, the owner's page reading the recording): with "best" when they newly hold a personal best
+//     and the fight went up within the day (12/13/2026: older ones read later were posted as news).
 //     Since update 10 (12/04/2026) the plugin reads the game's time lines itself (EncounterTimes.java) and sends them
 //     in the upload's meta, so a PB goes as it's put up; a fight from an older plugin goes when a page has read it;
 //   - kept for good (?kept=1): with "kept";
