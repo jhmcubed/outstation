@@ -1833,7 +1833,7 @@ the cut before it: matches).
 Update 11's warning= (12/08/2026): `rename` sends the account hash again when the name changes. Checked 12/14/2026: the
 Hub's file has carried its reviewer's short warning ("This plugin submits your IP address, and may submit various account
 information, to a 3rd-party server not controlled or verified by Runelite developers. Your Outside page shows them
-publicly.") since update 6 at least, which covers it, so update 11 changes only `commit=` (the long warning under "The
+publicly.") since update 1 (11/17/2026), which covers it, so update 11 changes only `commit=` (the long warning under "The
 file" above is the first submission's).
 
 ## A fix: the friends' link carries the relay's code (12/07/2026, outstation#143, not behind a hub part)
