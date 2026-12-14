@@ -1171,7 +1171,9 @@ Jace on whether it was a bug (12/05/2026): "nex should not be an exception to th
 rules as every other boss enocunter"; and "i haven't started testing update 10 yet and i am at nex so may as well fix it now
 and i test it with the fix": in update 10 (below, "The Nex walk out folded in").
 
-## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 79183ad, runelite/plugin-hub#21911, in review)
+## Update 10: Discord from the side tab, kill times sent, glimpses, Bank off (12/04/2026, outside-plugin 79183ad, runelite/plugin-hub#21911, merged 12/14/2026)
+
+**Merged 12/14/2026** by the Hub's bot, as sent (no reviews or asks). Its page half went live the same day (ghillie#213, outside-wiki#283, revision 136).
 
 **Ready to send (12/04/2026).** The cut of outstation 384c023 (#85) is outside-plugin
 **bd92449** (bd924498f0581b4a2c80433cbd465e713d88d119, outside-plugin#33). It sits on update 9's eb6b59c as the Hub has it,
@@ -1828,9 +1830,11 @@ the cut before it: matches).
 - The Discord's own rules keep it plugin-only: the plugin now points players there, so nothing in it should point them
   at the trail camera's .exe (the reviewer on runelite/plugin-hub#20811).
 
-Update 11's warning= (12/08/2026): `rename` sends the account hash again when the name changes; when update 11 is sent,
-the file's warning should read "...your character's name and account hash when you make your page or change your
-name, ..." (Jace's OK with the send).
+Update 11's warning= (12/08/2026): `rename` sends the account hash again when the name changes. Checked 12/14/2026: the
+Hub's file has carried its reviewer's short warning ("This plugin submits your IP address, and may submit various account
+information, to a 3rd-party server not controlled or verified by Runelite developers. Your Outside page shows them
+publicly.") since update 1 (11/17/2026), which covers it, so update 11 changes only `commit=` (the long warning under "The
+file" above is the first submission's).
 
 ## A fix: the friends' link carries the relay's code (12/07/2026, outstation#143, not behind a hub part)
 
@@ -1860,3 +1864,15 @@ not behind a part) rides in update 11's new cut rather than going alone; and "pu
   another name logged in and its page moved (`POST /move` 200, the side tab and the chat naming the new page, the old
   name's one read `{moved}`); both side tab buttons drawn beside the title. Still to do: Jace's try in the real game
   (`update-11/in-game-test.md`, plus: both buttons open the browser) and his OK to send.
+
+## Update 11 cut (12/14/2026): outside-plugin 25a33a7
+
+Jace, 12/14/2026, after update 10 merged: "rebuild #11 but don't make a PR for it to the hub fork". Cut from outstation
+104d5c8 (the plugin unchanged since 6cf53ad, so the same tree as 12/08's checked cut) as outside-plugin
+**25a33a7899313cc281636ed2e6bebfd1399f6d8b** (outside-plugin#45, merged into main as 8639607). Over the Dec 6 cut
+(cec833d) it adds `links`, `rename` and #143. `hub_cut.py --check` matches; `hub_check.py` passes on the checkout; this
+repository's plugin job on 104d5c8 ran `gradle test`, `hub_check.py` and `start_check.py` on the same cut, all passing.
+The stage set ran 16 of 16 on 12/08's cut. Still to do: Jace's try in the real game (project files
+`update-11/in-game-test.md`, plus both side tab buttons open the browser), the announcement image (step 5), his OK, then
+only `commit=` on the fork. Its page half is ghillie's `claude/project-thread-1v3m8g` (from before ghillie's history was
+rewritten; to be re-applied by hand, its webhooks part now overlapping ghillie#211).
