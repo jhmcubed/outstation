@@ -1885,3 +1885,12 @@ update 11's `links` brought in (the plugin's first resources), so the pictures w
 (Gradle) and `start_check.py` (Gradle too) carry them, so the Hub's build itself was sound. Now `run.py` copies the
 resources beside the classes, and `linkButton` leaves a picture it can't read as its word ("discord", "github") instead
 of stopping the plugin.
+
+Cut again from outstation ae02658 (#152) as outside-plugin **77cd91cd9652bc6d63682d97264c6f87510569ca**
+(outside-plugin#46, merged into main as 76ec690): `hub_cut.py --check` matches, `hub_check.py` passes, and this
+repository's plugin job on ae02658 (`gradle test`, `hub_check.py`, `start_check.py` on the cut) passed. 77cd91c is now
+the commit Jace tries and, once he's said to send it, the `commit=` the Hub would get. The real-game list's #5 (a big
+drop, the setting at 1, a kill outside a boss's area) and #7 (Record now on the God Wars Dungeon's surface, then down
+the rope) were reworked so he can do them from Nex. Found doing #7: the dungeon's main hall is the four generals' areas
+in Discord's map, so a Record now there, or one pressed on the surface before a Nex trip, takes a general's name, never
+Nex's.
