@@ -1876,3 +1876,12 @@ The stage set ran 16 of 16 on 12/08's cut. Still to do: Jace's try in the real g
 `update-11/in-game-test.md`, plus both side tab buttons open the browser), the announcement image (step 5), his OK, then
 only `commit=` on the fork. Its page half is ghillie's `claude/project-thread-1v3m8g` (from before ghillie's history was
 rewritten; to be re-applied by hand, its webhooks part now overlapping ghillie#211).
+
+## A fix before update 11 goes (12/15/2026): the side tab's pictures in `run.py client`
+
+Jace's try of 25a33a7 (`Try the plugin.bat`): Outside wouldn't start, `IllegalArgumentException: discord.png` from
+`OutsidePanel.linkButton`. `run.py` compiles with javac into `build/javac` and never copied `src/main/resources`, which
+update 11's `links` brought in (the plugin's first resources), so the pictures weren't on its classpath. The Hub's build
+(Gradle) and `start_check.py` (Gradle too) carry them, so the Hub's build itself was sound. Now `run.py` copies the
+resources beside the classes, and `linkButton` leaves a picture it can't read as its word ("discord", "github") instead
+of stopping the plugin.
