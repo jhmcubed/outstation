@@ -4445,6 +4445,25 @@ class LogLine(Base):
         await self.pause()
         self.assertEqual(UPSTREAM.paths().count("/m=hiscore_oldschool/index_lite.json?player=" + self.ch), n)
 
+    async def test_bone_dry_counts_a_set_piece_after_piece(self):
+        # (12/16/2026, Jace: the Hydra's "heart and fang ... drop incrementally/sequentially": only the next piece counts,
+        # and once the eye's had, only the kills since the relay first saw it had)
+        proof = lambda: json.loads(raw("GET", "/proof/" + self.ch)[2])
+        hydra = {"read": 1764720000000, "count": 1, "max": 1700,
+                 "tabs": [{"name": "Bosses", "pages": [{"name": "Alchemical Hydra", "items": [22966, 22973, 22971, 22969]}]}],
+                 "names": {"22966": "Hydra's claw", "22973": "Hydra's eye", "22971": "Hydra's fang", "22969": "Hydra's heart"},
+                 "had": [[22973, 1]]}
+        self.assertEqual(self.keep(hydra)[0], 200)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": self.ch, "counts": {"kills": {"Alchemical Hydra": 744}, "clues": {}}}})[0], 204)
+        await self.pause()
+        # (the claw alone, 744 at 1/1001: never the fang or heart against all 744)
+        self.assertEqual([i["id"] for i in proof()["badges"]["dry"]["items"]], [22966])
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": self.ch, "counts": {"kills": {"Alchemical Hydra": 944}, "clues": {}}}})[0], 204)
+        await self.pause()
+        b = proof()["badges"]
+        self.assertEqual(b["dry"]["n"], 1.1)
+        self.assertEqual(b["dry"]["items"], [{"id": 22971, "name": "Hydra's fang", "from": ["Alchemical Hydra"], "kills": 200, "after": ["Hydra's eye"]}])
+
     async def test_badges_are_kept_and_only_rise(self):
         # (12/03/2026; relay/src/badges.ts: worked out from what the plugin already sends, kept so a badge only rises,
         # and read with the page's proof; the layout says which the card shows, in order)
