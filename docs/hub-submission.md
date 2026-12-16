@@ -1894,3 +1894,20 @@ drop, the setting at 1, a kill outside a boss's area) and #7 (Record now on the 
 the rope) were reworked so he can do them from Nex. Found doing #7: the dungeon's main hall is the four generals' areas
 in Discord's map, so a Record now there, or one pressed on the surface before a Nex trip, takes a general's name, never
 Nex's.
+
+## A new log slot told by the game's pop-up (12/16/2026, hub part `popup`; built, not in an update)
+
+Jace, on Oran Berries' Iasor seed (Hespori's first kill, 12/16/2026 02:39 UTC): "can you help me figure out why a glimpse
+for Oran Berry's new collection log was not recorded as a glimpse". The relay had it as a field report of the count
+alone (`clog`, 116, no name), and the Hespori fight had no `slots`: the plugin never saw the game's chat line ("New item
+added to your collection log: …"). Every use of a new slot (a glimpse, a fight's slots, the next update's names, the
+goal item, the log's own read, the field reports) read only that line, and the game sends it only with its setting
+"Collection log - New addition notification" on chat; with the pop-up alone, nothing.
+
+The fix (`SlotPopup`, its test `SlotPopupTest`): the pop-up read as Dink's CollectionNotifier reads it (`ScriptID`
+NOTIFICATION_START, then NOTIFICATION_DELAY with `VarClientID` NOTIFICATION_TITLE "Collection log" and NOTIFICATION_MAIN
+"New item: …"), held two ticks, and taken as the chat line's own words wherever that line goes, unless the chat named the
+same item within five ticks (both on: once, the chat line's way). In a fight it goes in the recording as a `chat` line
+marked `"popup": true`, so the fight's slots name it. Out of the cut (not in SUBMITTED), so update 11's cut is unchanged.
+Whether it goes with update 11 as a fix or waits for the next is Jace's call; before either, the local world's test of
+a pop-up slot (the setting on pop-up only) outside a fight and in one.
