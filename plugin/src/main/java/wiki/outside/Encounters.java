@@ -3632,6 +3632,37 @@ final class Encounters
 		line.addProperty("text", kind == ChatKind.COMPLETION ? scrub(text, othersKnown()) : text);
 	}
 
+	// hub:cut popup
+	/**
+	 * A new collection log slot the game told by its pop-up, in the chat line's own words (OutsidePlugin's SlotPopup;
+	 * 12/16/2026): what the chat line would have done. Outside a fight, a glimpse (the slot's switch ticked); in one, a
+	 * line in the recording as the chat line's, marked "popup", so its slots name it (EncounterStrip) and a pet's name
+	 * is read from it.
+	 */
+	public void popupSlot(String line)
+	{
+		// hub:cut glimpses
+		glimpseLine(line);
+		// hub:end glimpses
+		if (recording == null)
+		{
+			return;
+		}
+		if (petAt >= 0 && scene != null)
+		{
+			Matcher named = PET_NAMED.matcher(line);
+			if (named.matches())
+			{
+				scene.petName(named.group(1));
+			}
+		}
+		JsonObject l = emit("chat");
+		l.addProperty("type", ChatMessageType.GAMEMESSAGE.name());
+		l.addProperty("text", line);
+		l.addProperty("popup", true);
+	}
+	// hub:end popup
+
 	// hub:cut glimpses
 	/** A game message that may be a glimpse: one starts (outside an encounter, where one may start), or the one running
 	 *  waits its few ticks again for another (two levels at once). */

@@ -83,6 +83,9 @@ The parts left out (SUBMITTED: those in the Hub's version now; add a part's name
   webhooks (12/05/2026, for update 11) several Discord webhooks (at most 5), each with its own ticks, picked from a
           list in the Discord box; each shown shortened, whole behind the eye button (the relay's ?reveal=); needs
           discord in too
+  popup   (12/16/2026, update 11) a new collection log slot told by the game's pop-up, not its chat line
+          (the setting "Collection log - New addition notification"), read as Dink reads it and taken as the chat
+          line is: a glimpse, the fight's slots, the next update's names (SlotPopup); out, the chat line alone
   alts    (12/05/2026, for update 11) "Your characters" in the Page tab: alts linked under one page by a one-time code
           (Add a character on the main, Link to my main on the alt), each link shown on both pages or kept private,
           unlinked from either side (relay/src/link.ts); read and changed only on the player's press
@@ -100,8 +103,8 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing", "links", "rename"]
-SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing", "links", "rename"]   # (12/08/2026, update 11: "links", Jace: "add the discord and github buttons too", and "rename", the page moved to a new name, Jace: "put it into update 11"; 12/06/2026, update 11: "spacing", Jace: "shouldnt the plugins lighter capture be part of update 11?"; 12/05/2026, update 11: "kinds", "relabel", "webhooks" and "alts", Jace: "let's get update 11 going"; 12/04/2026, update 10: "discord" and "glimpses", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
+PARTS = ["live", "reports", "globe", "delve", "year", "model", "bank", "deathbank", "talk", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing", "links", "rename", "popup"]
+SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arrange", "clog", "pbs", "logcmd", "contribution", "discord", "glimpses", "kinds", "relabel", "webhooks", "alts", "spacing", "links", "rename", "popup"]   # (12/16/2026, update 11: "popup", a log slot's pop-up taken as its chat line, Jace: "Add to update 11"; 12/08/2026, update 11: "links", Jace: "add the discord and github buttons too", and "rename", the page moved to a new name, Jace: "put it into update 11"; 12/06/2026, update 11: "spacing", Jace: "shouldnt the plugins lighter capture be part of update 11?"; 12/05/2026, update 11: "kinds", "relabel", "webhooks" and "alts", Jace: "let's get update 11 going"; 12/04/2026, update 10: "discord" and "glimpses", the coordinator's update 10 plan, Jace: "yes sounds like a good idea to me"; 12/04/2026, update 9: "contribution", Jace: "yes put it in update 9"; 12/03/2026, update 9: "logcmd", Jace: "i dont mind if update 9 is big, we should put everything that weve worked on so far into it"; 11/21/2026: "arrange", Edit my page, for update 6 too; the parts in the Hub's version beyond the snapshot; 11/16/2026: the delve board; 11/17/2026, update 2: the model, the bank and the deathbank, the bank's and the deathbank's held for the next update; 11/18/2026, update 3: the goal item, its "got" held for the next update; 11/21/2026, update 6: the encounters, Jace: "include it in update 6 along with our other changes")
 
 # whole files that belong to a part (paths under this folder)
 J = "src/main/java/wiki/outside/"
@@ -127,6 +130,7 @@ PART_FILES = {
                    # (the boss audit's table, its test and write-up, 11/22/2026)
                    J + "EncounterBosses.java", T + "EncounterBossesTest.java", "docs/encounter-bosses.md"],
     "glimpses": [T + "GlimpsesTest.java"],
+    "popup": [J + "SlotPopup.java", T + "SlotPopupTest.java"],
     # (the side tab's Discord and GitHub buttons, 12/07/2026: their two logos are the only pictures it ships)
     "links": ["src/main/resources"],
 }
