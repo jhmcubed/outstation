@@ -5786,7 +5786,11 @@ public class OutsidePlugin extends Plugin
 		switch (payload.get("type").getAsString())
 		{
 			case "KILL_COUNT":
-				events.add(event("kill", "boss", x.get("boss"), "kc", x.get("count")));
+				// (a course's laps aren't kills: 12/16/2026)
+				if (!Counts.lap(x.get("boss").getAsString()))
+				{
+					events.add(event("kill", "boss", x.get("boss"), "kc", x.get("count")));
+				}
 				break;
 			case "LEVEL":
 				for (java.util.Map.Entry<String, JsonElement> e : x.getAsJsonObject("levelledSkills").entrySet())

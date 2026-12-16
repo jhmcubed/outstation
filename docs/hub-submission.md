@@ -1917,5 +1917,16 @@ Cut again from outstation b5d3af4 (#155) as outside-plugin **70234760a721230082e
 `gradle test`, `hub_check.py`, `start_check.py` on the cut) passed. The first try at it failed to compile the cut:
 `VarClientID` was imported only inside a part the cut drops, so it's named in full now. 7023476 replaces 77cd91c as the
 commit Jace tries (update 11's in-game list, item 11 is the pop-up) and, once he's said to send it, the `commit=` the
-Hub would get. Still to do: the local world's pop-up test (this session couldn't reach repo.runelite.net or the game's
+Hub would get. Update 11 has since been cut again for the Agility laps (below) as 2529d98, which carries the pop-up too and is now the
+commit to try. Still to do: the local world's pop-up test (this session couldn't reach repo.runelite.net or the game's
 cache to run it).
+
+## Agility laps in update 11 (12/16/2026)
+
+Jace, 12/16/2026, of the coordinator's three lap changes: "Add them to update 11". The game's lap line ("Your Prison of
+Ræun lap count is: 100.") matched the kill count pattern, so a Hub player's laps went into `counts.kills` as "Prison of
+Ræun lap" and the relay told one more every lap. `Counts` (in the Hub's version) now keeps laps and the Agility Arena's
+tickets apart, in `counts.laps`, only at a multiple of 100, and drops a lap kept as a kill before; `Reports` (not in the
+Hub's version) names a lap "lap count" and sends one only at those numbers; the year leaves laps out. The relay
+(live from main) reads `counts.laps` and tells an older plugin's laps only at a multiple of 100. The page already shows
+a lap as skilling (ghillie #215, outside-wiki #285).

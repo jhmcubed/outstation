@@ -42,6 +42,10 @@ export const CLOG_MOST = 5000, CLOG_NEW_MOST = 8;
 export const MUSIC_MOST = 5000;
 // (11/16/2026: kill counts by boss, at most COUNTS_MOST, and clue counts by tier, each at most COUNT_TOP)
 export const COUNTS_MOST = 250, COUNT_TOP = 10_000_000;
+// (12/16/2026) a count that's a course's laps or the Agility Arena's tickets, as the plugin names it, not a kill
+export const LAP_NAME = / (?:lap|Total Ticket)$/;
+// (12/16/2026) a lap count is news only at a multiple of this (the plugin's Counts.LAP_EVERY)
+export const LAP_EVERY = 100;
 export const CLUE_TIERS = ["beginner", "easy", "medium", "hard", "elite", "master"];
 // (update 7, 11/22/2026: the personal bests RuneLite's Chat Commands plugin keeps, at most PBS_MOST, each under a day)
 export const PBS_MOST = 400, PB_TOP = 86_400;
@@ -215,7 +219,17 @@ export function gameFields(g: unknown): Fields {
       if (boss && m && sum >= 0 && sum <= m * SHARE_MOST && pet >= 0 && pet <= m && !wildernessBoss(boss))
         (shares ??= {})[boss] = [m, Math.round(sum * 10000) / 10000, Math.round(pet * 10000) / 10000];
     }
-    out.counts = shares ? { kills, clues, shares } : { kills, clues };
+    // (12/16/2026, update 11: an agility course's laps and the Agility Arena's tickets, {"Prison of Ræun lap": n}, kept
+    // by the plugin apart from its kills and only at a round number; an older plugin sends none)
+    let laps: Record<string, number> | undefined;
+    if (isObj(g.counts.laps)) {
+      laps = {};
+      for (const [k, v] of Object.entries(g.counts.laps).slice(0, COUNTS_MOST)) {
+        const course = oneLine(k, 60), n = whole(v, COUNT_TOP);
+        if (course && n !== undefined && LAP_NAME.test(course)) laps[course] = n;
+      }
+    }
+    out.counts = { kills, clues, ...(shares ? { shares } : {}), ...(laps ? { laps } : {}) };
   }
   // (update 7, 11/22/2026: the personal bests RuneLite keeps, {its key: seconds}: the boss's name lower-cased, a raid's by
   // team size ("chambers of xeric 3 players"); each a number of seconds over 0 and under a day, to the hundredth; never a
