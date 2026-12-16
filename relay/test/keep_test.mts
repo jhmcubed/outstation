@@ -190,6 +190,9 @@ test("a layout: the readings' sections arranged, each once, only where they can 
   strictEqual(typeof layoutShape({ arrange: { ...a, boxes: { "reading.0": ["sec-kills"], "reading.1": ["sec-kills"] } } }), "string");
   strictEqual(typeof layoutShape({ arrange: { ...a, boxes: { "reading.0": ["<img src=x>"] } } }), "string");
   strictEqual(typeof layoutShape({ arrange: { ...a, off: ["sec-nothing"] } }), "string");
+  // (the badge case: kept from visitors, never in a box)
+  deepStrictEqual(layoutShape({ arrange: { ...a, off: ["sec-badgecase"] } }), { arrange: { boxes: a.boxes, off: ["sec-badgecase"] } });
+  strictEqual(typeof layoutShape({ arrange: { boxes: { "wide.0": ["sec-badgecase"] }, off: [] } }), "string");
   strictEqual(typeof layoutShape({ arrange: { ...a, extra: 1 } }), "string");
   strictEqual(typeof layoutShape({ arrange: { ...a, boxes: { "reading.0": Array(ARRANGE_READING.length + 1).fill("sec-skills") } } }), "string");
 });
