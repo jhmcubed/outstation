@@ -333,7 +333,20 @@ export function retireUnshared(rec: BadgeRecord, counts: unknown): boolean {
 
 /** The driest the player is now for an item of their log they haven't had (above), with the items at it; null when the
  *  log isn't one read whole, or nothing's been killed that drops a missing item. */
-export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Record<string, number>>): { n: number; items: DryItem[] } | null {
+/** The boss kills the hiscores (or Wise Old Man) ranked at a logout, by metric, with the name they gave it (witness.ts's
+ *  killsFromHiscores): read for bone dry, so kills from before the plugin count too (12/16/2026). */
+export type HiKills = Record<string, [number, string]>;
+
+/** The kills for a metric: the game's chat count (killsFor), or the hiscores' where that's more, under the chat's name
+ *  where there is one (shares and the page's words go by it). */
+export function bossKills(counts: unknown, hi: HiKills | null | undefined, metric: string): [number, string] | null {
+  const k = killsFor(counts, metric);
+  const h = hi ? (hi[metric] || hi["the_" + metric] || hi[metric.replace(/^the_/, "")]) : undefined;
+  if (!Array.isArray(h) || !(typeof h[0] === "number" && h[0] > (k ? k[0] : 0))) return k;
+  return [h[0], k ? k[1] : String(h[1])];
+}
+
+export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Record<string, number>>, hi?: HiKills | null): { n: number; items: DryItem[] } | null {
   if (!isObj(clog)) return null;
   const c = clog as Clog, ps = pages(c);
   if (!ps.length) return null;
@@ -346,7 +359,7 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
     for (const [sid, p] of Object.entries(items)) {
       const id = +sid;
       if (!(p > 0 && p < 0.5) || had.has(id) || !inLog.has(id)) continue;
-      if (k === undefined) k = killsFor(counts, metric);
+      if (k === undefined) k = bossKills(counts, hi, metric);
       if (!k) break;
       const e: { x: number; from: string[]; kills: number; share?: number; team?: true } = lam.get(id) || { x: 0, from: [], kills: 0 };
       const [counted, avg] = sharedKills(counts, k[1], k[0], id);
