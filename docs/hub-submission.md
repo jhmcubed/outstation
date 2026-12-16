@@ -1912,6 +1912,15 @@ marked `"popup": true`, so the fight's slots name it. In update 11 (Jace, 12/16/
 is cut again. Before it goes: the local world's test of a pop-up slot (the setting on pop-up only) outside a fight and in
 one, and update 11's in-game list's item for it.
 
+Cut again from outstation b5d3af4 (#155) as outside-plugin **70234760a721230082e3538ae5edc064cbf4d5fa** (outside-plugin#47, merged into main as 6cebdb9):
+`hub_cut.py --check` matches, `hub_check.py` passes, and this repository's plugin job on #155's last commit (465e6ff:
+`gradle test`, `hub_check.py`, `start_check.py` on the cut) passed. The first try at it failed to compile the cut:
+`VarClientID` was imported only inside a part the cut drops, so it's named in full now. 7023476 replaces 77cd91c as the
+commit Jace tries (update 11's in-game list, item 11 is the pop-up) and, once he's said to send it, the `commit=` the
+Hub would get. Update 11 has since been cut again for the Agility laps (below) as 2529d98, which carries the pop-up too and is now the
+commit to try. Still to do: the local world's pop-up test (this session couldn't reach repo.runelite.net or the game's
+cache to run it).
+
 ## Agility laps in update 11 (12/16/2026)
 
 Jace, 12/16/2026, of the coordinator's three lap changes: "Add them to update 11". The game's lap line ("Your Prison of
