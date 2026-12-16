@@ -93,6 +93,56 @@ export function fromHiscores(j: unknown): Xp | null {
   return out;
 }
 
+/** The boss kills the hiscores rank (index_lite.json's "activities", [{"name", "score"}]), by Wise Old Man's metric
+ *  (badges.ts's plainMetric: "Kree'Arra" is kreearra), each with the hiscores' own name; unranked (-1) left out. For
+ *  bone dry's kills from before the plugin (12/16/2026, Jace: "Make it retroactive"). */
+export function killsFromHiscores(j: unknown): Record<string, [number, string]> | null {
+  const acts = (j as { activities?: unknown })?.activities;
+  if (!Array.isArray(acts)) return null;
+  const out: Record<string, [number, string]> = {};
+  for (const a of acts) {
+    const n = (a as { name?: unknown })?.name, k = (a as { score?: unknown })?.score;
+    if (typeof n === "string" && Number.isInteger(k) && (k as number) > 0) out[metricOf(n)] = [k as number, n];
+  }
+  return out;
+}
+
+/** Wise Old Man's player's bosses ({"latestSnapshot": {"data": {"bosses": {"vorkath": {"kills"}}}}}), the same way. */
+export function killsFromWom(j: unknown): Record<string, [number, string]> | null {
+  const b = (j as { latestSnapshot?: { data?: { bosses?: unknown } } })?.latestSnapshot?.data?.bosses;
+  if (!b || typeof b !== "object") return null;
+  const out: Record<string, [number, string]> = {};
+  for (const [m, v] of Object.entries(b as Record<string, { kills?: unknown }>)) {
+    const k = v?.kills;
+    if (Number.isInteger(k) && (k as number) > 0) out[m] = [k as number, m.replace(/_/g, " ")];
+  }
+  return out;
+}
+
+/** A hiscores name as a metric (badges.ts's plainMetric, here so witness.ts needs nothing of badges.ts). */
+function metricOf(n: string): string {
+  return String(n).toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+}
+
+/** A name's boss kills from the official hiscores, else Wise Old Man's last snapshot (read, never updated); null when
+ *  neither answers. `upstream`: the tests' stand-in for both hosts. */
+export async function readKills(name: string, upstream: string | null, agent: string): Promise<Record<string, [number, string]> | null> {
+  const n = encodeURIComponent(name.replace(/\u00a0/g, " "));
+  const headers = { "user-agent": agent, accept: "application/json" };
+  try {
+    const r = await fetch((upstream || HISCORES) + "/m=hiscore_oldschool/index_lite.json?player=" + n, { headers });
+    if (r.ok) {
+      const k = killsFromHiscores(await r.json());
+      if (k) return k;
+    }
+  } catch { /* (Wise Old Man's, below) */ }
+  try {
+    const r = await fetch((upstream || WOM) + "/v2/players/" + n, { headers });
+    if (r.ok) return killsFromWom(await r.json());
+  } catch { /* (neither) */ }
+  return null;
+}
+
 /** Wise Old Man's player ({"latestSnapshot": {"data": {"skills": {"attack": {"experience"}}}}}), the same way. */
 export function fromWom(j: unknown): Xp | null {
   const skills = (j as { latestSnapshot?: { data?: { skills?: unknown } } })?.latestSnapshot?.data?.skills;

@@ -37,7 +37,7 @@ import { accountOf, movedStorage } from "./move";
 import { CARD_WAIT, DISCORD_NONE, type CardWaiting, type DiscordHook, type DiscordSet, type DiscordWhy, cardWords, discordAsked, discordMessage, discordReason, discordShown, hookId, hooksOf, postedPut } from "./discord";
 import { recapKey } from "./recap"; // (its recap, recap.ts, goes with a fight: 12/05/2026)
 import { type Fight, type TimeEntry, FIGHT_ID, CARD_MOST, cardKey, cardsToDrop, cardType, BEST_SHOW_GONE, FIGHTS_AN_HOUR, MOMENTS_AN_HOUR, fightKey, fightNumbers, historyGone, historyPublic, historyPut, historyShown, keptAsked, listed, markBest, momentKey, outsideBests, newFightId, openedBy, readFight, readMoment, readTimesBody, setShown, shownAsked, timesRefused, trimFights, tripsTold } from "./fights";
-import { nameFits, claimsFrom, judge, noteLook, noteSaid, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
+import { nameFits, claimsFrom, judge, noteLook, noteSaid, readKills, readXp, reported, type Seen, WITNESS_LOOK, WITNESS_WAITS, type Xp } from "./witness";
 import { USER_AGENT } from "./lookup";
 import { type Activity, type Fields, GameState, gameActivity, gameFields, gameHere, gameStar, gameWhere, GAME_A_SECOND,
          GAME_MESSAGE, GAME_POSTS_A_MINUTE, gamePresence, type Here, HERE_EVERY_MS, type Presence, PRESENCE_FRESH_MS,
@@ -47,7 +47,7 @@ import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HO
 import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer, replayAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
 import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
-import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
+import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, type HiKills, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
 import { type Forecast, killsNow, makeForecast, outcome } from "./forecast";
 import { type PlayState, daysOff, fromFight, neighbours, playWorld, readState, readTz, titlesOf, worn } from "./playstyle";
@@ -111,6 +111,7 @@ const MAX_MESSAGE = 512 * 1024; // a frame is 10-70 KB; anything bigger is throw
 const VIEWER_TEXT = 2048; // anything longer from a viewer is thrown away unread
 const CHAT_KEPT = 50;
 const CHAT_SENT = 50;
+const HI_KILLS_GAP = 30 * 60_000; // bone dry's hiscores kills: read at a logout at most this often (12/16/2026)
 const CHAT_PAGE = 50;
 // the register (11/17/2026, Jace: "build it and call it the register"; then "yes, separate them": the page's guestbook,
 // its notes kept apart from the chat's lines): NOTES_KEPT kept; someone just come gets the last NOTES_SENT, older ones
@@ -1178,6 +1179,7 @@ export class Channel extends DurableObject<Env> {
     if (fields.skills || fields.counts || fields.quests || fields.diaries || fields.combat || fields.music) void this.badgesFromGame(); // (badges.ts: the skills', the counts', the quests', diaries', combat achievements' and music tracks')
     if (this.shownName() !== was) this.tellListing(); // (the list's name, as the game shows it)
     if (fields.off === true) this.witnessOff(); // (after the message is taken: its last skills with it)
+    if (fields.off === true) void this.hiKillsRead(); // (bone dry's kills from before the plugin)
     this.sessionGame(fields.off === true, now); // (a login, a logout, the kills and levels since: summary.ts)
     if (!got) return;
     const line = pyjson({ game: { ...got, at: this.game.at } });
@@ -1351,6 +1353,7 @@ export class Channel extends DurableObject<Env> {
       this.tellEvents(news);
     }
     if (fields.off === true) this.witnessOff();
+    if (fields.off === true) void this.hiKillsRead(); // (bone dry's kills from before the plugin)
     if (got || snap) {
       this.game.line = null;
       const line = pyjson({ game: { ...(got || {}), at: this.game.at, ...(this.game.snap ? { snap: this.game.snap } : {}) } });
@@ -3803,7 +3806,7 @@ export class Channel extends DurableObject<Env> {
       this.badgeRec = kept;
       // (a driest kept from clue tiers, before it was bosses only: worked out again, once)
       if (retireClues(kept)) {
-        const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
+        const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES, await this.hiKills());
         if (dry) raise(kept, { dry }, Date.now());
         await this.ctx.storage.put("badges", kept);
       }
@@ -3821,7 +3824,7 @@ export class Channel extends DurableObject<Env> {
       record: fights.length, fell: fights.filter((f) => f.died).length, best: fights.filter((f) => (f.times || []).some((t) => t.best)).length,
       notes: this.meta.noteId || this.notes.length, ...this.badgesNow(clog),
     };
-    const dry = dryFact(this.game.kept.counts, clog, DROP_RATES);
+    const dry = dryFact(this.game.kept.counts, clog, DROP_RATES, await this.hiKills());
     if (dry) facts.dry = dry;
     raise(rec, facts, Date.now());
     this.badgeRec = rec;
@@ -3838,6 +3841,28 @@ export class Channel extends DurableObject<Env> {
     return this.badgeClog.data;
   }
   async badgesSave(): Promise<void> { if (this.badgeRec) await this.ctx.storage.put("badges", this.badgeRec); }
+
+  // (bone dry from day one, 12/16/2026, Jace: "Make it retroactive": at a logout the hiscores' boss kills are read and
+  // kept, so an item missing from the log counts every kill of its boss, not only those since the plugin came. One read
+  // a logout at most every HI_KILLS_GAP, made from the logout's own message: no request of the page's or an alarm's)
+  hiKillsKept: { at: number; kills: HiKills } | null | undefined;
+  async hiKills(): Promise<HiKills | null> {
+    if (this.hiKillsKept === undefined) this.hiKillsKept = (await this.ctx.storage.get<{ at: number; kills: HiKills }>("hikills")) || null;
+    return this.hiKillsKept ? this.hiKillsKept.kills : null;
+  }
+  async hiKillsRead(): Promise<void> {
+    try {
+      const n = this.game.kept.name;
+      if (typeof n !== "string" || !n || !nameFits(n, this.name)) return;
+      await this.hiKills();
+      if (this.hiKillsKept && Date.now() - this.hiKillsKept.at < HI_KILLS_GAP) return;
+      const kills = await readKills(n, this.env.LOOKUP_UPSTREAM || null, USER_AGENT);
+      if (!kills) return;
+      this.hiKillsKept = { at: Date.now(), kills };
+      await this.ctx.storage.put("hikills", this.hiKillsKept);
+      await this.badgesFromGame();
+    } catch { /* (never in a logout's way) */ }
+  }
 
   /** One more of each counting badge named (a fight recorded, died in, with a best; a note left). */
   async badgesBump(...ids: BadgeId[]): Promise<void> {
@@ -3859,7 +3884,7 @@ export class Channel extends DurableObject<Env> {
       const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music, worn: k.worn, inv: k.inv }) };
       // (a driest kept from kills counted whole, now that their shares have come: worked out again, once; sharedKills)
       const unshared = retireUnshared(rec, k.counts);
-      const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES);
+      const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES, await this.hiKills());
       if (dry) facts.dry = dry;
       const dryWas = rec.dry ? rec.dry.n : 0;
       if (raise(rec, facts, Date.now()) || unshared) await this.badgesSave();
@@ -3873,7 +3898,7 @@ export class Channel extends DurableObject<Env> {
     try {
       this.badgeClog = { data };
       const [rec] = await this.badgesRecord();
-      const facts = clogFacts(data), dry = dryFact(this.game.kept.counts, data, DROP_RATES);
+      const facts = clogFacts(data), dry = dryFact(this.game.kept.counts, data, DROP_RATES, await this.hiKills());
       if (dry) facts.dry = dry;
       const was = (rec.dry?.items || []).filter((i) => !i.got).map((i) => i.id);
       const rose = raise(rec, facts, Date.now()), got = markGot(rec, hadSet(data));

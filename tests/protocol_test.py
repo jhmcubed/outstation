@@ -131,6 +131,7 @@ class Upstream(http.server.ThreadingHTTPServer):
     def __init__(self):
         self.seen, self.broken, self.day = [], {}, "24h-latest.json"
         self.hiscores = {}    # (proving a name, 11/15/2026: a player's name -> {skill: xp}, as Jagex's index_lite.json)
+        self.kills = {}       # (bone dry from day one, 12/16/2026: a player's name -> {boss: kills}, its "activities")
         self.posts = []       # (Wise Old Man's updates asked, 11/17/2026: each POST's path)
         self.lock = threading.Lock()
         super().__init__(("127.0.0.1", 0), UpstreamHandler)
@@ -172,14 +173,18 @@ class UpstreamHandler(http.server.BaseHTTPRequestHandler):
         name = files.get(self.path)
         if self.path.startswith("/m=hiscore_oldschool/index_lite.json?player="):
             with up.lock:
-                xp = up.hiscores.get(urllib.parse.unquote(self.path.split("=", 2)[2]))
+                who = urllib.parse.unquote(self.path.split("=", 2)[2].split("&")[0])
+                xp, kills = up.hiscores.get(who), up.kills.get(who)
+            if xp is None and kills is not None:
+                xp = {}
             if xp is None:
                 self.send_response(404)
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
             body = json.dumps({"skills": [{"id": 0, "name": "Overall", "rank": 1, "level": 1, "xp": sum(xp.values())}]
-                              + [{"id": i + 1, "name": k, "rank": 1, "level": 1, "xp": v} for i, (k, v) in enumerate(xp.items())]}).encode()
+                              + [{"id": i + 1, "name": k, "rank": 1, "level": 1, "xp": v} for i, (k, v) in enumerate(xp.items())],
+                              "activities": [{"id": i, "name": k, "rank": 1, "score": v} for i, (k, v) in enumerate((kills or {}).items())]}).encode()
             self.send_response(200)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
@@ -4415,6 +4420,30 @@ class LogLine(Base):
                                                        "slots": [[26372, "Nihil horn"], [26348, "Nexling"]]}}))
         st, got = http("GET", "/log/%s?replay=zulrah" % self.ch)
         self.assertEqual((st, got), (404, {"error": 'No replay of "zulrah" on this Outside page.'}))
+
+    async def test_bone_dry_counts_the_hiscores_kills_read_at_a_logout(self):
+        # (12/16/2026, Jace: "Make it retroactive": at a logout the relay reads the hiscores' boss kills, and bone dry
+        # counts the more of them and the chat's, under the chat's name; a boss the chat never said, under the hiscores')
+        proof = lambda: json.loads(raw("GET", "/proof/" + self.ch)[2])
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        UPSTREAM.kills[self.ch] = {"Nex": 1234, "Dagannoth Supreme": 9000}
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": self.ch, "counts": {"kills": {"Nex": 10}, "clues": {}}}})[0], 204)
+        await self.pause()
+        self.assertEqual(proof()["badges"].get("dry"), None)  # (10 kills: 0.0×)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": self.ch, "off": True}})[0], 204)
+        for _ in range(40):
+            await asyncio.sleep(0.1)
+            if proof()["badges"].get("dry"):
+                break
+        b = proof()["badges"]
+        # (the hilt at 1/516 over the hiscores' 1,234, 2.3×; the supreme's kills drop nothing missing from this log)
+        self.assertEqual(b["dry"]["n"], 2.3)
+        self.assertEqual(b["dry"]["items"], [{"id": 26370, "name": "Ancient hilt", "from": ["Nex"], "kills": 1234}])
+        # (read once a logout at most every half hour)
+        n = UPSTREAM.paths().count("/m=hiscore_oldschool/index_lite.json?player=" + self.ch)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"name": self.ch, "off": True}})[0], 204)
+        await self.pause()
+        self.assertEqual(UPSTREAM.paths().count("/m=hiscore_oldschool/index_lite.json?player=" + self.ch), n)
 
     async def test_badges_are_kept_and_only_rise(self):
         # (12/03/2026; relay/src/badges.ts: worked out from what the plugin already sends, kept so a badge only rises,

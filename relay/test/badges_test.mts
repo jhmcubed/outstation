@@ -3,7 +3,8 @@
 //
 //   node test/badges_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, sharedKills, skillFacts, yearPosted } from "../src/badges.ts";
+import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bossKills, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, sharedKills, skillFacts, yearPosted } from "../src/badges.ts";
+import { killsFromHiscores, killsFromWom } from "../src/witness.ts";
 import { BADGE_LAYOUT_IDS, BADGES_HUNG, BADGES_SHOWN as LAYOUT_SHOWN, layoutShape } from "../src/keep.ts";
 
 const T = Date.UTC(2026, 11, 3, 15, 0, 0);
@@ -258,6 +259,21 @@ test("the layout's choice: the badges shown, in order, each once, a few at most"
     { show: [], hang: Array(BADGES_HUNG + 1).fill(0).map((_, i) => [BADGE_IDS[i], "b", 0.5, 0.5]) }]) {
     strictEqual(typeof layoutShape({ badges: bad }), "string", JSON.stringify(bad));
   }
+});
+
+test("bone dry counts the hiscores' kills where they're more than the chat's (12/16/2026)", () => {
+  const hi = killsFromHiscores({ skills: [], activities: [{ name: "Nex", score: 1234 }, { name: "Kree'Arra", score: 7 }, { name: "The Hueycoatl", score: -1 }, { name: "Vorkath", score: 3 }] })!;
+  deepStrictEqual(hi, { nex: [1234, "Nex"], kreearra: [7, "Kree'Arra"], vorkath: [3, "Vorkath"] });
+  deepStrictEqual(killsFromWom({ latestSnapshot: { data: { bosses: { nex: { kills: 5 }, vorkath: { kills: -1 } } } } }), { nex: [5, "nex"] });
+  const counts = { kills: { Nex: 10, Vorkath: 40 } };
+  deepStrictEqual(bossKills(counts, hi, "nex"), [1234, "Nex"]);       // (more on the hiscores: theirs, the chat's name)
+  deepStrictEqual(bossKills(counts, hi, "vorkath"), [40, "Vorkath"]); // (more in the chat: the chat's)
+  deepStrictEqual(bossKills(counts, hi, "kreearra"), [7, "Kree'Arra"]); // (never said in the chat)
+  deepStrictEqual(bossKills(counts, { hueycoatl: [9, "Hueycoatl"] }, "the_hueycoatl"), [9, "Hueycoatl"]);
+  strictEqual(bossKills(counts, null, "zulrah"), null);
+  const d = dryFact(counts, CLOG, { nex: { 26370: 1 / 516 } }, hi)!;
+  strictEqual(d.n, 2.3);
+  deepStrictEqual(d.items.map((i) => [i.id, i.from, i.kills]), [[26370, ["Nex"], 1234]]);
 });
 
 for (const [name, f] of tests) {
