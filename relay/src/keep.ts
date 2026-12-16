@@ -386,10 +386,16 @@ export const HERO_OWN: Record<string, string[]> = { stage: ["fold"], where: ["h"
 export const HERO_COLS = 12, LAYOUT_MOST = 16 * 1024;
 // the card's badges a layout may name (badges.ts's BADGE_IDS and BADGES_SHOWN, the same: test/badges_test.mts checks;
 // here too so this file still imports nothing)
-export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music"];
+export const BADGE_LAYOUT_IDS = ["record", "best", "fell", "dry", "log", "pets", "max", "cup", "year", "notes", "ca", "caves", "clues", "quest", "diary", "champ", "quiver", "music", "night", "second", "metro", "fresh", "away", "neighbour", "stars",
+  "purple", "jackpot", "trip", "early", "regular", "globe", "bestiary", "devoted", "first", "cheer", "salute"];
 export const BADGES_SHOWN = 8;
+// the titles a layout may wear (playstyle.ts's TITLE_IDS, the same: test/playstyle_test.mts checks)
+export const TITLE_LAYOUT_IDS = ["night", "patient", "second", "metro", "rested", "home", "neighbour"];
 // (the badges hung off the card's edges, 12/03/2026: this many at most, besides the row's)
 export const BADGES_HUNG = 8;
+/** (12/08/2026, ghillie: badges hung off any card in the hero, not the player card's alone) the cards a badge can hang
+ *  from, a hung badge's fifth part ("who", the player card, when it has none); BADGES_HUNG on each */
+export const BADGE_CARDS = ["who", "stage", "kit", "form", "goal", "where", "encounter", "bank", "reports", "talk"];
 // (a set's tracks kept with the theme, 50 at most: round nine; the layout's most raised from 8 KB for them)
 export const THEME_TRACKS = 50;
 // (a list of songs, 11/22/2026, Jace: "custom playlists straight from the media player by pasting individual song links":
@@ -435,8 +441,20 @@ const plain = (s: unknown, most: number) => typeof s === "string" ? s.replace(/[
 export function layoutShape(d: unknown): Record<string, unknown> | string {
   if (!isObj(d)) return "not a JSON object";
   const out: Record<string, unknown> = {};
-  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme" && k !== "badges") return "layout: arrange, hero, theme and badges only";
-  if (!Object.keys(d).length) return "layout: arrange, hero, theme or badges";
+  for (const k of Object.keys(d)) if (k !== "arrange" && k !== "hero" && k !== "theme" && k !== "badges" && k !== "title") return "layout: arrange, hero, theme, badges and title only";
+  if (!Object.keys(d).length) return "layout: arrange, hero, theme, badges or title";
+  // (the title worn, 12/06/2026: playstyle.ts's TITLES): {id, place: "pre" | "post"}, null none. One the page hasn't
+  // earned is kept but not shown till it is (playstyle.ts's worn)
+  if (d.title !== undefined) {
+    const t = d.title;
+    if (t === null) out.title = null;
+    else {
+      if (!isObj(t) || typeof t.id !== "string" || !TITLE_LAYOUT_IDS.includes(t.id)) return "title: {id, place}, a title there is";
+      if (t.place !== "pre" && t.place !== "post") return "title's place: pre or post";
+      for (const k of Object.keys(t)) if (k !== "id" && k !== "place") return "title: id and place only";
+      out.title = { id: t.id, place: t.place };
+    }
+  }
   // (the card's badges, 12/03/2026, Jace: "allow for people to edit and choose which badges to display and in what
   // order": {show: [ids]}, the ones shown, in their order, BADGES_SHOWN at most, each once; [] none; null, the page's
   // own choice again (the furthest up their ladders first). A badge named but not reached yet isn't shown till it is.
@@ -457,19 +475,23 @@ export function layoutShape(d: unknown): Record<string, unknown> | string {
         if (show.includes(id)) return "badges' show: each badge once";
         show.push(id);
       }
-      const hang: [string, string, number, number][] = [];
+      const hang: ([string, string, number, number] | [string, string, number, number, string])[] = [];
       if (b.hang !== undefined) {
-        if (!Array.isArray(b.hang)) return "badges' hang: [[id, edge, at, len]]";
-        if (b.hang.length > BADGES_HUNG) return `badges' hang: ${BADGES_HUNG} at most`;
-        const unit = (x: unknown) => typeof x === "number" && x >= 0 && x <= 1;
+        if (!Array.isArray(b.hang)) return "badges' hang: [[id, edge, at, len, card?]]";
+        if (b.hang.length > BADGES_HUNG * BADGE_CARDS.length) return `badges' hang: ${BADGES_HUNG * BADGE_CARDS.length} at most`;
+        const unit = (x: unknown) => typeof x === "number" && x >= 0 && x <= 1, per: Record<string, number> = {};
         for (const h of b.hang) {
-          if (!Array.isArray(h) || h.length !== 4) return "badges' hang: [[id, edge, at, len]]";
-          const [id, edge, at, len] = h;
+          if (!Array.isArray(h) || (h.length !== 4 && h.length !== 5)) return "badges' hang: [[id, edge, at, len, card?]]";
+          const [id, edge, at, len, card] = h;
+          if (card !== undefined && (typeof card !== "string" || !BADGE_CARDS.includes(card))) return "badges' hang: a card of the hero's";
+          const k = card === undefined ? "who" : card;
+          if ((per[k] = (per[k] || 0) + 1) > BADGES_HUNG) return `badges' hang: ${BADGES_HUNG} on a card at most`;
           if (typeof id !== "string" || !BADGE_LAYOUT_IDS.includes(id)) return "badges' hang: a badge the page doesn't have";
           if (show.includes(id) || hang.some((x) => x[0] === id)) return "badges: each badge in one place";
           if (edge !== "t" && edge !== "r" && edge !== "b" && edge !== "l") return "badges' hang: an edge, t, r, b or l";
           if (!unit(at) || !unit(len)) return "badges' hang: at and len from 0 to 1";
-          hang.push([id, edge, Math.round(at * 1000) / 1000, Math.round(len * 1000) / 1000]);
+          const one: [string, string, number, number] = [id, edge, Math.round(at * 1000) / 1000, Math.round(len * 1000) / 1000];
+          hang.push(k === "who" ? one : [...one, k]);
         }
       }
       const row = b.show === null ? null : show;

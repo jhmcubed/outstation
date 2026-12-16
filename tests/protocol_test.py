@@ -236,7 +236,7 @@ def setUpModule():
          "--show-interactive-dev-session=false", "--var", "ADMIN_TOKEN:" + ADMIN, "--var", "CARD_TOKEN:" + CARD_TOKEN,
          "--var", "POLL_MIN_SECONDS:1", "--var", "POLL_KEPT_SECONDS:1", "--var", "MIN_CLIENT:" + MIN_CLIENT, "--var", "ASKS_AN_HOUR:" + str(ASKS_AN_HOUR), "--var", "REPORTS_AN_HOUR:" + str(REPORTS_AN_HOUR),
          "--var", "WHERE_FRESH_SECONDS:%g" % WHERE_FRESH_S, "--var", "PRESENCE_FRESH_SECONDS:%g" % PRESENCE_FRESH_S,
-         "--var", "ALMANAC_UPSTREAM:" + UPSTREAM.base, "--var", "TEST_FORGET:1", "--test-scheduled",
+         "--var", "ALMANAC_UPSTREAM:" + UPSTREAM.base, "--var", "TEST_FORGET:1", "--var", "FORECASTS:1", "--test-scheduled",
          "--var", "LOOKUP_UPSTREAM:" + UPSTREAM.base, "--var", "WITNESS_WAIT_S:1", "--var", "WITNESS_LOOK_S:1", "--var", "NOTES_PAGE:4",
          "--var", "LISTING_CHECK_SECONDS:%g" % LISTING_CHECK_S, "--var", "FIGHTS:on", "--var", "RECORD_CHUNKS:%d" % RECORD_CHUNKS,
          "--var", "FIGHTS_MOST:%d" % FIGHTS_MOST, "--var", "FIGHTS_KEPT:%d" % FIGHTS_KEPT,
@@ -4321,6 +4321,48 @@ class LogLine(Base):
         self.assertEqual(st, 404)
         self.assertIn('"zzz"', got["error"])
 
+    async def test_a_forecast_opens_from_the_driest_is_called_and_settles_from_the_game(self):
+        # (12/06/2026, forecast.ts: the driest's item forecast within the kills that make it an even chance at its rate,
+        # on the globe's read; another page calls it on the aether's socket; the page's own kill counts settle it, a line
+        # in the aether; a new one opens; the item in the log is a HIT)
+        def forecasts():
+            return (globe_read()[2].get("forecasts") or {"open": [], "settled": []})
+        self.assertEqual(self.keep(self.CLOG)[0], 200)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"counts": {"kills": {"Nex": 1234}, "clues": {}}}})[0], 204)
+        await self.pause(3)
+        mine = [f for f in forecasts()["open"] if f["page"] == self.ch]
+        self.assertEqual(len(mine), 1)
+        f = mine[0]
+        # (Nex 1,234 at 1/516 for the hilt: an even chance by about 357 more, rounded to 500; 62% within them)
+        self.assertEqual((f["item"], f["boss"], f["start"], f["target"], f["hit"], f["miss"]), ("Ancient hilt", "Nex", 1234, 1734, 0, 0))
+        self.assertTrue(55 <= f["odds"] <= 70, f["odds"])
+        other = "t" + secrets.token_hex(5)
+        okey = admin("POST", "/admin/channels/" + other)[1]["key"]
+        c = await Client().open("%s/aether?channel=%s&key=%s" % (RELAY, other, okey))
+        self.clients.append(c)
+        await next_of(c, "aether_so_far")
+        await c.send(json.dumps({"call": {"id": f["id"], "side": "hit"}}))
+        self.assertEqual(await next_of(c, "forecast_called"), {"id": f["id"], "staked": 10, "side": "hit", "intel": 90})
+        self.assertEqual([x["hit"] for x in forecasts()["open"] if x["id"] == f["id"]], [10])
+        # (past the mark without it: a MISS, the call lost, a line in the aether; a new forecast from there)
+        self.assertEqual(game_post(self.ch, self.key, {"game": {"counts": {"kills": {"Nex": 1800}, "clues": {}}}})[0], 204)
+        line = await next_of(c, "aether")
+        self.assertEqual((line["from"], line["page"]), ("forecast", self.ch))
+        self.assertIn("MISS: %s passed 1734 kills without Ancient hilt" % self.ch, line["text"])
+        await self.pause(2)
+        got = forecasts()
+        self.assertEqual([(x["side"], x["right"]) for x in got["settled"] if x["id"] == f["id"]], [("miss", 0)])
+        again = [x for x in got["open"] if x["page"] == self.ch]
+        self.assertEqual((len(again), again[0]["start"] if again else None), (1, 1800))
+        await c.send(json.dumps({"intel": 1}))
+        self.assertEqual((await next_of(c, "aether_intel"))["intel"], 90)
+        # (the hilt at last: a HIT)
+        self.assertEqual(self.keep({"add": [[26370, 1]]})[0], 200)
+        line = await next_of(c, "aether")
+        if line["from"] == "drought":                                   # (the drought's own line may come first)
+            line = await next_of(c, "aether")
+        self.assertIn("HIT: %s got Ancient hilt at 1800 kills" % self.ch, line["text"])
+
     async def test_no_log_yet_or_only_the_chats_slots(self):
         st, got = self.log("nex")
         self.assertEqual(st, 404)
@@ -5417,9 +5459,11 @@ RECORD_CHUNKS = 6      # (a channel's chunks at most, as the relays under test a
 
 
 def proof_of(name):
-    """A page's /proof, its founder's number left out (the first hundred pages have one: which, depends on the run)."""
+    """A page's /proof, its founder's number and its titles left out (the first hundred pages have a number: which,
+    depends on the run; the titles, every one with how far along, are relay/test/playstyle_test.mts's)."""
     got = json.loads(raw("GET", "/proof/" + name)[2])
     got.pop("founder", None)
+    got.pop("titles", None)
     return got
 
 
@@ -6047,6 +6091,16 @@ class Aether(Base):
         c.name, c.device = name, device
         return c
 
+    async def talker(self):
+        """A page of its own in the aether, under its channel (12/06/2026: only pages talk; a visitor reads)."""
+        ch = "t" + secrets.token_hex(5)
+        status, got = await asyncio.to_thread(admin, "POST", "/admin/channels/" + ch)
+        self.assertEqual(status, 200)
+        c = await Client().open("%s/aether?channel=%s&key=%s" % (RELAY, ch, got["key"]))
+        self.clients.append(c)
+        c.name, c.key = ch, got["key"]
+        return c
+
     async def station(self, key=None, v=""):
         """This test's outstation in the aether, under its channel."""
         c = await Client().open("%s/aether?channel=%s&key=%s%s" % (RELAY, self.ch, key or self.key, "&v=" + v if v else ""))
@@ -6073,37 +6127,37 @@ class Aether(Base):
         a = await self.visitor()
         self.assertIsInstance(await next_of(a, "aether_so_far"), list)
         self.assertGreaterEqual(await next_of(a, "aether_here"), 1)
-        text = self.words()
-        await self.say(a, text)
+        text, s = self.words(), await self.talker()
+        await self.say(s, text)
         await next_of(a, "aether")
         b = await self.visitor()
         so_far = await next_of(b, "aether_so_far")
         self.assertLessEqual(len(so_far), 100)
         self.assertEqual(so_far[-1]["text"], text)
-        self.assertEqual(sorted(so_far[-1]), ["at", "from", "id", "name", "text"])     # (never a device)
-        self.assertGreaterEqual(await next_of(b, "aether_here"), 2)
+        self.assertEqual(sorted(so_far[-1]), ["at", "from", "id", "name", "page", "text"])     # (never a device)
+        self.assertGreaterEqual(await next_of(b, "aether_here"), 3)
         end = time.monotonic() + 5                       # (everyone else hears it too, at most every 2 s)
-        while await next_of(a, "aether_here", timeout=max(0.1, end - time.monotonic())) < 2:
+        while await next_of(a, "aether_here", timeout=max(0.1, end - time.monotonic())) < 3:
             pass
 
     async def test_a_line_reaches_everyone_with_its_name_and_when(self):
-        a, b = await self.visitor(), await self.visitor()
+        a, b, c2 = await self.talker(), await self.visitor(), await self.talker()
         await next_of(b, "aether_so_far")
         text, t0 = self.words(), time.time() * 1000
         await self.say(a, text)
         for c in (a, b):
             line = await next_of(c, "aether")
-            self.assertEqual(sorted(line), ["at", "from", "id", "name", "text"])
-            self.assertEqual((line["text"], line["name"], line["from"]), (text, a.name, "visitor"))
+            self.assertEqual(sorted(line), ["at", "from", "id", "name", "page", "text"])
+            self.assertEqual((line["text"], line["name"], line["from"], line["page"]), (text, a.name, "outstation", a.name))
             self.assertLess(abs(line["at"] - t0), 60000)
         text2 = self.words()
-        await self.say(b, text2)
+        await self.say(c2, text2)
         self.assertGreater((await next_of(a, "aether"))["id"], line["id"])
 
     async def test_ascii_art_keeps_its_rows_thirty_two_of_eighty_at_most(self):
         # (more rows are cut to 32, a longer row to 80: cut, not refused; empty rows at the ends and trailing spaces go.
         # 12 until 11/19/2026, when a friend's 17-row drawing lost its bottom five)
-        a, b = await self.visitor(), await self.visitor()
+        a, b = await self.talker(), await self.talker()
         tag = secrets.token_hex(4)
         art = ["", "   ", "  /\\_/\\   ", " ( o.o ) " + tag, "x" * 81] + ["row %d" % i for i in range(3, 34)] + ["", "  "]
         await self.say(a, "\n".join(art))
@@ -6115,7 +6169,7 @@ class Aether(Base):
         self.assertEqual([(await next_of(b, "aether"))["text"] for _ in range(2)], ["\n".join(want), full])
 
     async def test_control_characters_go_and_a_line_of_nothing_is_ignored(self):
-        a, b = await self.visitor(), await self.visitor()
+        a, b = await self.talker(), await self.visitor()
         await next_of(b, "aether_so_far")
         await self.say(a, "\x01\x02 \n \t\n\u200b")      # (nothing, once cleaned: ignored, and not counted)
         await a.send(json.dumps({"say": 5}))
@@ -6126,7 +6180,7 @@ class Aether(Base):
         self.assertEqual(await self.lines(b), [])
 
     async def test_a_second_line_within_two_seconds_waits_and_a_reconnect_doesnt_start_again(self):
-        a, b = await self.visitor(), await self.visitor()
+        a, b = await self.talker(), await self.visitor()
         await next_of(b, "aether_so_far")
         first, second = self.words(), self.words()
         await self.say(a, first)
@@ -6134,7 +6188,8 @@ class Aether(Base):
         wait = await next_of(a, "aether_slow")
         self.assertTrue(0 < wait <= 2, wait)
         self.assertEqual(await self.lines(b), [first])
-        again = await self.visitor(name=a.name, device=a.device)       # (the same device: its count goes on)
+        again = await Client().open("%s/aether?channel=%s&key=%s" % (RELAY, a.name, a.key))   # (the same page: its count goes on)
+        self.clients.append(again)
         await next_of(again, "aether_so_far")
         await self.say(again, self.words())
         self.assertTrue(0 < await next_of(again, "aether_slow") <= 2)
@@ -6203,11 +6258,10 @@ class Aether(Base):
             self.assertEqual(await c.recv_close(), ("close", 4002), (name, device))
         tidy = await self.visitor(name="  moss   fern ")
         await next_of(tidy, "aether_so_far")
-        await self.say(tidy, self.words())
-        self.assertEqual((await next_of(tidy, "aether"))["name"], "moss fern")
+        self.assertIs(await next_of(tidy, "aether_read_only"), True)
 
     async def test_the_read_shows_the_room_before_joining(self):
-        a = await self.visitor()
+        a = await self.talker()
         text = self.words()
         await self.say(a, text)
         await next_of(a, "aether")
@@ -6220,7 +6274,7 @@ class Aether(Base):
         self.assertEqual(sorted(got), ["here", "lines"])
         self.assertLessEqual(len(got["lines"]), 30)
         self.assertEqual(got["lines"][-1]["text"], text)
-        self.assertEqual(sorted(got["lines"][-1]), ["at", "from", "id", "name", "text"])
+        self.assertEqual(sorted(got["lines"][-1]), ["at", "from", "id", "name", "page", "text"])
         self.assertGreaterEqual(got["here"], 1)
         self.assertEqual(http("POST", "/aether", {"say": "x"})[0], 405)
 
@@ -6242,7 +6296,7 @@ class Aether(Base):
         self.assertEqual(await self.lines(s), [])
 
     async def test_the_keeper_takes_a_line_back_off_everyones_page(self):
-        a, b = await self.visitor(), await self.visitor()
+        a, b = await self.talker(), await self.visitor()
         await next_of(b, "aether_so_far")
         text = self.words()
         await self.say(a, text)
@@ -6250,7 +6304,7 @@ class Aether(Base):
         status, got = admin("GET", "/admin/aether")
         self.assertEqual(status, 200)
         kept = {x["id"]: x for x in got["lines"]}[line["id"]]
-        self.assertEqual((kept["text"], kept["who"]), (text, "device:" + a.device))
+        self.assertEqual((kept["text"], kept["who"]), (text, "channel:" + a.name))
         self.assertEqual(admin_json("POST", "/admin/aether/unsay", {"id": line["id"]}), (200, {"unsaid": [line["id"]]}))
         self.assertEqual(await next_of(b, "aether_unsay"), line["id"])
         self.assertNotIn(line["id"], [x["id"] for x in http("GET", "/aether")[1]["lines"]])
@@ -6258,26 +6312,53 @@ class Aether(Base):
         self.assertNotIn(line["id"], [x["id"] for x in await next_of(late, "aether_so_far")])
         self.assertEqual(admin_json("POST", "/admin/aether/unsay", {"id": line["id"]})[0], 404)
 
-    async def test_the_keeper_bans_a_visitor_by_its_device_and_takes_back_all_its_lines(self):
+    async def test_a_page_has_intel_calls_forecasts_and_can_ask_not_to_be_forecast(self):
+        # (12/06/2026, forecast.ts: intel earned only, INTEL_START to begin; a call on a forecast that isn't open is turned
+        # away; a page asks not to be forecast, and back again; a visitor calls nothing)
+        a = await self.talker()
+        await next_of(a, "aether_so_far")
+        await a.send(json.dumps({"intel": 1}))
+        self.assertEqual(await next_of(a, "aether_intel"), {"intel": 100, "calls": {}})
+        await a.send(json.dumps({"call": {"id": "nobody-" + secrets.token_hex(3), "side": "hit"}}))
+        self.assertEqual(await next_of(a, "forecast_refused"), "that forecast is settled")
+        await a.send(json.dumps({"forecast_me": False}))
+        self.assertEqual(await next_of(a, "aether_intel"), {"intel": 100, "off": True, "calls": {}})
+        await a.send(json.dumps({"forecast_me": True}))
+        self.assertEqual(await next_of(a, "aether_intel"), {"intel": 100, "calls": {}})
+        v = await self.visitor()
+        await next_of(v, "aether_so_far")
+        await v.send(json.dumps({"call": {"id": "x", "side": "hit"}}))
+        self.assertIs(await next_of(v, "aether_read_only"), True)
+
+    async def test_a_dry_row_is_saluted_once_a_page_and_everyone_hears(self):
+        # (12/06/2026: the drought board's rows still going take an o7, each page once; a later socket hears the count)
+        a, b = await self.talker(), await self.talker()
+        await next_of(a, "aether_so_far"); await next_of(b, "aether_so_far")
+        row = {"page": "dry" + secrets.token_hex(3), "item": "Nihil horn"}
+        key = row["page"] + "|Nihil horn"
+        await a.send(json.dumps({"o7_dry": row}))
+        self.assertEqual((await next_of(b, "aether_dry"))[key], 1)
+        await a.send(json.dumps({"o7_dry": row}))
+        await b.send(json.dumps({"o7_dry": row}))
+        self.assertEqual((await next_of(a, "aether_dry"))[key], 1)   # (its own salute, heard by it too; the second one nothing)
+        self.assertEqual((await next_of(a, "aether_dry"))[key], 2)
+        c = await self.talker()
+        await next_of(c, "aether_so_far")
+        self.assertEqual((await next_of(c, "aether_dry"))[key], 2)
+
+    async def test_a_visitor_only_reads_and_its_words_reach_nobody(self):
+        # (12/06/2026, ghillie: "visitors without a page can only read"; a reader may join with no name at all)
         a, b = await self.visitor(), await self.visitor()
         await next_of(b, "aether_so_far")
+        self.assertIs(await next_of(a, "aether_read_only"), True)
         await self.say(a, self.words())
-        first = await next_of(b, "aether")
-        await asyncio.sleep(2.1)
-        await self.say(a, self.words())
-        second = await next_of(b, "aether")
-        status, got = admin_json("POST", "/admin/aether/ban", {"id": second["id"]})
-        self.assertEqual((status, got), (200, {"banned": "device:" + a.device, "unsaid": [first["id"], second["id"]]}))
-        self.assertEqual([await next_of(b, "aether_unsay"), await next_of(b, "aether_unsay")], [first["id"], second["id"]])
-        self.assertEqual(await a.recv_close(), ("close", 4033))
-        again = await self.visitor(name="another name", device=a.device)
-        self.assertEqual(await again.recv_close(), ("close", 4033))
-        bans = {x["who"]: x for x in admin("GET", "/admin/aether")[1]["bans"]}
-        self.assertEqual(bans["device:" + a.device]["name"], a.name)
-        self.assertEqual(admin_json("POST", "/admin/aether/unban", {"who": "device:" + a.device})[0], 200)
-        back = await self.visitor(device=a.device)
-        self.assertIsInstance(await next_of(back, "aether_so_far"), list)
-        self.assertEqual(admin_json("POST", "/admin/aether/unban", {"who": "device:" + a.device})[0], 404)
+        self.assertIs(await next_of(a, "aether_read_only"), True)
+        self.assertEqual(await self.lines(b), [])
+        r = await Client().open("%s/aether?read=1&device=%s" % (RELAY, secrets.token_hex(16)))
+        self.clients.append(r)
+        self.assertIsInstance(await next_of(r, "aether_so_far"), list)
+        await r.send(json.dumps({"gz": 1}))
+        self.assertIs(await next_of(r, "aether_read_only"), True)
 
     async def test_the_keeper_bans_an_outstation_by_its_channel(self):
         s = await self.station()
