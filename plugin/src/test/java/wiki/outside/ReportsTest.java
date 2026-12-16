@@ -24,6 +24,20 @@ public class ReportsTest
 	}
 
 	@Test
+	public void lapsAsLapCountsAtRoundNumbers()
+	{
+		// (12/16/2026: a lap read as "Prison of Ræun lap kill count", sent every lap)
+		assertNull(Reports.fromChat("Your Prison of Ræun lap count is: 99.", "a"));
+		JsonObject r = Reports.fromChat("Your Prison of Ræun lap count is: 100.", "puffcap");
+		assertEquals("puffcap's Prison of Ræun lap count is 100", r.get("content").getAsString());
+		assertEquals("Prison of Ræun lap", r.getAsJsonObject("extra").get("boss").getAsString());
+		assertEquals(100, r.getAsJsonObject("extra").get("count").getAsLong());
+		assertNull(Reports.fromChat("Your Brimhaven Agility Arena Total Ticket count is: 1,201.", "a"));
+		assertEquals("a's Brimhaven Agility Arena Total Ticket count is 1,300",
+			Reports.fromChat("Your Brimhaven Agility Arena Total Ticket count is: 1,300.", "a").get("content").getAsString());
+	}
+
+	@Test
 	public void logSlotsCluesAndPets()
 	{
 		JsonObject c = Reports.fromChat("New item added to your collection log: Baby mole", "sburb");

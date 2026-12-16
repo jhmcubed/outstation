@@ -38,6 +38,12 @@ test("the music cape's count: [unlocked, needed], unlocked no more than needed; 
     strictEqual("music" in gameFields({ music: bad }), false, JSON.stringify(bad));
 });
 
+test("a course's laps kept apart from the kills, only names that are a course's laps (12/16/2026)", () => {
+  const f = gameFields({ counts: { kills: { Zulrah: 3 }, clues: {}, laps: { "Prison of Ræun lap": 100, "Zulrah": 4, "Brimhaven Agility Arena Total Ticket": 1200 } } });
+  deepStrictEqual((f as Record<string, unknown>).counts, { kills: { Zulrah: 3 }, clues: {}, laps: { "Prison of Ræun lap": 100, "Brimhaven Agility Arena Total Ticket": 1200 } });
+  deepStrictEqual((gameFields({ counts: { kills: {}, clues: {} } }) as Record<string, unknown>).counts, { kills: {}, clues: {} });
+});
+
 for (const [name, f] of tests) {
   f();
   passed++;
