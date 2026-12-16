@@ -1375,7 +1375,7 @@ public class OutsidePlugin extends Plugin
 		}
 		else if (e.getScriptId() == net.runelite.api.ScriptID.NOTIFICATION_DELAY)
 		{
-			slotPopup.shown(client.getVarcStrValue(VarClientID.NOTIFICATION_TITLE), client.getVarcStrValue(VarClientID.NOTIFICATION_MAIN),
+			slotPopup.shown(client.getVarcStrValue(net.runelite.api.gameval.VarClientID.NOTIFICATION_TITLE), client.getVarcStrValue(net.runelite.api.gameval.VarClientID.NOTIFICATION_MAIN),
 				client.getTickCount());
 		}
 		// hub:end popup
