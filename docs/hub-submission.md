@@ -1911,3 +1911,13 @@ same item within five ticks (both on: once, the chat line's way). In a fight it 
 marked `"popup": true`, so the fight's slots name it. In update 11 (Jace, 12/16/2026: "Add to update 11"; `popup` in SUBMITTED), so update 11
 is cut again. Before it goes: the local world's test of a pop-up slot (the setting on pop-up only) outside a fight and in
 one, and update 11's in-game list's item for it.
+
+## Agility laps in update 11 (12/16/2026)
+
+Jace, 12/16/2026, of the coordinator's three lap changes: "Add them to update 11". The game's lap line ("Your Prison of
+Ræun lap count is: 100.") matched the kill count pattern, so a Hub player's laps went into `counts.kills` as "Prison of
+Ræun lap" and the relay told one more every lap. `Counts` (in the Hub's version) now keeps laps and the Agility Arena's
+tickets apart, in `counts.laps`, only at a multiple of 100, and drops a lap kept as a kill before; `Reports` (not in the
+Hub's version) names a lap "lap count" and sends one only at those numbers; the year leaves laps out. The relay
+(live from main) reads `counts.laps` and tells an older plugin's laps only at a multiple of 100. The page already shows
+a lap as skilling (ghillie #215, outside-wiki #285).

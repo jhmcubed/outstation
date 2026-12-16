@@ -12,7 +12,7 @@
 // and was gone. Now the Directory writes the feed to its storage with each report that adds to it (saved, from), and
 // reads it back once a wake.)
 
-import { SKILL } from "./game";
+import { LAP_EVERY, LAP_NAME, SKILL } from "./game";
 import { oneLine, pyjson } from "./text";
 
 // the last ARRAY_KEPT kept; one channel adds ARRAY_A_MINUTE a minute at most (the rest are dropped); a read
@@ -148,8 +148,24 @@ export function snapshotEvents(prev: Record<string, unknown>, next: Record<strin
       if (!a || !b) continue;
       for (const k of Object.keys(b)) {
         const was = whole(a[k]), now = whole(b[k]), name = word(k);
-        if (name && was !== undefined && now !== undefined && now > was)
-          out.push(kind === "kill" ? { kind, boss: name, kc: now } : { kind, tier: name, count: now });
+        if (!name || was === undefined || now === undefined || now <= was) continue;
+        // (12/16/2026: an older plugin keeps a course's laps as a kill, "Prison of Ræun lap", one more every lap: news
+        // only when it passes a round number, as the plugin's update 11 keeps them)
+        if (kind === "kill" && LAP_NAME.test(name)) {
+          const round = Math.floor(now / LAP_EVERY) * LAP_EVERY;
+          if (round > was && round > 0) out.push({ kind, boss: name, kc: round });
+          continue;
+        }
+        out.push(kind === "kill" ? { kind, boss: name, kc: now } : { kind, tier: name, count: now });
+      }
+    }
+    // (12/16/2026, update 11: the laps the plugin keeps apart, only at round numbers; a course new to them is news too, once
+    // the last snapshot kept laps apart. Told as the kill count the page reads as a lap, "<course> lap")
+    const pa = isObj(pk.laps) ? pk.laps : null, na = isObj(nk.laps) ? nk.laps : null;
+    if (pa && na) {
+      for (const k of Object.keys(na)) {
+        const was = whole(pa[k]) ?? 0, now = whole(na[k]), name = word(k);
+        if (name && now !== undefined && now > was) out.push({ kind: "kill", boss: name, kc: now });
       }
     }
   }

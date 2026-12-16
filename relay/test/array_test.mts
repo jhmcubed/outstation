@@ -64,6 +64,20 @@ test("an update's event the feed has already (from Dink) isn't added again, anot
   strictEqual(f.add("moss", [{ kind: "kill", boss: "Vorkath", kc: 418, ...U }], 90_000).length, 1);
 });
 
+test("a course's laps are news only at a round number, kept apart by update 11 or as a kill by an older plugin (12/16/2026)", () => {
+  const U2 = { from: "update" };
+  // (an older plugin: one more every lap; told only when it passes a round number, at that number)
+  deepStrictEqual(snapshotEvents({ counts: { kills: { "Prison of Ræun lap": 98 }, clues: {} } }, { counts: { kills: { "Prison of Ræun lap": 99 }, clues: {} } }), []);
+  deepStrictEqual(snapshotEvents({ counts: { kills: { "Prison of Ræun lap": 99 }, clues: {} } }, { counts: { kills: { "Prison of Ræun lap": 103 }, clues: {} } }),
+    [{ kind: "kill", boss: "Prison of Ræun lap", kc: 100, ...U2 }]);
+  // (update 11: the laps apart, at round numbers; a course new to them is news once the last snapshot kept laps)
+  deepStrictEqual(snapshotEvents({ counts: { kills: {}, clues: {}, laps: { "Prison of Ræun lap": 100 } } },
+    { counts: { kills: {}, clues: {}, laps: { "Prison of Ræun lap": 200, "Seers' Village Rooftop lap": 100 } } }),
+    [{ kind: "kill", boss: "Prison of Ræun lap", kc: 200, ...U2 }, { kind: "kill", boss: "Seers' Village Rooftop lap", kc: 100, ...U2 }]);
+  // (the first snapshot that keeps laps apart says nothing of them)
+  deepStrictEqual(snapshotEvents({ counts: { kills: {}, clues: {} } }, { counts: { kills: {}, clues: {}, laps: { "Prison of Ræun lap": 300 } } }), []);
+});
+
 for (const [name, f] of tests) {
   try { f(); passed++; } catch (e) { console.error("FAIL " + name + "\n", e); process.exitCode = 1; }
 }

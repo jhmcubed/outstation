@@ -46,6 +46,21 @@ final class Reports
 			return null;
 		}
 		String m = msg.trim();
+		// (12/16/2026, Jace: "Add them to update 11") a course's laps or the Arena's tickets: no kill count, and only at a
+		// round number (Counts.LAP_EVERY), as Dink's own lap interval; named "<course> lap" as Counts keeps it
+		Matcher l = Counts.LAP.matcher(m);
+		if (l.matches())
+		{
+			long n = number(l.group(3));
+			if (n <= 0 || n % Counts.LAP_EVERY != 0)
+			{
+				return null;
+			}
+			JsonObject x = new JsonObject();
+			x.addProperty("boss", l.group(1).trim() + " " + l.group(2));
+			x.addProperty("count", n);
+			return report("KILL_COUNT", who + "'s " + l.group(1).trim() + " " + l.group(2) + " count is " + l.group(3), x);
+		}
 		Matcher k = KILL.matcher(m);
 		if (k.matches())
 		{
