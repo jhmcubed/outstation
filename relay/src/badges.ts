@@ -51,7 +51,10 @@
 //           read whole (a log of added slots alone can't say what isn't had) and the kill counts the game's chat said;
 //           a chance of a half or more per kill isn't a drop to be dry for. An item had since is marked `got`. Bosses
 //           only (12/03/2026, Jace: clue tiers or only bosses? "only bosses"): a clue tier's rates are skipped, and a
-//           record kept from them before is worked out again once (retireClues).
+//           record kept from them before is worked out again once (retireClues). A set that drops one piece after
+//           another (DRY_SETS: the Hydra's eye, fang and heart; Araxxor's halberd) counts only its next piece, from
+//           day one while none is had and from when the relay saw a piece had after that (`after`: the pieces had);
+//           a record kept before that is worked out again once (retireSets).
 //
 // The record (storage "badges"): {<id>: {n, at, items?}}, at the time n last rose. Only ever raised (raise). The page
 // reads it with its proof (index.ts's GET /proof/<page>: "badges"), so no request more; badgesShown is that form.
@@ -76,7 +79,7 @@ export const DIARY_AREAS_ALL = 12;
  *  worked out again once (retireUnits). Kept beside the record as "badges-v". */
 export const BADGES_V = 2;
 
-export interface DryItem { id: number; name: string; from: string[]; kills: number; got?: true; share?: number; team?: true }
+export interface DryItem { id: number; name: string; from: string[]; kills: number; got?: true; share?: number; team?: true; after?: string[] }
 export interface Kept { n: number; at: number; items?: DryItem[]; years?: number[] }
 export type BadgeRecord = Partial<Record<BadgeId, Kept>>;
 export type Facts = Partial<Record<BadgeId, number | { n: number; items: DryItem[] }>>;
@@ -346,22 +349,77 @@ export function bossKills(counts: unknown, hi: HiKills | null | undefined, metri
   return [h[0], k ? k[1] : String(h[1])];
 }
 
-export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Record<string, number>>, hi?: HiKills | null): { n: number; items: DryItem[] } | null {
+/** Drops that come one after another (12/16/2026, Jace, of the Alchemical Hydra: "you don't get the heart and fang
+ *  unless you continue to hold onto the eye- they drop incrementally/sequentially"). Only the next piece of a set can
+ *  drop, so only it can be dry: the first missing in the set's order, or any missing where there's no order. Its
+ *  kills count from day one while none of the set is had; once a piece is, the kills since it came aren't known, so
+ *  they count from when the relay first saw it had (`DrySince`), and nothing before. The OSRS Wiki's words: the
+ *  Hydra's "eye, fang and finally heart", each 1/181; Araxxor's halberd, "any halberd piece is 1/200" and "previous
+ *  piece(s) need to be in inventory or bank". The abyssal bludgeon's pieces come from the Unsired, not a boss's kills,
+ *  so they aren't here. */
+export const DRY_SETS: readonly { metric: string; ids: readonly number[]; ordered: boolean }[] = [
+  { metric: "alchemical_hydra", ids: [22973, 22971, 22969], ordered: true }, // hydra's eye, fang, heart
+  { metric: "araxxor", ids: [29790, 29792, 29794], ordered: false }, // the noxious point, blade and pommel
+];
+/** For each set part-had, the pieces had and the kills when the relay first saw them so (storage "dry-since"). */
+export type DrySince = Record<string, { had: number[]; kills: number }>;
+
+/** A set's pieces had, and the pieces that can come next. */
+function setNext(set: (typeof DRY_SETS)[number], had: Set<number>): { got: number[]; next: number[] } {
+  const got = set.ids.filter((id) => had.has(id)), missing = set.ids.filter((id) => !had.has(id));
+  return { got, next: set.ordered ? missing.slice(0, 1) : missing };
+}
+
+/** The kills each part-had set's next piece counts from, kept on from `since` while its pieces had stay the same and
+ *  taken now when they change (none taken without a kill count); and whether anything changed. */
+export function drySince(counts: unknown, clog: unknown, hi: HiKills | null | undefined, since: DrySince | null | undefined): [DrySince, boolean] {
+  const out: DrySince = {}, was = since || {};
+  if (!isObj(clog) || !pages(clog as Clog).length) return [{ ...was }, false];
+  const had = hadSet(clog);
+  let changed = false;
+  for (const set of DRY_SETS) {
+    const { got, next } = setNext(set, had), w = was[set.metric];
+    if (!got.length || !next.length) { if (w) changed = true; continue; }
+    if (w && w.had.length === got.length && w.had.every((id) => got.includes(id))) { out[set.metric] = w; continue; }
+    const k = bossKills(counts, hi, set.metric);
+    if (!k) { if (w) changed = true; continue; }
+    out[set.metric] = { had: got, kills: k[0] };
+    changed = true;
+  }
+  return [out, changed];
+}
+
+export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Record<string, number>>, hi?: HiKills | null, since?: DrySince | null): { n: number; items: DryItem[] } | null {
   if (!isObj(clog)) return null;
   const c = clog as Clog, ps = pages(c);
   if (!ps.length) return null;
   const had = hadSet(c), inLog = new Set<number>();
   for (const p of ps) for (const id of p.items) inLog.add(id);
-  const lam = new Map<number, { x: number; from: string[]; kills: number; share?: number; team?: true }>();
+  const names = isObj(c.names) ? c.names : {}, nameOf = (id: number) => (typeof names[id] === "string" ? (names[id] as string) : "item " + id);
+  type Lam = { x: number; from: string[]; kills: number; share?: number; team?: true; after?: string[] };
+  const lam = new Map<number, Lam>();
   for (const [metric, items] of Object.entries(rates)) {
     if (CLUE_METRIC.test(metric)) continue; // (bosses only)
     let k: [number, string] | null | undefined;
     for (const [sid, p] of Object.entries(items)) {
       const id = +sid;
       if (!(p > 0 && p < 0.5) || had.has(id) || !inLog.has(id)) continue;
+      // (a set's piece: only the next, and once a piece is had, only the kills since the relay saw it so; DRY_SETS)
+      const set = DRY_SETS.find((t) => t.metric === metric && t.ids.includes(id)), sn = set ? setNext(set, had) : null;
+      if (sn && !sn.next.includes(id)) continue;
+      const base = sn && sn.got.length ? since?.[metric] : undefined;
+      if (sn && sn.got.length && !(base && base.had.length === sn.got.length && base.had.every((g) => sn.got.includes(g)))) continue;
       if (k === undefined) k = bossKills(counts, hi, metric);
       if (!k) break;
-      const e: { x: number; from: string[]; kills: number; share?: number; team?: true } = lam.get(id) || { x: 0, from: [], kills: 0 };
+      const e: Lam = lam.get(id) || { x: 0, from: [], kills: 0 };
+      if (sn && base) {
+        const after = Math.max(0, k[0] - base.kills);
+        e.x += after * p;
+        if (!e.from.includes(k[1])) { e.from.push(k[1]); e.kills += after; }
+        e.after = sn.got.map(nameOf);
+        lam.set(id, e);
+        continue;
+      }
       const [counted, avg] = sharedKills(counts, k[1], k[0], id);
       e.x += counted * p;
       if (avg !== null) e.share = Math.round(avg * 10000) / 10000;
@@ -373,9 +431,8 @@ export function dryFact(counts: unknown, clog: unknown, rates: Record<string, Re
   let top = 0;
   for (const e of lam.values()) top = Math.max(top, tenth(e.x));
   if (!(top > 0)) return null;
-  const names = isObj(c.names) ? c.names : {};
   const items = [...lam.entries()].filter(([, e]) => tenth(e.x) === top).sort((a, b) => b[1].x - a[1].x || a[0] - b[0]).slice(0, DRY_ITEMS)
-    .map(([id, e]) => ({ id, name: typeof names[id] === "string" ? (names[id] as string) : "item " + id, from: e.from, kills: e.kills, ...(e.share !== undefined ? { share: e.share } : {}), ...(e.team ? { team: true as const } : {}) }));
+    .map(([id, e]) => ({ id, name: nameOf(id), from: e.from, kills: e.kills, ...(e.share !== undefined ? { share: e.share } : {}), ...(e.team ? { team: true as const } : {}), ...(e.after ? { after: e.after } : {}) }));
   return { n: top, items };
 }
 
@@ -385,6 +442,15 @@ const CLUE_METRIC = /^clue_scrolls_/;
  *  from the bosses alone: true if it was. A one-off correction of the rule, not a badge lowered by play. */
 export function retireClues(rec: BadgeRecord): boolean {
   if (!rec.dry?.items?.some((i) => i.from.some((f) => / clues$/.test(f)))) return false;
+  delete rec.dry;
+  return true;
+}
+
+/** A kept driest that named a piece of a set counted against every kill (before DRY_SETS, 12/16/2026: the Hydra's fang
+ *  and heart beside its eye), taken away to be worked out again: true if it was. A one-off correction of the rule, not
+ *  a badge lowered by play; run once (the channel's "dry-sets"). */
+export function retireSets(rec: BadgeRecord): boolean {
+  if (!rec.dry?.items?.some((i) => !i.got && DRY_SETS.some((t) => t.ids.includes(i.id)))) return false;
   delete rec.dry;
   return true;
 }
@@ -402,7 +468,7 @@ export function badgesShown(rec: BadgeRecord | undefined): Record<string, Kept> 
   if (!rec) return out;
   for (const id of BADGE_IDS) {
     const k = rec[id];
-    if (k && k.n > 0) out[id] = { n: k.n, at: k.at, ...(k.items && k.items.length ? { items: k.items.map((i) => ({ ...i, from: i.from.slice() })) } : {}), ...(k.years ? { years: k.years.slice() } : {}) };
+    if (k && k.n > 0) out[id] = { n: k.n, at: k.at, ...(k.items && k.items.length ? { items: k.items.map((i) => ({ ...i, from: i.from.slice(), ...(i.after ? { after: i.after.slice() } : {}) })) } : {}), ...(k.years ? { years: k.years.slice() } : {}) };
   }
   return out;
 }

@@ -1996,13 +1996,18 @@ has: nothing new is asked of the plugin, and nothing is bought (`relay/src/badge
 - `dry`: the driest the player has been for an item of their log they haven't had: the drops the OSRS Wiki's chance
   per kill says their kill counts would bring on average, over every boss it drops from (`relay/src/drop-rates.ts`,
   written by `relay/tools/drop_rates.py` from ghillie's `public/media/outside/drop-rates.json`); the highest, to a
-  tenth, with the items at it (`{"id", "name", "from": [bosses], "kills", "got"?}`, 6 at most, `got` once had). Only
+  tenth, with the items at it (`{"id", "name", "from": [bosses], "kills", "got"?, "after"?}`, 6 at most, `got` once had). Only
   from a log read whole; a chance of a half or more isn't counted. Bosses only (12/03/2026): a clue tier's rates are
   skipped, and a driest kept from them before is worked out again once from the bosses alone. Since 12/16/2026 (Jace:
   "Make it retroactive") a boss's kills are the more of the chat's count and the hiscores' (`index_lite.json`'s
   `activities`, else Wise Old Man's last snapshot), read by the channel at a logout at most every half hour (`hikills`,
   witness.ts's `readKills`): an item missing from the log counts every kill of its boss, under the chat's name where
-  it said one.
+  it said one. Since 12/16/2026 (Jace, of the Hydra's fang and heart: "they drop incrementally/sequentially") a set
+  that drops one piece after another (badges.ts's `DRY_SETS`: the Alchemical Hydra's eye, fang and heart, in that
+  order; Araxxor's noxious point, blade and pommel, in any order) counts only its next piece: from day one while none of
+  the set is had, and once one is, only the kills since the relay first saw it had (storage `dry-since`), the item
+  carrying `"after": [names of the pieces had]`. A driest kept from a later piece before that is worked out again once
+  (`retireSets`).
 
 A page that had none kept yet starts from what it holds then (its fights, its register, the last skills, counts and
 log). `GET /proof/<channel>` carries them as `"badges": {<id>: {"n", "at", "items"?}}` (`at`: when `n` last rose),

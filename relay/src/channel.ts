@@ -47,7 +47,7 @@ import { ANIM, clogMerge, GEAR, KEEP_AN_HOUR, KEEP_MOST, keepShape, LAYOUT_AN_HO
 import { LOG_FRIENDS, LOG_NO_PAGE, LOG_NONE, LOG_UNPROVEN, logAnswer, replayAnswer } from "./log";
 import { type Emote, EMOTE_BYTES, EMOTE_NAME, EMOTES_AN_HOUR, EMOTES_BYTES, EMOTES_MOST, emoteKey, emoteKind, EMOTE_TYPES } from "./emotes";
 import { type Research, type Support, researchShape, researchShown, supportShape, supportShown } from "./support";
-import { BADGES_V, type BadgeId, type BadgeRecord, type Facts, type HiKills, badgesShown, bump, clogFacts, dryFact, hadSet, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
+import { BADGES_V, type BadgeId, type BadgeRecord, type DrySince, type Facts, type HiKills, badgesShown, bump, clogFacts, dryFact, drySince, hadSet, markGot, progressFacts, raise, retireClues, retireSets, retireUnits, retireUnshared, skillFacts, yearPosted } from "./badges";
 import { DROP_RATES } from "./drop-rates";
 import { type Forecast, killsNow, makeForecast, outcome } from "./forecast";
 import { type PlayState, daysOff, fromFight, neighbours, playWorld, readState, readTz, titlesOf, worn } from "./playstyle";
@@ -3806,9 +3806,17 @@ export class Channel extends DurableObject<Env> {
       this.badgeRec = kept;
       // (a driest kept from clue tiers, before it was bosses only: worked out again, once)
       if (retireClues(kept)) {
-        const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES, await this.hiKills());
+        const dry = await this.dryNow(await this.badgesClog());
         if (dry) raise(kept, { dry }, Date.now());
         await this.ctx.storage.put("badges", kept);
+      }
+      // (a driest kept from a set's later pieces counted against every kill, before DRY_SETS: worked out again, once)
+      if (!(await this.ctx.storage.get<boolean>("dry-sets"))) {
+        if (retireSets(kept)) {
+          const dry = await this.dryNow(await this.badgesClog());
+          if (dry) raise(kept, { dry }, Date.now());
+        }
+        await this.ctx.storage.put({ badges: kept, "dry-sets": true });
       }
       // (a record from before the ladders, 12/03/2026: the log's share and the 200m skills taken away and worked out again
       // in their new units, the log's slots and total experience; and the new badges from what's kept now, once)
@@ -3824,12 +3832,22 @@ export class Channel extends DurableObject<Env> {
       record: fights.length, fell: fights.filter((f) => f.died).length, best: fights.filter((f) => (f.times || []).some((t) => t.best)).length,
       notes: this.meta.noteId || this.notes.length, ...this.badgesNow(clog),
     };
-    const dry = dryFact(this.game.kept.counts, clog, DROP_RATES, await this.hiKills());
+    const dry = await this.dryNow(clog);
     if (dry) facts.dry = dry;
     raise(rec, facts, Date.now());
     this.badgeRec = rec;
     await this.ctx.storage.put({ badges: rec, "badges-v": BADGES_V });
     return [rec, true];
+  }
+  /** The driest now from this log: its sets' next pieces counted from when their pieces had were first seen (badges.ts's
+   *  DRY_SETS; storage "dry-since", written only when that changes). */
+  drySinceKept: DrySince | null | undefined;
+  async dryNow(clog: unknown): Promise<ReturnType<typeof dryFact>> {
+    const hi = await this.hiKills();
+    if (this.drySinceKept === undefined) this.drySinceKept = (await this.ctx.storage.get<DrySince>("dry-since")) || null;
+    const [since, changed] = drySince(this.game.kept.counts, clog, hi, this.drySinceKept);
+    if (changed) { this.drySinceKept = since; await this.ctx.storage.put("dry-since", since); }
+    return dryFact(this.game.kept.counts, clog, DROP_RATES, hi, since);
   }
   /** What the game's kept parts say now: the skills, the log, the quests, diaries, combat achievements and counts. */
   badgesNow(clog: unknown): Facts {
@@ -3884,7 +3902,7 @@ export class Channel extends DurableObject<Env> {
       const facts: Facts = { ...skillFacts(k.skills), ...progressFacts({ quests: k.quests, diaries: k.diaries, combat: k.combat, counts: k.counts, music: k.music, worn: k.worn, inv: k.inv }) };
       // (a driest kept from kills counted whole, now that their shares have come: worked out again, once; sharedKills)
       const unshared = retireUnshared(rec, k.counts);
-      const dry = dryFact(this.game.kept.counts, await this.badgesClog(), DROP_RATES, await this.hiKills());
+      const dry = await this.dryNow(await this.badgesClog());
       if (dry) facts.dry = dry;
       const dryWas = rec.dry ? rec.dry.n : 0;
       if (raise(rec, facts, Date.now()) || unshared) await this.badgesSave();
@@ -3898,7 +3916,7 @@ export class Channel extends DurableObject<Env> {
     try {
       this.badgeClog = { data };
       const [rec] = await this.badgesRecord();
-      const facts = clogFacts(data), dry = dryFact(this.game.kept.counts, data, DROP_RATES, await this.hiKills());
+      const facts = clogFacts(data), dry = await this.dryNow(data);
       if (dry) facts.dry = dry;
       const was = (rec.dry?.items || []).filter((i) => !i.got).map((i) => i.id);
       const rose = raise(rec, facts, Date.now()), got = markGot(rec, hadSet(data));
@@ -4037,7 +4055,7 @@ export class Channel extends DurableObject<Env> {
    *  its kills past the mark a MISS) and told to the Directory; then, with none open, a new one from its driest now.
    *  `had`: the log's items when the log just came (null: the game's counts came). A request only when one settles or
    *  opens. */
-  forecastCheck(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true }[] } | null, had: Set<number> | null): void {
+  forecastCheck(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true; after?: string[] }[] } | null, had: Set<number> | null): void {
     if (this.env.FORECASTS !== "1") return;
     const f = this.meta.forecast, now = Date.now();
     if (f) {
@@ -4053,9 +4071,10 @@ export class Channel extends DurableObject<Env> {
     this.forecastOpen(dry, had, now);
   }
 
-  forecastOpen(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true }[] } | null, had: Set<number> | null, now: number): void {
+  forecastOpen(dry: { n: number; items: { id: number; name: string; from: string[]; kills: number; got?: true; after?: string[] }[] } | null, had: Set<number> | null, now: number): void {
     if (this.meta.forecast || this.meta.forecastOff || !this.droughtable() || !dry) return;
-    const item = dry.items.find((i) => !i.got && !(had && had.has(i.id)));
+    // (a set's next piece counted since a piece came is left out: its kills aren't the boss's whole count, the forecast's start)
+    const item = dry.items.find((i) => !i.got && !i.after && !(had && had.has(i.id)));
     const made = item ? makeForecast(this.name, item, dry.n, now) : null;
     if (!made) return;
     this.meta.forecast = made;
@@ -4097,7 +4116,9 @@ export class Channel extends DurableObject<Env> {
     // (its badges too: the name handed out again starts with none; badges.ts)
     this.badgeRec = null;
     this.badgeClog = null;
-    await this.ctx.storage.delete(["badges", "badges-v"]);
+    this.hiKillsKept = undefined;
+    this.drySinceKept = undefined;
+    await this.ctx.storage.delete(["badges", "badges-v", "hikills", "dry-since", "dry-sets"]); // (and the kills and sets the driest counted from)
     for (const role of ["transmit", "desk", "sound", "game", "tend"] as Role[]) {
       for (const ws of this.sockets(role)) this.close(ws, 4003, "this channel was taken back");
     }

@@ -3,7 +3,7 @@
 //
 //   node test/badges_test.mts   (or npm test)
 import { deepStrictEqual, ok, strictEqual } from "node:assert";
-import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bossKills, bump, clogFacts, dryFact, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireUnits, retireUnshared, sharedKills, skillFacts, yearPosted } from "../src/badges.ts";
+import { BADGE_IDS, BADGES_SHOWN, CHAMPION_CAPE, DIZANAS_QUIVER, type BadgeRecord, badgesShown, bossKills, bump, clogFacts, dryFact, drySince, hadSet, killsFor, markGot, progressFacts, raise, retireClues, retireSets, retireUnits, retireUnshared, sharedKills, skillFacts, yearPosted } from "../src/badges.ts";
 import { killsFromHiscores, killsFromWom } from "../src/witness.ts";
 import { BADGE_LAYOUT_IDS, BADGES_HUNG, BADGES_SHOWN as LAYOUT_SHOWN, layoutShape } from "../src/keep.ts";
 
@@ -274,6 +274,57 @@ test("bone dry counts the hiscores' kills where they're more than the chat's (12
   const d = dryFact(counts, CLOG, { nex: { 26370: 1 / 516 } }, hi)!;
   strictEqual(d.n, 2.3);
   deepStrictEqual(d.items.map((i) => [i.id, i.from, i.kills]), [[26370, ["Nex"], 1234]]);
+});
+
+test("a set that drops piece after piece: only the next counts, from when a piece was first seen had (12/16/2026)", () => {
+  const log = (had: number[][]) => ({
+    read: T, tabs: [{ name: "Bosses", pages: [{ name: "Alchemical Hydra", items: [22966, 22973, 22971, 22969] }, { name: "Araxxor", items: [29790, 29792, 29794] }] }],
+    names: { "22966": "Hydra's claw", "22973": "Hydra's eye", "22971": "Hydra's fang", "22969": "Hydra's heart", "29790": "Noxious point", "29792": "Noxious blade", "29794": "Noxious pommel" }, had,
+  });
+  const R = { alchemical_hydra: { "22966": 0.000999, "22969": 0.0055218, "22971": 0.0055218, "22973": 0.0055218 }, araxxor: { "29790": 0.005, "29792": 0.005, "29794": 0.005 } };
+  // (none of the Hydra's had: the eye alone, from day one; never the fang or heart)
+  const none = dryFact({ kills: { "Alchemical Hydra": 744 } }, log([]), R)!;
+  deepStrictEqual(none, { n: 4.1, items: [{ id: 22973, name: "Hydra's eye", from: ["Alchemical Hydra"], kills: 744 }] });
+  // (the eye had: the fang next, but its kills since aren't known, so nothing from the Hydra till a count's seen)
+  const eye = log([[22973, 1]]), counts = { kills: { "Alchemical Hydra": 744 } };
+  const d0 = dryFact(counts, eye, R);
+  ok(!d0 || d0.items.every((i) => i.id === 22966), "only the claw, never the fang or heart: " + JSON.stringify(d0));
+  const [since, changed] = drySince(counts, eye, null, null);
+  ok(changed);
+  deepStrictEqual(since, { alchemical_hydra: { had: [22973], kills: 744 } });
+  ok(!drySince(counts, eye, null, since)[1]); // (kept while the pieces had stay the same)
+  // (200 kills on: the fang, from those 200, the heart still not)
+  const later = { kills: { "Alchemical Hydra": 944 } }, d1 = dryFact(later, eye, R, null, since)!;
+  deepStrictEqual(d1.items.find((i) => i.id === 22971), { id: 22971, name: "Hydra's fang", from: ["Alchemical Hydra"], kills: 200, after: ["Hydra's eye"] });
+  ok(!d1.items.some((i) => i.id === 22969 || i.id === 22973));
+  strictEqual(d1.n, 1.1);
+  // (the fang came: the heart next, counted from when it was seen, the eye's count gone)
+  const fang = log([[22973, 1], [22971, 1]]), [s2, c2] = drySince(later, fang, null, since);
+  ok(c2);
+  deepStrictEqual(s2, { alchemical_hydra: { had: [22973, 22971], kills: 944 } });
+  ok(!(dryFact(later, fang, R, null, s2)?.items || []).some((i) => i.id === 22969));
+  // (every piece had: nothing kept, nothing dry from the set)
+  deepStrictEqual(drySince(later, log([[22973, 1], [22971, 1], [22969, 1]]), null, s2), [{}, true]);
+  // (no kill count yet: no baseline taken, so nothing's counted from a wrong start)
+  deepStrictEqual(drySince({ kills: {} }, eye, null, null), [{}, false]);
+  // (Araxxor's halberd has no order: each piece missing, at the set's rate; one had, the other two from when it was seen)
+  const ax = dryFact({ kills: { Araxxor: 400 } }, log([]), { araxxor: R.araxxor })!;
+  deepStrictEqual(ax.items.map((i) => i.id), [29790, 29792, 29794]);
+  strictEqual(ax.n, 2);
+  const pt = log([[29790, 1]]), [s3] = drySince({ kills: { Araxxor: 400 } }, pt, null, null);
+  strictEqual(dryFact({ kills: { Araxxor: 400 } }, pt, { araxxor: R.araxxor }, null, s3), null);
+  const ax2 = dryFact({ kills: { Araxxor: 700 } }, pt, { araxxor: R.araxxor }, null, s3)!;
+  deepStrictEqual(ax2.items.map((i) => [i.id, i.kills, i.after]), [[29792, 300, ["Noxious point"]], [29794, 300, ["Noxious point"]]]);
+  // (a kept driest from the fang and heart counted against every kill: worked out again; one without, left)
+  const wrong: BadgeRecord = { dry: { n: 4.1, at: T, items: [{ id: 22969, name: "Hydra's heart", from: ["Alchemical Hydra"], kills: 744 }, { id: 22971, name: "Hydra's fang", from: ["Alchemical Hydra"], kills: 744 }] } };
+  ok(retireSets(wrong));
+  ok(!("dry" in wrong));
+  const right: BadgeRecord = { dry: { n: 1.9, at: T, items: [{ id: 26370, name: "Ancient hilt", from: ["Nex"], kills: 1000 }] } };
+  ok(!retireSets(right));
+  strictEqual(right.dry!.n, 1.9);
+  // (shown with its pieces had, a copy)
+  const shown = badgesShown({ dry: { n: 1.1, at: T, items: d1.items } });
+  deepStrictEqual(shown.dry!.items![0].after, ["Hydra's eye"]);
 });
 
 for (const [name, f] of tests) {
