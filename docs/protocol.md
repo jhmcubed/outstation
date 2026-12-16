@@ -2037,7 +2037,7 @@ break, for the titles), `neighbour` (another open page fought the same boss with
 the Directory's answer to `PUT /stars`, `{"first": true}`).
 
 The titles (playstyle.ts's `TITLES`) each come from one badge's kept count, so one had is never lost. `GET /proof` carries
-`"titles": [{id, have, need, got?}]` beside the badges; the layout's `"title": {id, place: "pre" | "post"}` is the one
+`"titles": [{id, have, need, got?}]` beside the badges (and `"drySince"`, `{<metric>: {had: [ids], kills}}`, where a set that drops piece after piece is counted from: badges.ts's `DRY_SETS`; the page's goal list counts the next piece from those kills); the layout's `"title": {id, place: "pre" | "post"}` is the one
 worn (shown only once it's had).
 
 The drought (`relay/src/drought.ts`): each open page's driest, told by its channel to the Directory (`PUT /drought`), the

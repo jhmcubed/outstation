@@ -3971,12 +3971,16 @@ export class Channel extends DurableObject<Env> {
   /** The badges as the page's proof carries them (badges.ts's badgesShown): to anyone for a page open to anyone and not
    *  marked unproven (as the chat's !outside: a name claimed by someone else, never proven, would show their game under
    *  the player's name); to the page's own key always. */
-  async badgesField(own: boolean): Promise<{ badges?: ReturnType<typeof badgesShown>; titles?: ReturnType<typeof titlesOf> }> {
+  async badgesField(own: boolean): Promise<{ badges?: ReturnType<typeof badgesShown>; titles?: ReturnType<typeof titlesOf>; drySince?: DrySince }> {
     if (!own && (this.meta.code || this.meta.unproven)) return {};
     try {
       const rec = (await this.badgesRecord())[0], shown = badgesShown(rec);
+      // (and where a set that drops piece after piece is counted from, 12/16/2026: the page's goal list counts the next
+      // piece from the same kills; badges.ts's drySince, storage "dry-since", already read with the badges)
+      if (this.drySinceKept === undefined) this.drySinceKept = (await this.ctx.storage.get<DrySince>("dry-since")) || null;
+      const since = this.drySinceKept && Object.keys(this.drySinceKept).length ? this.drySinceKept : null;
       // (and the titles, each with how far along: playstyle.ts, 12/06/2026)
-      return { ...(Object.keys(shown).length ? { badges: shown } : {}), titles: titlesOf(rec as never) };
+      return { ...(Object.keys(shown).length ? { badges: shown } : {}), titles: titlesOf(rec as never), ...(since ? { drySince: since } : {}) };
     } catch { return {}; }
   }
 

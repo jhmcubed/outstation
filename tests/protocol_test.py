@@ -4463,6 +4463,8 @@ class LogLine(Base):
         b = proof()["badges"]
         self.assertEqual(b["dry"]["n"], 1.1)
         self.assertEqual(b["dry"]["items"], [{"id": 22971, "name": "Hydra's fang", "from": ["Alchemical Hydra"], "kills": 200, "after": ["Hydra's eye"]}])
+        # (and where the fang is counted from, for the page's goal list: 12/16/2026)
+        self.assertEqual(proof()["drySince"], {"alchemical_hydra": {"had": [22973], "kills": 744}})
 
     async def test_badges_are_kept_and_only_rise(self):
         # (12/03/2026; relay/src/badges.ts: worked out from what the plugin already sends, kept so a badge only rises,
