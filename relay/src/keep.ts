@@ -366,6 +366,10 @@ function modelShape(d: Record<string, unknown>, top: boolean, part = false): unk
 export const ARRANGE_READING = ["sec-skills", "sec-deeds", "sec-mega", "sec-pets", "sec-next", "sec-easy-ca", "sec-gains", "sec-movements",
   "sec-kills", "sec-rates", "sec-field", "sec-delve"];
 export const ARRANGE_WIDE = ["sec-year", "sec-heat", "sec-case"];
+// (the badge case, 12/16/2026, ghillie: "the badge case should also be hidable completely like the other sections are":
+// it stays where it is, under the top of the file, so it's in no box, only kept from visitors in off; ghillie's
+// arrange.js, its "case" part)
+export const ARRANGE_OFF_ONLY = ["sec-badgecase"];
 // (11/21/2026, round nine: "reports", the readings and the field reports, and "talk", the register and the aether, panels
 // of their own apart from the outstation's screen, which keeps only the transmission and its chat; hero.js's KNOWN)
 export const HERO_PANELS = ["who", "screen", "stage", "kit", "form", "goal", "where", "encounter", "clips", "bank", "reports", "talk"];
@@ -516,7 +520,7 @@ export function layoutShape(d: unknown): Record<string, unknown> | string {
         }
         boxes[box] = ids.slice();
       }
-      const all = [...ARRANGE_READING, ...ARRANGE_WIDE], off: string[] = [];
+      const all = [...ARRANGE_READING, ...ARRANGE_WIDE, ...ARRANGE_OFF_ONLY], off: string[] = [];
       if (a.off.length > all.length) return "arrange's off: its sections";
       for (const id of a.off) {
         if (typeof id !== "string" || !all.includes(id)) return "arrange's off: a section the page doesn't have";
