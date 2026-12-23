@@ -1917,9 +1917,8 @@ Cut again from outstation b5d3af4 (#155) as outside-plugin **70234760a721230082e
 `gradle test`, `hub_check.py`, `start_check.py` on the cut) passed. The first try at it failed to compile the cut:
 `VarClientID` was imported only inside a part the cut drops, so it's named in full now. 7023476 replaces 77cd91c as the
 commit Jace tries (update 11's in-game list, item 11 is the pop-up) and, once he's said to send it, the `commit=` the
-Hub would get. Update 11 has since been cut again for the Agility laps (below) as 2529d98, which carries the pop-up too and is now the
-commit to try. Still to do: the local world's pop-up test (this session couldn't reach repo.runelite.net or the game's
-cache to run it).
+Hub would get. Update 11 has since been cut again, for the Agility laps (2529d98) and for outside-plugin#44 (34e6527, the commit to
+try now; both below). The local world's pop-up test passed on 34e6527 (12/23/2026).
 
 ## Agility laps in update 11 (12/16/2026)
 
@@ -1931,7 +1930,7 @@ Hub's version) names a lap "lap count" and sends one only at those numbers; the 
 (live from main) reads `counts.laps` and tells an older plugin's laps only at a multiple of 100. The page already shows
 a lap as skilling (ghillie #215, outside-wiki #285).
 
-## Drops deep into long raids (outside-plugin#44, 12/22/2026): two fixes on main, not in update 11's cut
+## Drops deep into long raids (outside-plugin#44, 12/22/2026): two changes, in update 11
 
 A player with several accounts on one PC: only the client running Outside was dropped, 40 to 50 minutes and more into
 raids, and had to log in again. A commenter suspected the recording's split at 5,000 ticks (`split()`, `startingState()`,
@@ -1951,4 +1950,11 @@ What changed:
   issue's second finding, reproduced): each job reads what the other wrote, a save merges by recording and field, under a
   lock (`index.json.lock`). `EncounterQueueTest.twoClientsOneIndex`.
 
-Outside-plugin's update 11 cut (2529d98) doesn't have them: cut it again to take them, or send them after it.
+**In update 11** (ghillie, 12/23/2026: "yes into update 11"). Cut again from outstation 06ec95e (#163) as outside-plugin
+**34e6527de88181260eca35d55b0fa649f92a6ac3**, which replaces 2529d98 as the commit to try and, once he's said to send
+it, the `commit=` the Hub would get. On that commit: `hub_cut.py --check` matches, `gradle test` (236 tests),
+`hub_check.py` and `start_check.py` pass. In the local world with `-ea`: the stage set 16 of 16; the server frozen
+mid-raid gave the reporter's 15 s of silence and the new log line; another writer's marks in `index.json` survived the
+client's saves; a pop-up slot outside a fight (a glimpse) and in one (named in the recording), the notification script's
+events played by the helper (`do varcstr`, then scripts 3346 and 3347), since the pop-up's own window doesn't open there.
+Nothing of `wiki.outside` failed. Still his: the real-game try (project files `update-11/in-game-test.md`) and the OK.
