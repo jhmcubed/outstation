@@ -6677,6 +6677,14 @@ public class OutsidePlugin extends Plugin
 			}
 
 			// hub:cut glimpses
+			// hub:cut lead
+			@Override
+			public boolean glimpses()
+			{
+				return config.glimpses();
+			}
+			// hub:end lead
+
 			@Override
 			public boolean glimpse(String kind, int level)
 			{

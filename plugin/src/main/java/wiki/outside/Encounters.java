@@ -685,6 +685,14 @@ final class Encounters
 		{
 			return false;
 		}
+		// hub:cut lead
+
+		/** whether glimpses are on at all (the seconds before one are kept only then) */
+		default boolean glimpses()
+		{
+			return false;
+		}
+		// hub:end lead
 		// hub:cut kinds
 
 		/** whether a glimpse of this kind is ticked, with its words (a clue's tier, from "Clues from") */
@@ -860,6 +868,13 @@ final class Encounters
 	/** the glimpse this recording is (its kind), or null; the glimpse asked for by the next start(); its end's tick */
 	private String glimpse, glimpseNext;
 	private int glimpseEnd = -1;
+	// hub:cut lead
+	/** the last seconds with nothing recording, for a glimpse to begin with; the ones the glimpse starting has, while its
+	 *  first lines are written; and the client cycle those are of (-1: now) */
+	private final GlimpseLead lead = new GlimpseLead();
+	private List<GlimpseLead.Tick> leadIn = Collections.emptyList();
+	private int leadCycle = -1;
+	// hub:end lead
 	// hub:cut kinds
 	/** the game's tick an encounter (not a glimpse) last ended at, or -1 */
 	private int encounterEnded = -1;
@@ -1093,6 +1108,14 @@ final class Encounters
 		{
 			header.addProperty("glimpse", glimpse);
 		}
+		// hub:cut lead
+		leadIn = glimpse != null && client.getGameState() == GameState.LOGGED_IN ? lead.ticks() : Collections.emptyList();
+		if (!leadIn.isEmpty())
+		{
+			header.addProperty("lead", leadIn.size());
+			leadCycle = leadIn.get(0).tick().get("c").getAsInt();
+		}
+		// hub:end lead
 		// hub:end glimpses
 		if (partNo > 1)
 		{
@@ -1139,6 +1162,11 @@ final class Encounters
 		{
 			startingState();
 		}
+		// hub:cut lead
+		leadIn = Collections.emptyList();
+		leadCycle = -1;
+		lead.clear();
+		// hub:end lead
 		log.debug("outside: encounter {} started", recording.fileName());
 		host.recording(words(), true);
 	}
@@ -1180,6 +1208,12 @@ final class Encounters
 			s.addProperty("xp", client.getSkillExperience(skill));
 			s.addProperty("level", client.getRealSkillLevel(skill));
 			s.addProperty("boosted", client.getBoostedSkillLevel(skill));
+			// hub:cut lead
+			if (!leadIn.isEmpty())
+			{
+				statValues(s, leadIn.get(0).stats[skill.ordinal()]);
+			}
+			// hub:end lead
 		}
 		// (Outside's: the varps already set, as var lines of a whole varp)
 		if (!bankPinShowing())
@@ -1213,6 +1247,13 @@ final class Encounters
 					}
 					for (TileItem item : items)
 					{
+						// hub:cut lead
+						if (!leadIn.isEmpty() && lead.fresh(item))
+						{
+							// (it landed in the seconds before: its own line says when)
+							continue;
+						}
+						// hub:end lead
 						defineItem(item.getId());
 						JsonObject line = emit("item");
 						line.addProperty("id", item.getId());
@@ -1223,6 +1264,9 @@ final class Encounters
 				}
 			}
 		}
+		// hub:cut lead
+		writeLead();
+		// hub:end lead
 		// (the graphics already on tiles, and the projectiles already in flight)
 		for (GraphicsObject gfx : wv.getGraphicsObjects())
 		{
@@ -1244,6 +1288,218 @@ final class Encounters
 		animated.clear();
 		scanObjects(false);
 	}
+
+	// hub:cut lead
+
+	/** Each skill's experience, level and boosted level now, in Skill's order. */
+	private int[][] stats()
+	{
+		Skill[] all = Skill.values();
+		int[][] out = new int[all.length][];
+		for (int i = 0; i < all.length; i++)
+		{
+			out[i] = new int[]{client.getSkillExperience(all[i]), client.getRealSkillLevel(all[i]), client.getBoostedSkillLevel(all[i])};
+		}
+		return out;
+	}
+
+	private static void statValues(JsonObject line, int[] v)
+	{
+		line.addProperty("xp", v[0]);
+		line.addProperty("level", v[1]);
+		line.addProperty("boosted", v[2]);
+	}
+
+	/** A container's items as {id, quantity} pairs, or null for none. */
+	private static int[][] pairs(ItemContainer container)
+	{
+		if (container == null)
+		{
+			return null;
+		}
+		Item[] items = container.getItems();
+		int[][] out = new int[items.length][];
+		for (int i = 0; i < items.length; i++)
+		{
+			out[i] = new int[]{items[i].getId(), items[i].getQuantity()};
+		}
+		return out;
+	}
+
+	private void itemsLine(int[][] pairs, String which)
+	{
+		if (pairs == null)
+		{
+			return;
+		}
+		JsonObject line = emit("items");
+		line.addProperty("which", which);
+		JsonArray items = new JsonArray();
+		for (int[] item : pairs)
+		{
+			defineItem(item[0]);
+			JsonArray pair = new JsonArray();
+			pair.add(item[0]);
+			pair.add(item[1]);
+			items.add(pair);
+		}
+		line.add("items", items);
+	}
+
+	/** Whether the seconds before a glimpse are kept now: nothing recording, glimpses on, and one may start here. */
+	private boolean leading()
+	{
+		return recording == null && host.glimpses() && mayStart();
+	}
+
+	/** A tick with nothing recording, kept for a glimpse to begin with (GlimpseLead). */
+	private void leadTick()
+	{
+		if (!leading())
+		{
+			lead.clear();
+			return;
+		}
+		JsonObject tick = EncounterSnap.line("tick", 0, client.getGameCycle());
+		tick.addProperty("abs", client.getTickCount());
+		tick.addProperty("ms", System.currentTimeMillis());
+		Player me = client.getLocalPlayer();
+		if (me != null)
+		{
+			tick.add("me", self(me));
+		}
+		tick.add("ui", ui());
+		WorldView wv = client.getTopLevelWorldView();
+		JsonArray npcs = new JsonArray();
+		for (NPC npc : wv.npcs())
+		{
+			npcs.add(EncounterSnap.actor(client, npc));
+		}
+		tick.add("npcs", npcs);
+		if (host.otherPlayers())
+		{
+			JsonArray others = new JsonArray();
+			for (Player player : wv.players())
+			{
+				if (player != me)
+				{
+					others.add(EncounterSnap.actor(client, player));
+				}
+			}
+			tick.add("players", others);
+		}
+		lead.end(tick, pairs(client.getItemContainer(InventoryID.INV)), pairs(client.getItemContainer(InventoryID.WORN)), stats());
+	}
+
+	/** An actor's line with nothing recording, kept for the glimpse that may start. */
+	private JsonObject leadLine(String event)
+	{
+		JsonObject line = EncounterSnap.line(event, 0, client.getGameCycle());
+		lead.add(line);
+		return line;
+	}
+
+	/** Whether an actor's animation or graphic is kept with nothing recording. */
+	private boolean leadWants(Actor actor)
+	{
+		return recording == null && actor != null && host.glimpses() && client.getGameState() == GameState.LOGGED_IN
+			&& (actor instanceof NPC || actor == client.getLocalPlayer() || actor instanceof Player && host.otherPlayers());
+	}
+
+	/** The seconds before a glimpse, written as its first ticks, after what was there as they began; then what changed
+	 *  since the last of them, and the lines of the tick under way. */
+	private void writeLead()
+	{
+		if (leadIn.isEmpty())
+		{
+			return;
+		}
+		WorldView wv = client.getTopLevelWorldView();
+		Set<Integer> npcs = new HashSet<>(), others = new HashSet<>();
+		for (NPC npc : wv.npcs())
+		{
+			npcs.add(npc.getIndex());
+			moves(npc);
+		}
+		for (Player player : wv.players())
+		{
+			others.add(player.getId());
+			if (players || player == client.getLocalPlayer())
+			{
+				moves(player);
+			}
+		}
+		GlimpseLead.Tick was = leadIn.get(0);
+		for (GlimpseLead.Tick k : leadIn)
+		{
+			leadCycle = k.tick().get("c").getAsInt();
+			for (JsonObject line : k.lines)
+			{
+				if (line == k.tick())
+				{
+					leadChanges(was, k.inv, k.worn, k.stats);
+					GlimpseLead.only(line, "npcs", npcs::contains);
+					if (players)
+					{
+						GlimpseLead.only(line, "players", others::contains);
+					}
+					else
+					{
+						line.remove("players");
+					}
+				}
+				leadWrite(line, npcs, others);
+			}
+			recording.endTick();
+			was = k;
+		}
+		leadCycle = -1;
+		for (JsonObject line : lead.under())
+		{
+			leadWrite(line, npcs, others);
+		}
+		leadChanges(was, pairs(client.getItemContainer(InventoryID.INV)), pairs(client.getItemContainer(InventoryID.WORN)), stats());
+	}
+
+	/** A kept line written at the recording's tick; one of an actor gone since isn't. */
+	private void leadWrite(JsonObject line, Set<Integer> npcs, Set<Integer> others)
+	{
+		JsonObject who = line.has("who") ? line.getAsJsonObject("who") : null;
+		if (who != null && who.has("i") && !("npc".equals(who.get("k").getAsString()) ? npcs : players ? others : Collections.<Integer>emptySet())
+			.contains(who.get("i").getAsInt()))
+		{
+			return;
+		}
+		if ("item".equals(line.get("e").getAsString()))
+		{
+			defineItem(line.get("id").getAsInt());
+		}
+		recording.add(GlimpseLead.at(line, recording.ticks()));
+	}
+
+	/** What's carried, worn and trained written where it differs from a tick kept. */
+	private void leadChanges(GlimpseLead.Tick was, int[][] inv, int[][] worn, int[][] stats)
+	{
+		if (!GlimpseLead.same(was.inv, inv))
+		{
+			itemsLine(inv, "inv");
+		}
+		if (!GlimpseLead.same(was.worn, worn))
+		{
+			itemsLine(worn, "worn");
+		}
+		for (Skill skill : Skill.values())
+		{
+			int[] v = stats[skill.ordinal()];
+			if (!java.util.Arrays.equals(v, was.stats[skill.ordinal()]))
+			{
+				JsonObject s = emit("stat");
+				s.addProperty("skill", skill.name());
+				statValues(s, v);
+			}
+		}
+	}
+	// hub:end lead
 
 	/**
 	 * Stops the recording: its end line, then it's closed and packed on its own thread. {@code dropTick}: the lines of
@@ -1663,6 +1919,12 @@ final class Encounters
 	private JsonObject emit(String event)
 	{
 		JsonObject line = EncounterSnap.line(event, recording.ticks(), client.getGameCycle());
+		// hub:cut lead
+		if (leadCycle >= 0)
+		{
+			line.addProperty("c", leadCycle);
+		}
+		// hub:end lead
 		recording.add(line);
 		return line;
 	}
@@ -1702,6 +1964,9 @@ final class Encounters
 		if (recording == null)
 		{
 			autoStartByArea();
+			// hub:cut lead
+			leadTick();
+			// hub:end lead
 			return;
 		}
 		// (somewhere dangerous: stopped, this tick's lines never written)
@@ -2833,6 +3098,13 @@ final class Encounters
 		}
 		// hub:end kinds
 		// hub:end glimpses
+		// hub:cut lead
+		if (event.getGameState() != GameState.LOGGED_IN)
+		{
+			// (another map, or another account: the seconds before never cross it)
+			lead.clear();
+		}
+		// hub:end lead
 		switch (event.getGameState())
 		{
 			case LOADING:
@@ -3195,6 +3467,14 @@ final class Encounters
 		JsonObject line = emit("npc_spawn");
 		EncounterSnap.actor(client, npc).entrySet().forEach(entry -> line.add(entry.getKey(), entry.getValue()));
 		line.addProperty("init", initial);
+		// hub:cut lead
+		JsonObject before = initial && !leadIn.isEmpty() ? GlimpseLead.actor(leadIn.get(0).tick(), "npcs", npc.getIndex()) : null;
+		if (before != null)
+		{
+			// (where it stood as the seconds before began)
+			before.entrySet().forEach(entry -> line.add(entry.getKey(), entry.getValue()));
+		}
+		// hub:end lead
 		EncounterSnap.overrides(line, npc);
 	}
 
@@ -3361,6 +3641,16 @@ final class Encounters
 	public void onAnimationChanged(AnimationChanged event)
 	{
 		Actor actor = event.getActor();
+		// hub:cut lead
+		if (leadWants(actor))
+		{
+			JsonObject before = leadLine("anim");
+			before.add("who", EncounterSnap.ref(client, actor));
+			before.addProperty("a", actor.getAnimation());
+			before.addProperty("o", actor.getCurrentOrientation());
+			EncounterSnap.actorTile(before, actor);
+		}
+		// hub:end lead
 		if (!wanted(actor))
 		{
 			return;
@@ -3378,6 +3668,14 @@ final class Encounters
 	public void onGraphicChanged(GraphicChanged event)
 	{
 		Actor actor = event.getActor();
+		// hub:cut lead
+		if (leadWants(actor))
+		{
+			JsonObject before = leadLine("spot");
+			before.add("who", EncounterSnap.ref(client, actor));
+			before.add("spot", EncounterSnap.spotAnims(actor));
+		}
+		// hub:end lead
 		if (!wanted(actor))
 		{
 			return;
@@ -4090,6 +4388,16 @@ final class Encounters
 	{
 		// Unlike objects, ground items aren't in the map dump: the ones already lying there when a map loads arrive as
 		// spawns during the load, so they're recorded then too
+		// hub:cut lead
+		if (recording == null && host.glimpses() && client.getGameState() == GameState.LOGGED_IN)
+		{
+			JsonObject before = EncounterSnap.line("item", 0, client.getGameCycle());
+			before.addProperty("id", event.getItem().getId());
+			before.addProperty("qty", event.getItem().getQuantity());
+			EncounterSnap.tile(before, client.getTopLevelWorldView(), event.getTile().getLocalLocation(), event.getTile().getPlane());
+			lead.landed(event.getItem(), before);
+		}
+		// hub:end lead
 		if (recording != null)
 		{
 			defineItem(event.getItem().getId());
@@ -5292,6 +5600,14 @@ final class Encounters
 
 	private void containers(ItemContainer container, String which)
 	{
+		// hub:cut lead
+		if (!leadIn.isEmpty())
+		{
+			// (the start of a glimpse with the seconds before it: as they were then)
+			itemsLine("inv".equals(which) ? leadIn.get(0).inv : leadIn.get(0).worn, which);
+			return;
+		}
+		// hub:end lead
 		if (container == null)
 		{
 			return;
