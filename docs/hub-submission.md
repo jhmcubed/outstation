@@ -1958,3 +1958,25 @@ mid-raid gave the reporter's 15 s of silence and the new log line; another write
 client's saves; a pop-up slot outside a fight (a glimpse) and in one (named in the recording), the notification script's
 events played by the helper (`do varcstr`, then scripts 3346 and 3347), since the pop-up's own window doesn't open there.
 Nothing of `wiki.outside` failed. Still his: the real-game try (project files `update-11/in-game-test.md`) and the OK.
+
+## The seconds before a glimpse (12/23/2026, hub part `lead`, for the update after 11)
+
+Jace, of drux's Carpenter's trousers: "the glimpse replay also starts with his collection log item already in his inventory,
+rather than starting from a couple seconds before". A glimpse started at the game's own line, so what it's of had already
+happened.
+
+- `GlimpseLead`: while nothing records, glimpses are on and one may start, the last 4 ticks (about 2.4 seconds) are kept in
+  memory: where everyone stood, the animations and graphics begun, the items landed, what was carried and worn, the skills.
+  A glimpse writes them as its first ticks and says how many in its header's `lead`; its own few ticks after the line are as
+  they were. Hitsplats, projectiles and sounds aren't kept.
+- Nothing kept is written or sent unless a glimpse starts. It's emptied when a map loads, on logging out or hopping, and
+  in the Wilderness, a PvP area or world; other players only with their switch on. No new switch.
+- The scene moment (the dots and the Discord picture) still begins at the line.
+- **Not in update 11**: the part isn't in `SUBMITTED`, and `hub_cut.py --check` still matches outside-plugin 34e6527.
+- The page needs nothing for it: a glimpse with no `lead` shows its first tick as it began (ghillie#222).
+
+Checked (cloud, 12/23/2026): `gradle test` passes, `GlimpseLeadTest` with it; in the local world, the whole plugin with
+`-ea`: a sword given and a log line two ticks later, walking: the file has the player's four ticks of walking, the sword
+arriving at tick 2 and the line at tick 4, and the page plays it so.
+**To try before it's sent**: a pet, a level (the old level in the first ticks), a drop (landing, not already lying there),
+and a glimpse just after a teleport (a shorter `lead`, or none).
