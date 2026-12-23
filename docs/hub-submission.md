@@ -1930,3 +1930,25 @@ tickets apart, in `counts.laps`, only at a multiple of 100, and drops a lap kept
 Hub's version) names a lap "lap count" and sends one only at those numbers; the year leaves laps out. The relay
 (live from main) reads `counts.laps` and tells an older plugin's laps only at a multiple of 100. The page already shows
 a lap as skilling (ghillie #215, outside-wiki #285).
+
+## Drops deep into long raids (outside-plugin#44, 12/22/2026): two fixes on main, not in update 11's cut
+
+A player with several accounts on one PC: only the client running Outside was dropped, 40 to 50 minutes and more into
+raids, and had to log in again. A commenter suspected the recording's split at 5,000 ticks (`split()`, `startingState()`,
+the packing). **The recording of one dropped raid says it isn't the split** (Chambers of Xeric, 10,292 ticks): the ticks
+at 5,000 and 10,000 came on time (587 to 635 ms), the drop was 292 ticks (about 3 minutes) after the second split, and
+the longest late ticks (about 1.1 s) were map loads, thousands of ticks earlier for the most part. At the drop the client
+ran at full speed (50 cycles a second, his clicks recorded) while no game tick came for 752 cycles, 15 s, then the login
+screen: the server's side of the connection went silent. Three other long raids of theirs crossed the split and
+finished. Nothing found in the plugin explains the silence (it sends the game nothing but the collection log's Search,
+on a press; no hourly update or fight upload fell near it). **The cause is still unknown and this isn't a fix for it.**
+
+What changed:
+- `Encounters.lostLine`: a login screen (or a lost connection) 10 s or more after the last game tick is said in
+  `client.log` at info, with the recording's part and tick, the longest it held the client's thread, and what was being
+  packed. The next report has it.
+- `EncounterShelf`: two RuneLites on one recordings folder no longer lose each other's entries in `index.json` (the same
+  issue's second finding, reproduced): each job reads what the other wrote, a save merges by recording and field, under a
+  lock (`index.json.lock`). `EncounterQueueTest.twoClientsOneIndex`.
+
+Outside-plugin's update 11 cut (2529d98) doesn't have them: cut it again to take them, or send them after it.
