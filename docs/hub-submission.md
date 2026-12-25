@@ -1990,8 +1990,12 @@ outside-wiki, held as draft pull requests until then), the guide's `HUB` goes to
 
 ghillie: "update our screenshots for the hub page and our github page if any are outdated like my profile page view", "and any
 stale text on either page". On outside-plugin's main, not in 89c89a6: the Hub's page shows the README of the commit it
-builds, pictures linked by commit, so it has them only when a later `commit=` does. From here on the cut's README.md and
-assets are ahead of 89c89a6; its code is the same.
+builds, pictures linked by commit, so it has them only when a later `commit=` does.
+
+**Added to update 11 the same day** (ghillie chose "Add them to update 11 now"): runelite/plugin-hub#23142 now gets outside-plugin
+**510ad29c9673845517316eea5afd154c05ecc8d6** (the fork's `outside-update-11`, d58f283). Between 89c89a6 and it only README.md
+and assets/ differ, so ghillie's try in the game stands. On 510ad29 itself: `gradle test` (238), `hub_check.py`, `start_check.py`
+and `hub_cut.py --check` passed.
 
 - **Pictures** (outside-plugin 17e3acd): page.png (sburb's page at 1220 wide, the model's `start` set to 3.55 and `turn` to 0
   for the shot, the angle the old one had), replay.png (tick 7767, where the crossbows now show), encounter-page.png (tick
