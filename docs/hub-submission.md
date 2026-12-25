@@ -1983,8 +1983,9 @@ ghillie tried 89c89a6 in the game on 12/25/2026 (two RuneLites at once with a re
 and shown, the names on the cards, Open, the Discord and GitHub buttons, Nex kills going up by themselves, two webhooks),
 nothing of `wiki.outside`'s in the client log, and chose "Yes, send 89c89a6". The fork's branch `outside-update-11` (64a3246)
 changes only `commit=`; ghillie opened **runelite/plugin-hub#23142** the same day. The Hub's build passed (12/25), labels
-"plugin change" and "size-l". Waiting on the Hub's review. When it merges: outside.wiki's page half goes live (ghillie and
-outside-wiki, held as draft pull requests until then), the guide's `HUB` goes to 11, and its announcement image is posted.
+"plugin change" and "size-l". **Merged 12/25/2026** at outside-plugin 5ee8d57
+(below), and outside.wiki's page half went live the same day (ghillie#229, outside-wiki#297: revisions 156 and 157, the
+guide's `HUB` at 11).
 
 ## The README's pictures and text again (12/25/2026, after update 11 was sent)
 
