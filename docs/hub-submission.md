@@ -1917,8 +1917,8 @@ Cut again from outstation b5d3af4 (#155) as outside-plugin **70234760a721230082e
 `gradle test`, `hub_check.py`, `start_check.py` on the cut) passed. The first try at it failed to compile the cut:
 `VarClientID` was imported only inside a part the cut drops, so it's named in full now. 7023476 replaces 77cd91c as the
 commit Jace tries (update 11's in-game list, item 11 is the pop-up) and, once he's said to send it, the `commit=` the
-Hub would get. Update 11 has since been cut again, for the Agility laps (2529d98) and for outside-plugin#44 (34e6527, the commit to
-try now; both below). The local world's pop-up test passed on 34e6527 (12/23/2026).
+Hub would get. Update 11 has since been cut again, for the Agility laps (2529d98) and for outside-plugin#44 (34e6527), and for the other
+account's recordings (89c89a6, the commit to try now; all below). The local world's pop-up test passed on 34e6527 (12/23/2026).
 
 ## Agility laps in update 11 (12/16/2026)
 
@@ -1968,7 +1968,14 @@ account's card said "on your page", and its Open built an address on the wrong p
 (no button); Open goes to that account's page, and is off for one kept to that account alone; ✕'s question names the
 page. A page moved to a new name takes its fights' entries with it (`EncounterShelf.reconcile`), so they stay the
 player's own. `EncounterQueueTest.whoseRecordingItIs`, `aMovedPagesFightsFollowIt`. ghillie, on the decision card: "Put
-it in update 11". So 34e6527 is replaced once more; the cut and its checks are noted here when made.
+it in update 11".
+
+Cut again from outstation 00d2840 (#167) as outside-plugin **89c89a696068d4dcaad065adcc73db1336bcdc22** (#50), which
+replaces 34e6527 as the commit to try and, once he's said to send it, the `commit=` the Hub would get. On it:
+`hub_cut.py --check` matches, `gradle test` (238 tests), `hub_check.py` and `start_check.py` pass; the local world's
+stage set passes whole with `-ea` and nothing of `wiki.outside` in the log. ghillie's try, 12/25/2026: two RuneLites
+(both recordings kept after restarting both; on 34e6527), an alt linked and shown, and on 89c89a6 the names on the cards,
+Open, and the Discord and GitHub buttons. Left: a real kill going up by itself, two webhooks, the client log, his OK.
 
 ## The seconds before a glimpse (12/23/2026, hub part `lead`, for the update after 11)
 
@@ -1983,7 +1990,7 @@ happened.
 - Nothing kept is written or sent unless a glimpse starts. It's emptied when a map loads, on logging out or hopping, and
   in the Wilderness, a PvP area or world; other players only with their switch on. No new switch.
 - The scene moment (the dots and the Discord picture) still begins at the line.
-- **Not in update 11**: the part isn't in `SUBMITTED`, and `hub_cut.py --check` still matches outside-plugin 34e6527.
+- **Not in update 11**: the part isn't in `SUBMITTED`, and `hub_cut.py --check` still matches outside-plugin 89c89a6.
 - The page needs nothing for it: a glimpse with no `lead` shows its first tick as it began (ghillie#222).
 
 Checked (cloud, 12/23/2026): `gradle test` passes, `GlimpseLeadTest` with it; in the local world, the whole plugin with
