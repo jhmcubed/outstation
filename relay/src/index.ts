@@ -337,6 +337,14 @@ export class Directory extends DurableObject<Env> {
     return this.array;
   }
 
+  /** The feed as anyone may read it (12/25/2026): without the events of a page that's friends only now, those told while
+   *  it was still open among them (sburb's old kills had stayed on the front page after he closed his page). Left out as
+   *  it's read, so a page opened again has them back. */
+  async arrayShown(): Promise<FeedWhole> {
+    const { events, last } = (await this.arrayFeed()).whole(), { rows } = await this.listedRows();
+    return { events: events.filter((e) => !rows.get(e.channel)?.row.code), last };
+  }
+
   /** The shooting stars, read from storage once a wake (the same). */
   starList(): Promise<StarList> {
     this.stars ??= this.ctx.storage.get("stars").then((saved) => StarList.from(saved), (e) => { this.stars = null; throw e; });
@@ -492,7 +500,7 @@ export class Directory extends DurableObject<Env> {
     // the globe's one read (12/04/2026; held.ts, "The globe's one read"): the open list, the whole Array feed and, when
     // asked, the stars and the almanac, in one request to the Directory instead of four
     if (url.pathname === "/globe" && request.method === "GET") {
-      const out: Record<string, unknown> = { ...(await this.openPortalsRead()), feed: (await this.arrayFeed()).whole() };
+      const out: Record<string, unknown> = { ...(await this.openPortalsRead()), feed: await this.arrayShown() };
       // (the drought, 12/06/2026: the Array's dry board, for the front page's chatbox; drought.ts)
       try {
         const rows = (await this.ctx.storage.get<DroughtRow[]>("drought")) || [];
@@ -532,7 +540,7 @@ export class Directory extends DurableObject<Env> {
     if (url.pathname === "/almanac/force") return Response.json((await this.almanacRefresh(true)).status());
     if (url.pathname === "/almanac/status") return Response.json((await this.almanac()).status());
     // the whole feed (12/02/2026): for the Worker's held copy, which answers every GET /array/events from it (held.ts)
-    if (url.pathname === "/array/all" && request.method === "GET") return Response.json((await this.arrayFeed()).whole());
+    if (url.pathname === "/array/all" && request.method === "GET") return Response.json(await this.arrayShown());
     if (url.pathname === "/array") {
       if (request.method === "PUT") {
         const { channel, events } = (await request.json()) as { channel: string; events: ArrayEvent[] };
@@ -543,7 +551,8 @@ export class Directory extends DurableObject<Env> {
         if (feed.add(channel, events).length) await this.ctx.storage.put("array", feed.saved());
         return new Response(null, { status: 204 });
       }
-      return arrayAnswer((await this.arrayFeed()).read(arraySince(url.searchParams.get("since")) ?? undefined));
+      const shown = await this.arrayShown();
+      return arrayAnswer(feedRead(shown.events, shown.last, arraySince(url.searchParams.get("since")) ?? undefined));
     }
     if (url.pathname === "/array/backfill" && request.method === "PUT") {
       // the keeper's (admin(), its events already checked): only for a channel handed out

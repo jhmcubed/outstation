@@ -1434,6 +1434,9 @@ relay-py's `array_events` and `ArrayFeed`.
                                               still kept after the cursor, in one read; "next" the newest id given,
                                               "channel" the one asked (lower case)
 
+A page made friends only (a watch code set) takes the events it told while open off this feed and off `/globe` with it
+(12/25/2026); opened to anyone again, they're back.
+
 **The globe's one read** (12/04/2026, `relay/src/held.ts`): everything outside.wiki's globe reads on a timer, in one
 request instead of five, so an open globe costs the Free plan's daily requests about a quarter of what it did:
 

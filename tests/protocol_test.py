@@ -1747,6 +1747,20 @@ class ArrayEvents(Base):
             {"name": "Skeletal visage", "quantity": 1, "priceEach": 1200000}]}})
         await self.none_of_mine()
 
+    async def test_a_page_made_friends_only_takes_its_old_events_with_it(self):
+        await self.tx()
+        await self.pause(2)
+        await self.dink({"type": "KILL_COUNT", "content": "", "extra": {"boss": "Vorkath", "count": 9}})
+        self.assertEqual(len(await self.mine(1)), 1)
+        put = lambda code: raw("PUT", "/code/%s?key=%s" % (self.ch, self.key), json.dumps({"code": code}).encode(),
+                               {"Content-Type": "application/json"})[0]
+        self.assertEqual(await asyncio.to_thread(put, "friends1"), 200)
+        await self.pause(2)
+        await self.none_of_mine()
+        self.assertEqual(await asyncio.to_thread(put, ""), 200)          # (opened again: back)
+        await self.pause(2)
+        self.assertEqual(len(await self.mine(1)), 1)
+
     async def test_any_page_may_read_it_and_only_read_it(self):
         status, headers, body = await asyncio.to_thread(array_read)
         self.assertEqual(status, 200)
