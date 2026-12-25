@@ -1975,7 +1975,16 @@ replaces 34e6527 as the commit to try and, once he's said to send it, the `commi
 `hub_cut.py --check` matches, `gradle test` (238 tests), `hub_check.py` and `start_check.py` pass; the local world's
 stage set passes whole with `-ea` and nothing of `wiki.outside` in the log. ghillie's try, 12/25/2026: two RuneLites
 (both recordings kept after restarting both; on 34e6527), an alt linked and shown, and on 89c89a6 the names on the cards,
-Open, and the Discord and GitHub buttons. Left: a real kill going up by itself, two webhooks, the client log, his OK.
+Open, and the Discord and GitHub buttons. The rest passed the same day (below).
+
+## Update 11 sent (12/25/2026): runelite/plugin-hub#23142
+
+ghillie tried 89c89a6 in the game on 12/25/2026 (two RuneLites at once with a recording from each account, an alt linked
+and shown, the names on the cards, Open, the Discord and GitHub buttons, Nex kills going up by themselves, two webhooks),
+nothing of `wiki.outside`'s in the client log, and chose "Yes, send 89c89a6". The fork's branch `outside-update-11` (64a3246)
+changes only `commit=`; ghillie opened **runelite/plugin-hub#23142** the same day. The Hub's build passed (12/25), labels
+"plugin change" and "size-l". Waiting on the Hub's review. When it merges: outside.wiki's page half goes live (ghillie and
+outside-wiki, held as draft pull requests until then), the guide's `HUB` goes to 11, and its announcement image is posted.
 
 ## The seconds before a glimpse (12/23/2026, hub part `lead`, for the update after 11)
 
