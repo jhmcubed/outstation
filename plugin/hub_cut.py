@@ -112,6 +112,7 @@ SUBMITTED = ["delve", "model", "bank", "deathbank", "goal", "encounters", "arran
 # whole files that belong to a part (paths under this folder)
 J = "src/main/java/wiki/outside/"
 T = "src/test/java/wiki/outside/"
+R = "src/main/resources/wiki/outside/"
 PART_FILES = {
     "globe": [J + "Follow.java", J + "Behind.java", J + "Activity.java", J + "Stars.java", J + "Sites.java",
               T + "FollowTest.java", T + "ActivityTest.java", T + "StarsTest.java"],
@@ -131,15 +132,16 @@ PART_FILES = {
                    T + "EncounterStripTest.java", T + "EncounterTimesTest.java", T + "EncounterFilesTest.java", T + "EncountersTest.java",
                    T + "EncounterMomentTest.java", T + "EncounterQueueTest.java", T + "RunsTest.java", "NOTICE",
                    # (the boss audit's table, its test and write-up, 11/22/2026)
-                   J + "EncounterBosses.java", T + "EncounterBossesTest.java", "docs/encounter-bosses.md"],
+                   J + "EncounterBosses.java", T + "EncounterBossesTest.java", R + "bosses.txt"],
     "glimpses": [T + "GlimpsesTest.java"],
     "popup": [J + "SlotPopup.java", T + "SlotPopupTest.java"],
     "lead": [J + "GlimpseLead.java", T + "GlimpseLeadTest.java"],
     # (the side tab's Discord and GitHub buttons, 12/07/2026: their two logos are the only pictures it ships)
-    "links": ["src/main/resources"],
+    "links": [R + "discord.png", R + "github.png"],
 }
 # never copied: what's built, and what only this repository needs
-SKIP = {"build", ".gradle", ".git", "hub_cut.py", "discord_areas.py", "__pycache__", "README.md"}
+# (docs, the encounter table's write-up, and its test, since 12/25/2026: the Hub's build needs neither)
+SKIP = {"docs", "EncounterBossesDocTest.java", "build", ".gradle", ".git", "hub_cut.py", "discord_areas.py", "__pycache__", "README.md"}
 # the cut's own files, written under another name there (this folder's README.md, in SKIP, is the whole plugin's)
 HUB_FILES = {"README.hub.md": "README.md", "CONTRIBUTING.hub.md": "CONTRIBUTING.md"}
 TEXT = (".java", ".md", ".gradle", ".properties", ".py", ".txt", ".json")
@@ -250,6 +252,19 @@ def same(a, b):
     return all(same(os.path.join(a, d), os.path.join(b, d)) for d in c.common_dirs)
 
 
+def size(dest):
+    """About how many tokens the Hub's bot counts in a cut's Java (comments, tests, resources and the README out). Its
+    own way of counting isn't published: words and marks counted, on the scale of its one answer (12/25/2026, #23142:
+    214k for 89c89a6, 215.9k here). Its automatic review takes 200k at most."""
+    n = 0
+    for root, _, files in os.walk(os.path.join(dest, "src", "main", "java")):
+        for f in files:
+            with open(os.path.join(root, f), encoding="utf-8") as fh:
+                code = re.sub(r'''("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|/\*.*?\*/|//[^\n]*''', lambda m: m.group(1) or "", fh.read(), flags=re.S)
+            n += len(re.findall(r"\w+|[^\w\s]", code))
+    return n * 214 / 215.9
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dest", nargs="?")
@@ -273,6 +288,7 @@ def main():
     clear(a.dest)
     write(a.dest, out)
     print("hub_cut: written to %s, leaving out %s" % (a.dest, ", ".join(out) or "nothing"))
+    print("hub_cut: about %.0fk tokens as the Hub's bot counts them (200k at most for its automatic review)" % (size(a.dest) / 1000))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,6 @@
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
+import com.google.gson.*;
 import com.google.gson.reflect.TypeToken;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -11,21 +10,12 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Base64;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.zip.Deflater;
-import java.util.zip.Inflater;
-import javax.crypto.Cipher;
-import javax.crypto.Mac;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
+import java.time.*;
+import java.util.*;
+import java.util.stream.Stream;
+import java.util.zip.*;
+import javax.crypto.*;
+import javax.crypto.spec.*;
 
 /**
  * Your year, kept by the plugin (11/15/2026, Jace: "start on the year recorded by the plugin"; the plugin first): the
@@ -91,7 +81,7 @@ final class Record
 	{
 		Map<String, List<String>> out = new TreeMap<>();
 		List<Path> files = new ArrayList<>();
-		try (java.util.stream.Stream<Path> all = Files.list(dir))
+		try (Stream<Path> all = Files.list(dir))
 		{
 			all.filter(f -> f.getFileName().toString().matches("\\d{4}-\\d{2}\\.jsonl")).sorted().forEach(files::add);
 		}
@@ -312,7 +302,7 @@ final class Record
 				out.write(buf, 0, n);
 			}
 		}
-		catch (java.util.zip.DataFormatException e)
+		catch (DataFormatException e)
 		{
 			throw new GeneralSecurityException(e);
 		}

@@ -1,12 +1,7 @@
 package wiki.outside;
 
 import com.google.gson.JsonObject;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /**
  * Following (11/08/2026, Jace: "add plugin following with those safeguards"): while it's on, the rough area the player

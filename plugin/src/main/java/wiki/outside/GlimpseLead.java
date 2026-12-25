@@ -1,14 +1,8 @@
 package wiki.outside;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
+import com.google.gson.*;
+import java.util.*;
+import java.util.function.IntPredicate;
 
 /**
  * The seconds before a glimpse (12/23/2026; Jace, of drux's new log slot: "the glimpse replay also starts with his
@@ -133,7 +127,7 @@ final class GlimpseLead
 	}
 
 	/** A tick's list with only those whose index the recording knows: one gone before it began has no definition in it. */
-	static void only(JsonObject tick, String list, java.util.function.IntPredicate known)
+	static void only(JsonObject tick, String list, IntPredicate known)
 	{
 		JsonArray all = tick.getAsJsonArray(list);
 		if (all == null)
