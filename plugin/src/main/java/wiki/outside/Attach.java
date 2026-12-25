@@ -341,6 +341,12 @@ public final class Attach
 		String p = page() + "/fight/" + enc(id);
 		return code == null || code.isEmpty() ? p : p + "?code=" + enc(code);
 	}
+
+	/** A fight on another account's page. */
+	static String fightPageOf(String channel, String id)
+	{
+		return "https://outside.wiki/" + enc(channel) + "/fight/" + enc(id);
+	}
 	// hub:end encounters
 
 	/** The outstation's page on Outside. */

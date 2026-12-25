@@ -1959,6 +1959,17 @@ client's saves; a pop-up slot outside a fight (a glimpse) and in one (named in t
 events played by the helper (`do varcstr`, then scripts 3346 and 3347), since the pop-up's own window doesn't open there.
 Nothing of `wiki.outside` failed. Still his: the real-game try (project files `update-11/in-game-test.md`) and the OK.
 
+## Whose recording a card is (12/25/2026, in update 11)
+
+ghillie, in his try of 34e6527 with two accounts open: "it looks like the recordings are being shown for both accounts on
+both accounts". The list is one folder's, so every account played on the computer is in it, on purpose; but the other
+account's card said "on your page", and its Open built an address on the wrong page (in update 10 too). Now
+(`OutsidePanel.ofMe`): "on sburb's page ✓", "going up to sburb's page…" or "recorded on sburb: log in there to put it up"
+(no button); Open goes to that account's page, and is off for one kept to that account alone; ✕'s question names the
+page. A page moved to a new name takes its fights' entries with it (`EncounterShelf.reconcile`), so they stay the
+player's own. `EncounterQueueTest.whoseRecordingItIs`, `aMovedPagesFightsFollowIt`. ghillie, on the decision card: "Put
+it in update 11". So 34e6527 is replaced once more; the cut and its checks are noted here when made.
+
 ## The seconds before a glimpse (12/23/2026, hub part `lead`, for the update after 11)
 
 Jace, of drux's Carpenter's trousers: "the glimpse replay also starts with his collection log item already in his inventory,
