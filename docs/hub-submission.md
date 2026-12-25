@@ -1986,6 +1986,21 @@ changes only `commit=`; ghillie opened **runelite/plugin-hub#23142** the same da
 "plugin change" and "size-l". Waiting on the Hub's review. When it merges: outside.wiki's page half goes live (ghillie and
 outside-wiki, held as draft pull requests until then), the guide's `HUB` goes to 11, and its announcement image is posted.
 
+## The README's pictures and text again (12/25/2026, after update 11 was sent)
+
+ghillie: "update our screenshots for the hub page and our github page if any are outdated like my profile page view", "and any
+stale text on either page". On outside-plugin's main, not in 89c89a6: the Hub's page shows the README of the commit it
+builds, pictures linked by commit, so it has them only when a later `commit=` does. From here on the cut's README.md and
+assets are ahead of 89c89a6; its code is the same.
+
+- **Pictures** (outside-plugin 17e3acd): page.png (sburb's page at 1220 wide, the model's `start` set to 3.55 and `turn` to 0
+  for the shot, the angle the old one had), replay.png (tick 7767, where the crossbows now show), encounter-page.png (tick
+  7440), entities-slain.png (Nex opened), side-tab.png (89c89a6's panel painted by a throwaway JUnit test, its rows his own
+  index.json). The two animations still look as the page does and stay.
+- **Text:** an alt's page can be linked; seven settings headings, with what starts off; Music tracks, personal bests and
+  **Group boss contribution** under On your page, the last also under what each update sends (it had been missing since
+  update 9); study this fight and play from here.
+
 ## The seconds before a glimpse (12/23/2026, hub part `lead`, for the update after 11)
 
 Jace, of drux's Carpenter's trousers: "the glimpse replay also starts with his collection log item already in his inventory,
