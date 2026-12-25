@@ -2017,9 +2017,15 @@ in 2026 for reviewing over-limit plugins by hand (runelite/plugin-hub#18857), an
   only tests used; EncounterStrip reads JSON with Gson's JsonReader rather than a reader of its own;
 - docs/ no longer in the cut.
 
-`hub_cut.py` now prints the size (about 194k; the bot's way of counting isn't published, so it's scaled from its one
+`hub_cut.py` now prints the size (about 193k; the bot's way of counting isn't published, so it's scaled from its one
 answer). Keep it under 195k: an update that adds code has about that much room. Lombok constructors were tried and left
 out: `run.py` compiles with no annotation processor, and they'd save under 1k.
+
+The cut: outside-plugin de27298 (on 510ad29, so the README's new pictures stay). Its `gradle test` (237), `hub_check.py`
+and `start_check.py` pass, and so do the local world's 16 stages. Then the same cut, let talk to a local copy of the relay
+with a stand-in for Discord: a page made, updated and proof asked for, two fights recorded and uploaded, one kept for good
+and one hidden, a webhook added, ticked, shown whole, tested, posted to with the GIF and removed. EncounterStrip gives
+the same bytes as 89c89a6 on 7 real recordings and 10 local ones. Not in the Hub's pull request until ghillie's OK.
 
 To try in the game: the area on the page as you move between places, a boss's recording started and ended by itself,
 the Discord box (a webhook added, ticked, tested, shown whole with the eye, removed), Refresh in the list, and
