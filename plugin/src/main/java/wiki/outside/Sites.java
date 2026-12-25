@@ -31,9 +31,7 @@
  */
 package wiki.outside;
 
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 
 /**
  * A shooting star's landing site by name (11/09/2026, Jace: "named landing sites: yes"): the tile a crashed star stands

@@ -1,14 +1,7 @@
 package wiki.outside;
 
 import com.google.gson.JsonObject;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.*;
 
 /**
  * What they're doing (11/08/2026, Jace's choice for the globe: the light's mood), never more exactly than one of these:

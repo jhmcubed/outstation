@@ -1,11 +1,7 @@
 package wiki.outside;
 
 import com.google.gson.JsonObject;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.Iterator;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.*;
 import net.runelite.api.gameval.ObjectID;
 
 /**

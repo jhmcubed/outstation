@@ -1,7 +1,6 @@
 package wiki.outside;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
+import com.google.gson.*;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -305,20 +304,12 @@ public final class Attach
 
 	// hub:cut discord
 	/** The page's Discord posts (update 10, 12/04/2026; relay/src/discord.ts): http(s)://…/fights/<channel>?key=…&discord=1,
-	 *  its owner's setting read (GET) or changed (POST), and with {@code test} a test message sent. */
-	public String discordUrl(boolean test)
-	{
-		return fightsUrl() + "&discord=1" + (test ? "&test=1" : "");
-	}
-	// hub:cut webhooks
-
-	/** (update 11, 12/05/2026) the same, for one of several webhooks: {@code what} "test" (a test to webhook {@code i}),
-	 *  "reveal" (the setting read, webhook {@code i}'s whole address in it) or null (read or changed) */
+	 *  its owner's setting read (GET) or changed (POST); {@code what} "test", a test message to webhook {@code i};
+	 *  "reveal", the setting read with webhook {@code i}'s whole address in it. */
 	public String discordUrl(String what, int i)
 	{
 		return fightsUrl() + "&discord=1" + ("test".equals(what) ? "&test=1&hook=" + i : "reveal".equals(what) ? "&reveal=" + i : "");
 	}
-	// hub:end webhooks
 	// hub:end discord
 
 	/** One of them shown to anyone or kept to themselves (POST): http(s)://…/fights/<channel>/<id>?key=…&public=1|0. */

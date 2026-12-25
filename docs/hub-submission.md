@@ -2001,6 +2001,30 @@ assets are ahead of 89c89a6; its code is the same.
   **Group boss contribution** under On your page, the last also under what each update sends (it had been missing since
   update 9); study this fight and play from here.
 
+## The Hub's size limit (12/25/2026): the same plugin in fewer tokens
+
+RuneLite's bot on #23142 (update 11, 89c89a6): "Plugins larger than 200k tokens are not eligible for automatic review,
+this plugin has 214k tokens." Comments, resources, tests and the README aren't counted. A maintainer said there's no room
+in 2026 for reviewing over-limit plugins by hand (runelite/plugin-hub#18857), and the reviewer's advice on another
+(#20666) was to reduce "without minifying or obfuscating". So, nothing a player sees changed:
+
+- the areas and the bosses tables moved from Java to the resources (`areas.txt`, `bosses.txt`, read by `Table.java`),
+  every row the same (about 11k);
+- imports by package, except java.io, java.net, java.nio and java.security, kept one by one so a reviewer sees what's used;
+- `OutsidePlugin.ask`: one place that asks the relay, for the 28 callbacks written out before; small helpers in the side
+  tab (`wrap`, `said`, `tall`, `gap`);
+- the one-webhook Discord box of update 10 gone, which the relay's `hooks` answer had made unreachable; a few methods
+  only tests used; EncounterStrip reads JSON with Gson's JsonReader rather than a reader of its own;
+- docs/ no longer in the cut.
+
+`hub_cut.py` now prints the size (about 194k; the bot's way of counting isn't published, so it's scaled from its one
+answer). Keep it under 195k: an update that adds code has about that much room. Lombok constructors were tried and left
+out: `run.py` compiles with no annotation processor, and they'd save under 1k.
+
+To try in the game: the area on the page as you move between places, a boss's recording started and ended by itself,
+the Discord box (a webhook added, ticked, tested, shown whole with the eye, removed), Refresh in the list, and
+"copy" for the key and the friends' link.
+
 ## The seconds before a glimpse (12/23/2026, hub part `lead`, for the update after 11)
 
 Jace, of drux's Carpenter's trousers: "the glimpse replay also starts with his collection log item already in his inventory,

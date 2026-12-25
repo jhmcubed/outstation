@@ -1,11 +1,8 @@
 package wiki.outside;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import com.google.gson.*;
+import java.util.*;
+import java.util.regex.*;
 
 /**
  * Field reports from the plugin itself (11/15/2026, Jace: the plugin first; a player with no outstation, and so no Dink
@@ -89,17 +86,17 @@ final class Reports
 		{
 			JsonObject x = new JsonObject();
 			x.addProperty("area", d.group(2));
-			x.addProperty("difficulty", d.group(1).toUpperCase(java.util.Locale.ROOT));
-			return report("ACHIEVEMENT_DIARY", who + " has completed the " + d.group(1).toLowerCase(java.util.Locale.ROOT) + " " + d.group(2) + " diary", x);
+			x.addProperty("difficulty", d.group(1).toUpperCase(Locale.ROOT));
+			return report("ACHIEVEMENT_DIARY", who + " has completed the " + d.group(1).toLowerCase(Locale.ROOT) + " " + d.group(2) + " diary", x);
 		}
 		Matcher ca = COMBAT.matcher(m);
 		if (ca.matches())
 		{
 			JsonObject x = new JsonObject();
-			String tier = ca.group(1).substring(0, 1).toUpperCase(java.util.Locale.ROOT) + ca.group(1).substring(1).toLowerCase(java.util.Locale.ROOT);
+			String tier = ca.group(1).substring(0, 1).toUpperCase(Locale.ROOT) + ca.group(1).substring(1).toLowerCase(Locale.ROOT);
 			x.addProperty("tier", tier);
 			x.addProperty("task", ca.group(2));
-			return report("COMBAT_ACHIEVEMENT", who + " has completed the " + tier.toLowerCase(java.util.Locale.ROOT) + " combat task " + ca.group(2), x);
+			return report("COMBAT_ACHIEVEMENT", who + " has completed the " + tier.toLowerCase(Locale.ROOT) + " combat task " + ca.group(2), x);
 		}
 		for (int i = 0; i < PET.length; i++)
 		{
