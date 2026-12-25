@@ -2032,6 +2032,10 @@ and one hidden, a webhook added, ticked, shown whole, tested, posted to with the
 the same bytes as 89c89a6 on 7 real recordings and 10 local ones. ghillie tried it in the game (12/25)
 and said to move it: runelite/plugin-hub#23142 has it since 21:55 UTC (the fork's `outside-update-11`, c098fec).
 
+Since 22:07 UTC #23142 is at outside-plugin **5ee8d57** (the fork's dc21fa4), at ghillie's ask: de27298's code exactly, with
+`assets/entities-slain.png` retaken (the kill times' wide line, ghillie#231) and the README's link to it. On that commit
+`gradle test` (237), `hub_check.py`, `start_check.py` and `hub_cut.py --check` pass.
+
 To try in the game: the area on the page as you move between places, a boss's recording started and ended by itself,
 the Discord box (a webhook added, ticked, tested, shown whole with the eye, removed), Refresh in the list, and
 "copy" for the key and the friends' link.
