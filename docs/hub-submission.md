@@ -1992,7 +1992,7 @@ ghillie: "update our screenshots for the hub page and our github page if any are
 stale text on either page". On outside-plugin's main, not in 89c89a6: the Hub's page shows the README of the commit it
 builds, pictures linked by commit, so it has them only when a later `commit=` does.
 
-**Added to update 11 the same day** (ghillie chose "Add them to update 11 now"): runelite/plugin-hub#23142 now gets outside-plugin
+**Added to update 11 the same day** (ghillie chose "Add them to update 11 now"): runelite/plugin-hub#23142 then got (until the smaller build, below) outside-plugin
 **510ad29c9673845517316eea5afd154c05ecc8d6** (the fork's `outside-update-11`, d58f283). Between 89c89a6 and it only README.md
 and assets/ differ, so ghillie's try in the game stands. On 510ad29 itself: `gradle test` (238), `hub_check.py`, `start_check.py`
 and `hub_cut.py --check` passed.
@@ -2029,7 +2029,8 @@ The cut: outside-plugin de27298 (on 510ad29, so the README's new pictures stay).
 and `start_check.py` pass, and so do the local world's 16 stages. Then the same cut, let talk to a local copy of the relay
 with a stand-in for Discord: a page made, updated and proof asked for, two fights recorded and uploaded, one kept for good
 and one hidden, a webhook added, ticked, shown whole, tested, posted to with the GIF and removed. EncounterStrip gives
-the same bytes as 89c89a6 on 7 real recordings and 10 local ones. Not in the Hub's pull request until ghillie's OK.
+the same bytes as 89c89a6 on 7 real recordings and 10 local ones. ghillie tried it in the game (12/25)
+and said to move it: runelite/plugin-hub#23142 has it since 21:55 UTC (the fork's `outside-update-11`, c098fec).
 
 To try in the game: the area on the page as you move between places, a boss's recording started and ended by itself,
 the Discord box (a webhook added, ticked, tested, shown whole with the eye, removed), Refresh in the list, and
